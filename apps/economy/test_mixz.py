@@ -20,7 +20,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.economy import catalog, mixz
-from apps.economy.models import (MB, MasterWork, Transaction, Upload, membership_for,
+from apps.economy.models import (MB, MasterWork, TakeScore, Transaction, Upload, membership_for,
                                  storage_used_bytes)
 
 User = get_user_model()
@@ -180,6 +180,34 @@ class ReadTests(TestCase):
                                       source_upload=make_upload(self.me))
         self.assertEqual(count(), one)
 
+    def test_a_master_says_which_file_it_is_and_its_exact_size(self):
+        up = make_upload(self.me, size=4096)
+        MasterWork.objects.create(user=self.me, title="m", upload=up)
+        m = self.c.get(URL).json()["masters"][0]
+        self.assertEqual(m["upload_id"], up.id)
+        self.assertEqual(m["size_bytes"], 4096)
+        self.assertIsNone(m["coach"])
+
+    def test_the_newest_coach_score_of_the_file_travels_with_the_master(self):
+        up = make_upload(self.me)
+        MasterWork.objects.create(user=self.me, title="m", upload=up)
+        TakeScore.objects.create(user=self.me, app_key="producez", overall=5, upload=up, scores={"groove": 5})
+        newer = TakeScore.objects.create(user=self.me, app_key="producez", overall=7, upload=up,
+                                         scores={"groove": 7}, read={"verdict": "The groove holds."})
+        coach = self.c.get(URL).json()["masters"][0]["coach"]
+        self.assertEqual(coach["id"], newer.id)
+        self.assertEqual(coach["overall"], 7)
+        self.assertEqual(coach["app_key"], "producez")
+        self.assertEqual(coach["app_label"], "ProduceZ")
+        self.assertEqual(coach["verdict"], "The groove holds.")
+        self.assertTrue(coach["caveat"], "a score is never served without the caveat that says what it can show")
+
+    def test_a_read_with_no_number_is_not_shown_as_a_rating(self):
+        up = make_upload(self.me)
+        MasterWork.objects.create(user=self.me, title="m", upload=up)
+        TakeScore.objects.create(user=self.me, app_key="producez", overall=None, upload=up)
+        self.assertIsNone(self.c.get(URL).json()["masters"][0]["coach"])
+
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class SaveTests(TestCase):
@@ -202,7 +230,11 @@ class SaveTests(TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         d = r.json()
         self.assertEqual(set(d), {"id", "title", "created_at", "settings", "before", "after", "url",
-                                  "size_mb", "content_type", "missing", "source_url"})
+                                  "size_mb", "size_bytes", "content_type", "missing", "upload_id",
+                                  "coach", "source_url"})
+        self.assertEqual(d["upload_id"], self.up.id)
+        self.assertEqual(d["size_bytes"], self.up.size_bytes)
+        self.assertIsNone(d["coach"])
         self.assertEqual(d["title"], "Night drive")
         self.assertEqual(d["settings"]["intensity"], "high")
         self.assertEqual(d["after"]["lufs"], -14.0)
