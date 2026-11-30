@@ -228,7 +228,7 @@ def _auth(key):
     return {"x-goog-api-key": key}
 
 
-def _bill(user, note, count_daily=False, engine=None, cost=None):
+def _bill(user, note, count_daily=False, engine=None, cost=None, included=False):
     """Charge the AI minimum (PromptZ→cash) and route it to the owner.
 
     Returns what the member was ACTUALLY charged, which is 0 when a free daily
@@ -247,6 +247,13 @@ def _bill(user, note, count_daily=False, engine=None, cost=None):
     dearer than DAILY_PROMPT_MAX_CENTS for a typical message is not covered — Fable, today) and how much ⚡ the run
     takes (engine base × tier). None is a Gemini-only run, priced as before.
     """
+    # A take the plan INCLUDES (opusincluded) costs no PromptZ; the run's ⚡ is still taken, and what happened is in LogZ at zero.
+    if included:
+        from .models import Transaction, _take_ai_energy
+        Transaction.objects.create(user=user, kind=Transaction.KIND_SPEND, amount_cents=0, dev_tax_cents=0,
+                                   note=(note + " · included in your plan")[:200])
+        _take_ai_energy(user, engine, note)
+        return 0
     # `cost` lets a run that costs the platform more (a picture) say so; an engine prices its own run.
     if cost is None:
         from .catalog import engine_cost

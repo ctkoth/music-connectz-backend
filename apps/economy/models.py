@@ -2629,6 +2629,15 @@ class CleanDupeRun(models.Model):
         ordering = ["-at"]
 
 
+class CoachOpusUse(models.Model):
+    """One coach take Opus wrote, covered by the plan's monthly inclusion (`coach_opus_monthly`). Rows in a rolling 30 days are the count."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="coach_opus_uses")
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+
 class DawProUse(models.Model):
     """One finished Pro Tools edit in Arsenal, for the day's count (`daw_pro_runs`). Just what kind and when: the audio never reaches
     the server. The count is rows in a rolling 24 hours, so nothing can drift, and `kind` says what the day was spent on."""
