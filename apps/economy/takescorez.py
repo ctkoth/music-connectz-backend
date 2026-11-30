@@ -41,6 +41,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from .instruments import WIT_KEYS, profile_for_app, scores_for
+from .scorehelp import DESCRIBE, SCALE_HELP
 from .models import CoachAgreement, InstrumentProfile, TakeScore
 
 # A dimension at or under this, out of the coach's 1-10, is a low. Not a
@@ -1189,6 +1190,9 @@ def _progress(user, app_key, limit):
     return {
         "app_key": app_key, "label": prof["label"],
         "dimensions": [{"key": k, "label": v} for k, v in prof["scores"].items()],
+        # What each score means, and the scale it is read against. Served beside the numbers, not in a help page.
+        "describe": DESCRIBE,
+        "scale": SCALE_HELP,
         "declared": {
             "confirmed_range": row.confirmed_range if row else "",
             "goal_range": row.goal_range if row else "",
