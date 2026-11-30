@@ -31,28 +31,36 @@ KEY = "daw_pro_runs"
 KINDS = ("consolidate", "freeze", "commit", "crossfade", "cuthits", "pitch")
 
 
-def cap_for(user):
-    """This member's number: an int, or None for unlimited."""
-    return limits_for(membership_for(user).tier).get(KEY)
+PITCH_KEY = "daw_pitch_runs"     # pitch has its own day, so trying a few pitches never spends the day's Consolidates and Freezes
 
 
-def used_since(user, now=None):
+def _key(kind):
+    return PITCH_KEY if kind == "pitch" else KEY
+
+
+def cap_for(user, kind="freeze"):
+    """This member's number for that kind's pool: an int, or None for unlimited."""
+    return limits_for(membership_for(user).tier).get(_key(kind))
+
+
+def used_since(user, now=None, kind="freeze"):
     now = now or timezone.now()
-    return DawProUse.objects.filter(user=user, at__gte=now - timedelta(hours=WINDOW_HOURS)).count()
+    qs = DawProUse.objects.filter(user=user, at__gte=now - timedelta(hours=WINDOW_HOURS))
+    return (qs.filter(kind="pitch") if kind == "pitch" else qs.exclude(kind="pitch")).count()
 
 
-def _next(user):
+def _next(user, kind="freeze"):
     tier = membership_for(user).tier
     if tier == "free":
-        return limits_for("premium").get(KEY)
+        return limits_for("premium").get(_key(kind))
     if tier == "premium":
-        return limits_for("statz").get(KEY)
+        return limits_for("statz").get(_key(kind))
     return False
 
 
-def state(user):
-    cap, used = cap_for(user), used_since(user)
-    nxt = _next(user)
+def state(user, kind="freeze"):
+    cap, used = cap_for(user, kind), used_since(user, kind=kind)
+    nxt = _next(user, kind)
     return {
         "limit": cap, "used": used, "unlimited": cap is None,
         "left": None if cap is None else max(0, cap - used),
@@ -73,18 +81,18 @@ class DawProView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response(state(request.user))
+        return Response({**state(request.user), "pitch": state(request.user, "pitch")})
 
     def post(self, request):
         kind = str(request.data.get("kind") or "")
         if kind not in KINDS:
             return Response({"detail": f"kind must be one of: {', '.join(KINDS)}."}, status=status.HTTP_400_BAD_REQUEST)
-        st = state(request.user)
+        st = state(request.user, kind)
         if not st["can"]:
             nxt = st["next_limit"]
             more = "" if nxt is False else f" The next plan up allows {'any number' if nxt is None else nxt} a day."
-            return Response({"detail": f"You've used {st['used']} of {st['limit']} Pro Tools edits in the last "
+            return Response({"detail": f"You've used {st['used']} of {st['limit']} {"pitch changes" if kind == "pitch" else "edits"} in the last "
                                        f"{WINDOW_HOURS} hours — your plan's number.{more} Nothing was charged.",
                              "pro": st}, status=status.HTTP_403_FORBIDDEN)
         DawProUse.objects.create(user=request.user, kind=kind)
-        return Response({"pro": state(request.user)}, status=status.HTTP_201_CREATED)
+        return Response({"pro": state(request.user, kind)}, status=status.HTTP_201_CREATED)

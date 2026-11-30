@@ -68,3 +68,12 @@ class PitchLadderTests(TestCase):
         from .catalog import limits_for
         self.assertEqual([limits_for(t)["daw_pitch_tenths"] for t in ("free", "premium", "statz")], [3, 6, 12])
         self.assertIsNone(limits_for("debug")["daw_pitch_tenths"])
+
+    def test_pitch_has_its_own_day(self):
+        c, _ = client("free")
+        for _ in range(3):
+            rec(c, "freeze")
+        self.assertEqual(rec(c, "freeze").status_code, 403)
+        self.assertEqual([rec(c, "pitch").status_code for _ in range(4)], [201] * 3 + [403])
+        g = c.get(URL).data
+        self.assertEqual((g["left"], g["pitch"]["left"]), (0, 0))
