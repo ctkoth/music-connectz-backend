@@ -1873,6 +1873,28 @@ So:
   only, so a persona name cannot become code execution on a profile save.
   A name that merely looks like a dict is kept as typed.
 
+## The score card: the number first, then what is working, then what to do about it
+
+`apps/economy/scorecard.py` is the card a member reads after a take. The coach's result and every history
+row carry it as `card`, built AFTER the second pass so its praise and fixes are the words the member sees.
+
+- **The number is not made there.** `vocalcoach.strength_weighted_exact` makes it: the parts sorted best
+  first and weighted by squared rank, so the strongest part drives it and the weakest barely moves it. It is
+  never above the best part. A harder lean was considered and not built: it would give "strong across the
+  board" (8 on the scale) to a take with two great parts and four ordinary ones.
+- **The badge is the Thorough ladder**, `thoroughz.TIERS`, on the same thresholds (6.9 💯 … 9.9 💎), read off
+  the EXACT number. It is the same art as the routine badges (`badge_<key>.jpg` and `_mark.jpg`). A take at 7.5
+  is Decent, as a routine at 7.5 is.
+- **Strengths** are the parts at 7 or over (clearly above ordinary), the top two. **Work on** is the parts under 7,
+  the weakest two. Nothing under 7 gives "Polish" on the lowest strength, never an invented weakness. Nothing at 7
+  or over names the best part so far.
+- **The advice is curated**, not generated: `ADVICE` holds one exercise per scored part, with a memory aid on
+  flow, timing, story, rhyme and lyric clarity (the lost line, the off beat). A test holds `ADVICE` to exactly
+  the scored parts in both directions. Breath opens BreathZ; every other part opens its drills.
+- **Style Match is never a strength or a weakness** (closeness to a style, not how well it was done), and
+  mainstream never counts (`NEVER_COUNTED_EXTRAS`). A reference listen gets praise only: nothing in it is
+  advice to the listener.
+
 ## Tier limits live on the server
 
 `apps/economy/catalog.py` is the source of truth for char limits, upload and
