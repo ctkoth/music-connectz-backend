@@ -36,7 +36,9 @@ from .catalog import (MASTERING, MASTERING_INTENSITY_LABELS, limits_for, masteri
                       mastering_ladder)
 from .instruments import profile_for_app
 from .media import stable_media_url
-from .models import MB, MasterWork, TakeScore, Upload, membership_for, storage_used_bytes
+from .models import MB, MasterWork, TakeScore, Upload, membership_for, profile_for, storage_used_bytes
+from .personaz import ROLE_COACH, personas_of, role_pairs
+from .trialdoorz import doors as trial_doors
 
 TITLE_MAX = 120
 DEFAULT_TITLE = "Master"
@@ -226,26 +228,28 @@ def _missing(upload):
     return upload is None or bool(upload.missing_since)
 
 
-def latest_coach_reads(user, upload_ids):
-    """The newest coach score for each of these files, in two queries however many there are.
+def coach_reads_for(user, upload_ids):
+    """The member's coach reads of each of these files: the newest read from EACH coach, newest first, in two queries.
 
-    A master carries the coach's score for the file it was made from, so the screen can show it beside the
-    master rather than sending the member to a coach's history to find it. Only the member's own reads, and
-    only reads that produced a number: a read with no scored dimension says nothing, so it is not shown as a
-    rating. `overall` is the number the member was SHOWN; the verdict and the caveat are the coach's own words.
+    A master carries what the coaches said about the file it was made from, so the screen can show it beside the
+    master. One read per coach: a member who sent a master to SingZ and then to ProduceZ sees both, not only the
+    later one. Only the member's own reads, and only reads that produced a number: a read with no scored dimension
+    says nothing, so it is not shown as a rating. `overall` is the number the member was SHOWN; the verdict and the
+    caveat are the coach's own words.
     """
     ids = {i for i in upload_ids if i}
     if not ids:
         return {}
     newest = (TakeScore.objects.filter(user=user, upload_id__in=ids, overall__isnull=False)
-              .order_by().values("upload_id").annotate(last=Max("id")).values_list("last", flat=True))
+              .order_by().values("upload_id", "app_key").annotate(last=Max("id")).values_list("last", flat=True))
     rows = (TakeScore.objects.filter(id__in=list(newest))
+            .order_by("-created_at", "-id")
             .values("id", "upload_id", "app_key", "overall", "read", "created_at"))
     out = {}
     for r in rows:
         read = r["read"] if isinstance(r["read"], dict) else {}
         profile = profile_for_app(r["app_key"])
-        out[r["upload_id"]] = {
+        out.setdefault(r["upload_id"], []).append({
             "id": r["id"],
             "app_key": r["app_key"],
             "app_label": profile.get("label") or r["app_key"],
@@ -253,11 +257,42 @@ def latest_coach_reads(user, upload_ids):
             "overall": r["overall"],
             "verdict": str(read.get("verdict") or "")[:400],
             "at": r["created_at"].isoformat(),
-        }
+        })
     return out
 
 
-def master_dict(m, request=None, coach=None):
+def coach_choices_for(user):
+    """Every coach a finished master can be sent to, in the order the picker shows them. The server decides the
+    order and what each coach is FOR; the screen only lays them out.
+
+    - `yours`: the coach for a role the member declared, through the one role table (`ROLE_COACH`). A Rapper's is
+      RapZ, a Singer's SingZ, a Guitarist's GuitarZ. `why` names the role, so the member can see why it comes first.
+    - `mix`: the production coach (ProduceZ) — the one that scores the whole mix, not one performance.
+    - the rest, in the platform's own order, so every coach stays pickable whatever the member declared.
+
+    Nothing costs more by coach: `coach_price` reads the member, not the coach, so one price serves every row.
+    """
+    by_key = {d["app_key"]: d for d in trial_doors()}
+    mine = []
+    for persona in personas_of(profile_for(user)):
+        for _emoji, role in role_pairs(persona):
+            key = ROLE_COACH.get(role)
+            if key in by_key and key not in {k for k, _ in mine}:
+                mine.append((key, role))
+    taken = {k for k, _ in mine}
+    yours = [dict(by_key[k], yours=True, mix=False, why=f"Your role: {role}") for k, role in mine]
+    mix, rest = [], []
+    for d in by_key.values():
+        if d["app_key"] in taken:
+            continue
+        if profile_for_app(d["app_key"]).get("production"):
+            mix.append(dict(d, yours=False, mix=True, why="Scores the whole mix"))
+        else:
+            rest.append(dict(d, yours=False, mix=False, why=""))
+    return yours + mix + rest
+
+
+def master_dict(m, request=None, coaches=None):
     up = m.upload
     src = m.source_upload
     return {
@@ -278,8 +313,10 @@ def master_dict(m, request=None, coach=None):
         "missing": _missing(up),
         # The file this master IS, by its id: what a copy is put back behind, and what the coach is asked about.
         "upload_id": m.upload_id,
-        # The newest coach score for this file, or None when nobody has coached it yet.
-        "coach": coach,
+        # Every coach's newest read of this file, newest first. `coach` is the newest of them, or None when nobody has
+        # coached this file yet.
+        "coaches": coaches or [],
+        "coach": (coaches or [None])[0],
         # The original it was made from, so a saved master can still be
         # compared against it rather than only played.
         "source_url": (stable_media_url(src, request) or None) if not _missing(src) else None,
@@ -320,7 +357,7 @@ class MixView(APIView):
         tier = membership_for(request.user).tier
         masters = list(MasterWork.objects.filter(user=request.user)
                        .select_related("upload", "source_upload")[:LIST_MAX])
-        reads = latest_coach_reads(request.user, [m.upload_id for m in masters])
+        reads = coach_reads_for(request.user, [m.upload_id for m in masters])
         return Response({
             "tier": tier,
             "allowed": mastering_for(tier),
@@ -328,7 +365,9 @@ class MixView(APIView):
             "intensity_labels": dict(MASTERING_INTENSITY_LABELS),
             "cost": {"free": True, "line": COST_LINE},
             "storage": storage_state(request.user, tier),
-            "masters": [master_dict(m, request, coach=reads.get(m.upload_id)) for m in masters],
+            # The coaches a master can be sent to, in the order the picker shows them (the member's own role first).
+            "coach_choices": coach_choices_for(request.user),
+            "masters": [master_dict(m, request, coaches=reads.get(m.upload_id)) for m in masters],
         })
 
     def post(self, request):
