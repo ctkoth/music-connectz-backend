@@ -36,6 +36,7 @@ from rest_framework.views import APIView
 from .catalog import COACH_POST_ENERGY, COACH_TAKE_ENERGY, ai_cost
 from .deadline import (COACH_BUDGET_SECONDS, COACH_THINK_RESERVE_SECONDS, Deadline,
                        Expired)
+from .scorehelp import DESCRIBE
 from .instruments import (DIFFICULTIES, LYRIC_SCORE, MIX_SCORE, NEVER_COUNTED_EXTRAS, WIT_SCORE, clean_extras, extras_offered, rates_wit, profile_for_app,
                           prompt_for, reference_prompt_for, rates_lyrics, rates_mix,
                           scores_for)
@@ -1380,6 +1381,8 @@ class SingZCoachView(APIView):
                         "max_parts": MY_PARTS_MAX},
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
+            # What each score the coach can give means, so the result card can say beside each number what it measures.
+            "describe": DESCRIBE,
             # The second pass and the opt-in gear advice, priced BEFORE either
             # is pressed. The logic check is inside the take's price.
             # `engine` is the Claude that will write THIS member's answer (their own pick, capped by their tier) and
