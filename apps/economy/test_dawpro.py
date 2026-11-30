@@ -50,7 +50,7 @@ class DawProTests(TestCase):
         for bad in ("", "unfreeze", "heal", "nope"):
             self.assertEqual(rec(c, bad).status_code, 400)
         self.assertEqual(DawProUse.objects.filter(user=u).count(), 0)
-        self.assertEqual(set(KINDS), {"consolidate", "freeze", "commit", "crossfade", "cuthits", "pitch"})
+        self.assertEqual(set(KINDS), {"consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "pitch"})
 
     def test_rolling_window_and_own_counts_and_login(self):
         c, u = client("free")

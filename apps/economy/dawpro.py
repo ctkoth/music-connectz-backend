@@ -28,7 +28,7 @@ from .models import DawProUse, membership_for
 WINDOW_HOURS = 24
 KEY = "daw_pro_runs"
 # One closed list, so a typo is a 400 and not a quietly different row, and so the day's spending can be read back by kind.
-KINDS = ("consolidate", "freeze", "commit", "crossfade", "cuthits", "pitch")
+KINDS = ("consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "pitch")
 
 
 PITCH_KEY = "daw_pitch_runs"     # pitch has its own day, so trying a few pitches never spends the day's Consolidates and Freezes
