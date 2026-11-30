@@ -147,6 +147,10 @@ def clean_settings(raw):
         out["punch"] = punch
     if isinstance(raw.get("multiband"), bool):
         out["multiband"] = raw["multiband"]
+    # Inspiration: the percent of the gap to its tonal balance the EQ closed.
+    match = _int(raw.get("match"), 0, 100)
+    if match is not None:
+        out["match"] = match
     # How it was delivered, so a revision can be delivered the same way.
     if raw.get("format") in EXPORT_FORMATS:
         out["format"] = raw["format"]
