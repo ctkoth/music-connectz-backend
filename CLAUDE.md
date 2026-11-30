@@ -3673,3 +3673,11 @@ Solo Safe, Spot, jumping to a hit — reversals, safety and navigation must neve
 choice made on that device (`mcz_keep_take`) always beats it. Nothing is stored unless the screen sends `keep=1`, so the server's rules are unchanged
 (storage cap, "a take that does not fit is still scored", never in a standalone shell). It is a CHANGE to what the privacy policy promised ("by default we
 do not store the recording"): `public/privacy.html`, `play/apple-review-notes.md`, ReportTake's comment and RecentTakes' sentence changed with it.
+
+## MembershipZ says what the plan did this month (`planmonth.py`)
+
+`GET /api/economy/planmonth/`: takes the coach scored in 30 days (per coach, and which coaches have the three a month card needs), included Opus takes
+used, Pro Tools edits and pitch changes, storage in use against the plan's number. Every figure is a count of rows that already exist; nothing is
+estimated or a model's opinion, and it changes no price or score. It deliberately does NOT rebuild the per-coach month card (`takescorez.recap`,
+`recap/share/`) — that already existed, inside each coach's progress panel with nothing pointing at it; this names which coaches have one so the
+member can open it.
