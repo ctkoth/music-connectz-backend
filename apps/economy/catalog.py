@@ -149,6 +149,17 @@ UNLIMITED_CHARS = 10 ** 9
 # scene runs to eight minutes, about sixty shots. A 12-shot cap would sell the top format and be unable to
 # deliver it.
 #
+# `daw_pitch_tenths` is how far a PART of a semitone may go on a track or clip, in tenths so no float is stored: Free 3 (±0.3),
+# Premium 6 (±0.6), StatZ 12 (±1.2) — Corey's numbers read as decimals. Whole semitones are never limited by it (the range is
+# `imagez_layers`). It says how FAR a nudge may go, never whether one may be made.
+#
+# `daw_pro_runs` is how many times a day (a rolling 24 hours) a member may run one of Arsenal's Pro Tools edits that print or
+# rebuild audio: Consolidate, Freeze, Commit, Crossfade, Cut at hits, and a change of a track's pitch. Corey's call: the same
+# numbers as the other "times a day" ladders — Free 3, Premium 6, StatZ 12. It says how OFTEN, never whether; the work runs on the
+# member's own device and costs us nothing, so this is a plan's shape, not a bill. The things that put a member back where they
+# were are NOT counted and never will be: Unfreeze, Heal, Undo; nor the safety switches (Rec Safe, Solo Safe), which a limit would
+# defeat, nor moving around (Spot, jumping to a hit). The count is of FINISHED edits only (`dawpro.py`).
+#
 # `eq_bands` is how many bands one EQ holds — TrackZ's channel strip in Mix ConnectZ and the EQ effect in every DAW
 # (Corey's numbers: Free 3, Premium 6, StatZ 12; the engine runs to 32). Three is a whole EQ (lows, one
 # middle, highs); a tier buys how many more, never whether. The low cut is a filter, not a band, and is not counted.
@@ -181,10 +192,10 @@ UNLIMITED_CHARS = 10 ** 9
 TIER_LIMITS = {
     TIER_FREE: {"char_limit": 400, "upload_mb": 100, "storage_mb": 500, "embeds_per_post": 3,
                 "widgets_open": 4, "custom_groups": 1, "soundcloud_import": 10, "profile_links": 25,
-                "imagez_layers": 3, "imagez_fonts": 3, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 3, "glow_colors": 3, "split_opens": 3, "album_songs": 8, "bodiez_float": 3, "bodiez_autotrim": 3, "clean_modes": 1, "clean_dupe_runs": 3},
+                "imagez_layers": 3, "imagez_fonts": 3, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 3, "glow_colors": 3, "split_opens": 3, "album_songs": 8, "bodiez_float": 3, "bodiez_autotrim": 3, "clean_modes": 1, "clean_dupe_runs": 3, "daw_pro_runs": 3, "daw_pitch_tenths": 3},
     TIER_PREMIUM: {"char_limit": 1500, "upload_mb": 1024, "storage_mb": 5120, "embeds_per_post": 15,
                    "widgets_open": 12, "custom_groups": 5, "soundcloud_import": 25, "profile_links": 100,
-                   "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 6, "glow_colors": 6, "split_opens": 6, "album_songs": 11, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 2, "clean_dupe_runs": 6},
+                   "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 6, "glow_colors": 6, "split_opens": 6, "album_songs": 11, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 2, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 6},
     # StatZ writes without a character cap (Corey's call). It was 5,000 for a
     # day; nothing was lost either way, since the cap is applied on write.
     #
@@ -205,11 +216,11 @@ TIER_LIMITS = {
     #   glow_colors None       the palette has 12 colours; a fixed 12 would lock a 13th colour added later.
     TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 999,
                  "widgets_open": 40, "custom_groups": 12, "soundcloud_import": None, "profile_links": None,
-                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": 12, "glow_colors": None, "split_opens": 12, "album_songs": None, "bodiez_float": 12, "bodiez_autotrim": 12, "clean_modes": None, "clean_dupe_runs": 12},
+                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": 12, "glow_colors": None, "split_opens": 12, "album_songs": None, "bodiez_float": 12, "bodiez_autotrim": 12, "clean_modes": None, "clean_dupe_runs": 12, "daw_pro_runs": 12, "daw_pitch_tenths": 12},
     # Owner god-mode: effectively unlimited.
     TIER_DEBUG: {"char_limit": UNLIMITED_CHARS, "upload_mb": 1048576, "storage_mb": 10485760, "embeds_per_post": 999,
                  "widgets_open": 999, "custom_groups": 999, "soundcloud_import": None, "profile_links": 999,
-                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": None, "tone_presets": None, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None},
+                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": None, "tone_presets": None, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None},
 }
 
 

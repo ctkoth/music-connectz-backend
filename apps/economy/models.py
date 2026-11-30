@@ -2629,6 +2629,17 @@ class CleanDupeRun(models.Model):
         ordering = ["-at"]
 
 
+class DawProUse(models.Model):
+    """One finished Pro Tools edit in Arsenal, for the day's count (`daw_pro_runs`). Just what kind and when: the audio never reaches
+    the server. The count is rows in a rolling 24 hours, so nothing can drift, and `kind` says what the day was spent on."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="daw_pro_uses")
+    kind = models.CharField(max_length=12)
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+
 # ---- DupeZ: one person, more than one account ----
 #
 # Two accounts belonging to the same person is not, by itself, misconduct — it
