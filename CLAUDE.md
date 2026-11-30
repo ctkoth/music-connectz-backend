@@ -3666,3 +3666,10 @@ StatZ 12 in a rolling 24 hours, with a LadderZ row. Counted kinds are a closed l
 pitch. The edits run on the member's device; the server only holds the number, so this is a plan's shape, not a security boundary.
 **A finished edit counts, a failed one does not** (the screen POSTs after success). **Never counted:** Unfreeze, Heal, Undo, Rec Safe,
 Solo Safe, Spot, jumping to a hit — reversals, safety and navigation must never be gated. Costs no ⚡ 🍥 🏷️.
+
+## Keep this take starts ticked on Premium and StatZ (Corey, Nov 2026)
+
+`GET /api/<key>/coach/` serves `keeps_by_default` (Premium, StatZ and the owner tier true; Free false). The screen reads it rather than naming plans, and a
+choice made on that device (`mcz_keep_take`) always beats it. Nothing is stored unless the screen sends `keep=1`, so the server's rules are unchanged
+(storage cap, "a take that does not fit is still scored", never in a standalone shell). It is a CHANGE to what the privacy policy promised ("by default we
+do not store the recording"): `public/privacy.html`, `play/apple-review-notes.md`, ReportTake's comment and RecentTakes' sentence changed with it.

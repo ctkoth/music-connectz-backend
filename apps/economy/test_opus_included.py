@@ -67,3 +67,13 @@ class OpusIncludedTests(TestCase):
         with mock.patch("apps.economy.coach_think.coach_engine", return_value=("sonnet", {"name": "Sonnet", "emoji": ""})), \
              mock.patch("apps.economy.coach_think.has_key", return_value=True):
             self.assertIsNone(crosspost.coach_price(u)["opus_included"])
+
+
+class KeepsByDefaultTests(TestCase):
+    def test_premium_and_statz_start_ticked_free_stays_opt_in(self):
+        from rest_framework.test import APIClient
+        got = {}
+        for t in ("free", "premium", "statz"):
+            u = member(t); c = APIClient(); c.force_authenticate(u)
+            got[t] = c.get("/api/singz/coach/").data.get("keeps_by_default")
+        self.assertEqual(got, {"free": False, "premium": True, "statz": True})

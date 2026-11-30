@@ -45,6 +45,7 @@ from .models import (
     TIER_FREE,
     TIER_PREMIUM,
     TIER_STATZ,
+    TIER_DEBUG,
     OBS_COACH,
     can_afford_ai,
     daily_prompt_covers,
@@ -1300,6 +1301,9 @@ class SingZCoachView(APIView):
             # the answer is dearer than the allowance is priced for (Fable). Judged on that engine, as it is billed.
             "free_today": (daily_left > 0 and daily_prompt_covers(cost, _priced_engine(request.user))) or _opus_included(request.user),
             "opus_included": _opus_state(request.user),
+            # Premium and StatZ start with Keep this take ticked (the member can untick it, per take, and the choice is remembered). The
+            # screen reads this rather than naming the plans; Free stays opt-in. Nothing is stored unless the screen then sends keep=1.
+            "keeps_by_default": tier in (TIER_PREMIUM, TIER_STATZ, TIER_DEBUG),
             "daily_remaining": daily_left,
             "daily_allowance": allowance,
             "tier": tier,
