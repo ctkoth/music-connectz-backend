@@ -46,6 +46,28 @@ class TierTests(TestCase):
         self.assertIsNone(next_of(None))
 
 
+class LadderTests(TestCase):
+    """The whole BadgeZ ladder is served, so a screen can show all five rungs and never has to guess them."""
+
+    def test_the_five_rungs_run_lowest_first_with_their_thresholds(self):
+        self.assertEqual([(r["key"], r["at"]) for r in scorecard.ladder()],
+                         [("thorough", 6.9), ("decent", 7.5), ("legendary", 8.9), ("supreme", 9.4), ("perfect", 9.9)])
+
+    def test_the_ladder_is_the_thorough_badges_own_ladder_and_nothing_else(self):
+        from apps.economy.thoroughz import TIERS
+        self.assertEqual({(key, at, name, emoji) for at, key, name, emoji in TIERS},
+                         {(r["key"], r["at"], r["name"], r["emoji"]) for r in scorecard.ladder()})
+
+    def test_a_copy_of_the_ladder_cannot_change_it_for_the_next_caller(self):
+        scorecard.ladder()[0]["at"] = 0
+        self.assertEqual(scorecard.ladder()[0]["at"], 6.9)
+
+    def test_every_card_carries_the_ladder_beside_its_number(self):
+        card = build({"flow": 8}, exact=8.0, app_key="rapz")
+        self.assertEqual([r["key"] for r in card["ladder"]],
+                         ["thorough", "decent", "legendary", "supreme", "perfect"])
+
+
 class BuildTests(TestCase):
     def test_strengths_are_the_top_parts_at_seven_or_over_and_weakness_is_under_seven(self):
         card = build({"delivery": 9, "flow": 9, "timing": 8, "breath": 4, "clarity": 6, "style_match": 10},
@@ -156,6 +178,11 @@ class ServedTests(TestCase):
         self.assertEqual(card["praise"], ["It connects."])
         self.assertEqual(card["fixes"], ["Breathe earlier."])
         self.assertEqual(card["weighting"], scorecard.WEIGHTING)
+
+    def test_the_progress_screen_serves_the_ladder_for_its_scale_card(self):
+        d = self.c.get("/api/rapz/progress/").json()
+        self.assertEqual([r["key"] for r in d["ladder"]],
+                         ["thorough", "decent", "legendary", "supreme", "perfect"])
 
 
 class CoachResultCardTests(TestCase):

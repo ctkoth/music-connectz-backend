@@ -242,6 +242,17 @@ def next_of(exact):
     return None
 
 
+# The whole BadgeZ ladder, lowest rung first, for a card and a score screen to draw. Served, never typed: these
+# are thoroughz.TIERS, the same badges a member wears on a routine, so a take at 9.9 and a routine at 9.9 are the
+# same Perfect.
+LADDER = tuple({"key": key, "name": name, "emoji": emoji, "at": at} for at, key, name, emoji in sorted(TIERS))
+
+
+def ladder():
+    """A copy of the ladder, so a caller that edits its list cannot change the badges for everyone."""
+    return [dict(rung) for rung in LADDER]
+
+
 @lru_cache(maxsize=None)
 def labels_for(app_key):
     """Every score name a member can see on a take: the instrument's own, the lyric and mix reads, and the
@@ -298,4 +309,5 @@ def build(scores, *, exact, app_key, strengths=(), fixes=(), advice=True):
         "praise": [str(s)[:300] for s in (strengths or [])][:2],
         "fixes": [str(f)[:300] for f in (fixes or [])][:2] if advice else [],
         "weighting": WEIGHTING,
+        "ladder": ladder(),
     }
