@@ -42,6 +42,7 @@ from django.utils import timezone
 
 from .instruments import WIT_KEYS, profile_for_app, scores_for
 from .scorehelp import DESCRIBE, SCALE_HELP
+from .scorecard import BREATH_DOOR, FEELZ_LABEL, HOOK_LABEL, build as build_card
 from .models import CoachAgreement, InstrumentProfile, TakeScore
 
 # A dimension at or under this, out of the coach's 1-10, is a low. Not a
@@ -609,14 +610,6 @@ def _read_text(take, label):
     return "\n".join(lines)[:4000]
 
 
-# Breath is the one weakness that is trained away from the screen, so its door is
-# not a writer: it is a free practice app, and it says so before it is pressed.
-BREATH_DOOR = {"key": "breathz", "label": "Train your breath", "tab": "breathz", "target": "breathz-pacer",
-               "carry": {}, "cost": None,
-               "note": "Free — guided breathing for exactly this. It earns XP for turning up and never "
-                       "changes a score; your next take's Breath score is the measure."}
-
-
 def fixer_door(app_key, dim, *, genre="", style="", price=None):
     """The paid writer for ONE weak lyric dimension, with its price and its
     royalty said before it is pressed. None when no writer covers `dim`."""
@@ -886,7 +879,6 @@ def _lessons_of(take, read, ctx):
         return None
 
 
-HOOK_LABEL, FEELZ_LABEL = "HookZ 🪝", "FeelZ 💗"
 EXTRAS_NOTE = ("HookZ is the hook and FeelZ is how much of the feeling comes through. Each counts in your "
                "overall like any other dimension — the strongest parts weigh most, so a take that moves people "
                "is not held down by one rough spot — and only when the coach found one to judge; a missing "
@@ -930,6 +922,19 @@ def extras_of(read):
     return out
 
 
+def _card_for_take(take, r):
+    """The card a history row carries: the same card the coach's result carries, rebuilt from what was stored.
+    Only the parts that counted beside the number join it, so a history card and the live card cannot disagree."""
+    parts = {k: v for k, v in (take.scores or {}).items() if isinstance(v, (int, float))}
+    if r.get("hook_counted") and isinstance(r.get("hook"), (int, float)):
+        parts["hookz"] = r["hook"]
+    if r.get("feelz_counted") and isinstance(r.get("feelz"), (int, float)):
+        parts["feelz"] = r["feelz"]
+    exact = r.get("exact") if isinstance(r.get("exact"), (int, float)) else take.overall
+    return build_card(parts, exact=exact, app_key=take.app_key,
+                      strengths=r.get("strengths") or [], fixes=r.get("fixes") or [])
+
+
 def take_row(take, label, price=None, best=None, lessons_ctx=None):
     r = take.read or {}
     top, n, first = best if best else (None, 0, None)
@@ -945,6 +950,7 @@ def take_row(take, label, price=None, best=None, lessons_ctx=None):
                         else {"tab": "journalz", "target": "journalz-entries"}
                         if take.source == "journal" else None),
             "lessons": _lessons_of(take, r, lessons_ctx),
+            "card": _card_for_take(take, r),
             "exports": exports_for(take, label, price=price)}
 
 

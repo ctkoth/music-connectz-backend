@@ -37,6 +37,7 @@ from .catalog import COACH_POST_ENERGY, COACH_TAKE_ENERGY, ai_cost
 from .deadline import (COACH_BUDGET_SECONDS, COACH_THINK_RESERVE_SECONDS, Deadline,
                        Expired)
 from .scorehelp import DESCRIBE
+from .scorecard import build as build_card
 from .instruments import (DIFFICULTIES, LYRIC_SCORE, MIX_SCORE, NEVER_COUNTED_EXTRAS, WIT_SCORE, clean_extras, extras_offered, rates_wit, profile_for_app,
                           prompt_for, reference_prompt_for, rates_lyrics, rates_mix,
                           scores_for)
@@ -1003,6 +1004,13 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         coach_think.apply(
             app_key, result, user=user, genre=genre, target=target,
             difficulty=difficulty, style=style, deadline=whole, trial=user is None)
+    # The card a member reads. Built AFTER the second pass, so its praise and fixes are the words the member
+    # is shown. The parts are the ones the number weighs (HookZ and FeelZ only when they counted).
+    result["card"] = build_card(
+        {**{k: v for k, v in perf.items() if v is not None},
+         **({"hookz": hook} if hook_counted else {}), **({"feelz": feelz} if feelz_counted else {})},
+        exact=result["score_exact"], app_key=app_key,
+        strengths=result.get("strengths"), fixes=result.get("fixes"), advice=not reference)
     return result, None
 
 
