@@ -6867,6 +6867,9 @@ class BodieZSession(models.Model):
     # Cleaned on every write (`bodiez.clean_pairs`): two distinct lifts, each in at most one pair. Saving the session as
     # a routine turns these into the routine's own adjacent `group` pairs, so a superset made while logging is not lost.
     superset_pairs = models.JSONField(default=list, blank=True)
+    # Today's plan on this session: the drag order, the set targets put over the routine's, and which targets auto-trim
+    # set (`bodiez.clean_plan_state`). On the account so a phone and a laptop open the session as it was left.
+    plan_state = models.JSONField(default=dict, blank=True)
     # When the member chose to keep THIS session running on screen over other apps (`bodiez_float`). Null = never
     # chosen. Set once, by a conditional update, and never cleared: it is the row the tier's daily number counts,
     # and a counter you can reset is not a count. See `bodiez_float.py`.

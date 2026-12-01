@@ -421,6 +421,31 @@ def _set_dict(s):
             "rest_seconds": s.rest_seconds, "created_at": s.created_at.isoformat()}
 
 
+PLAN_MAX = 100
+
+
+def clean_plan_state(raw):
+    """A session's Today plan, cleaned. The drag order and the auto-trim marks are lists of short ids; the set targets are
+    a map of id to whole sets from 1 to 20. Anything else is dropped rather than refused, so a stale client never blocks a
+    save. Nothing here changes the routine: a plan is what the member is doing today."""
+    if not isinstance(raw, dict):
+        return {}
+
+    def ids(v):
+        return [str(x)[:40] for x in (v if isinstance(v, list) else [])][:PLAN_MAX]
+
+    sets = {}
+    if isinstance(raw.get("sets"), dict):
+        for k, v in list(raw["sets"].items())[:PLAN_MAX]:
+            try:
+                n = int(v)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= n <= 20:
+                sets[str(k)[:40]] = n
+    return {"order": ids(raw.get("order")), "sets": sets, "trimmed": ids(raw.get("trimmed"))}
+
+
 def _session_dict(sess, sets=None):
     sets = sets if sets is not None else list(sess.sets.select_related("exercise"))
     # The member's order where they set one (typed in, edited or dragged), else the order
@@ -436,6 +461,7 @@ def _session_dict(sess, sets=None):
         "backfilled": sess.backfilled,
         "notes": sess.notes,
         "superset_pairs": list(sess.superset_pairs or []),
+        "plan_state": dict(sess.plan_state or {}),
         "floated_at": sess.floated_at.isoformat() if sess.floated_at else None,
         "sets": [_set_dict(s) for s in sets],
     }
@@ -1714,6 +1740,10 @@ class BodieZSessionDetailView(APIView):
             # A finished workout can only pair lifts it actually contains; a live one may pair a lift it has not logged yet.
             sess.superset_pairs = (prune_pairs(pairs, set(sess.sets.values_list("exercise_id", flat=True)))
                                    if sess.ended_at else pairs)
+        if "plan_state" in request.data:
+            # Today's plan (drag order, set targets, auto-trim marks), kept on the account so another device opens the session
+            # as it was left. clean_plan_state drops anything it cannot use, so a stale client never blocks the save.
+            sess.plan_state = clean_plan_state(request.data.get("plan_state"))
         if request.data.get("finish"):
             if sess.ended_at:
                 return Response({"detail": "Session already finished."}, status=status.HTTP_400_BAD_REQUEST)

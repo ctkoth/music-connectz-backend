@@ -1,12 +1,12 @@
-"""StatZ work autosave: a screen's unsaved work, kept on the member's account by itself.
+"""Work autosave: a screen's unsaved work, kept on the member's account by itself, on every plan.
 
 A row is one document of one app: the JSON that screen needs to put its work back (a draft, an episode's arrangement, a
 set of settings). Pictures and sound are not in here. A screen that has them keeps those as ordinary uploads and names
 them inside `data`, so a row stays small and the storage stays where a member can see it.
 
-Writing is StatZ's: keeping work for someone is an automation, and automations are StatZ's (CLAUDE.md). Reading is not:
-a member who lapses still gets their own work back, so a lapse never turns into a loss. The sample does not count, so a
-15-minute window cannot leave a copy behind.
+Every member keeps their own work this way. It is their work, so a lapse never turns into a loss, and nothing here
+depends on the sample or on a tier. The number kept per app is capped (MAX_WORKS_PER_APP), so the table cannot grow
+without bound.
 
 A write is stamped like a DAW session: a copy older than the one on the account is refused, so a device that was offline
 cannot overwrite newer work it never saw. Its own copy stays on the device, and the member decides what to do with it.
@@ -19,7 +19,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import TIER_DEBUG, TIER_STATZ, WorkSave, membership_for
+from .models import WorkSave
 
 # A closed list: an app opts in by name, so this table cannot become general storage.
 APPS = ("animez", "sentenceconnectz", "sentencez", "journalz", "mixconnectz", "postz")
@@ -27,11 +27,7 @@ MAX_WORKS_PER_APP = 50
 MAX_JSON_BYTES = 1_000_000
 NAME_MAX = 120
 _WID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-WHO = "Kept on your account so it is still there if this device is lost. StatZ keeps it automatically."
-
-
-def is_statz(user):
-    return membership_for(user).tier in (TIER_STATZ, TIER_DEBUG)
+WHO = "Kept on your account so it is still there if this device is lost. It is saved as you work, on every plan."
 
 
 def _summary(r):
@@ -48,12 +44,11 @@ class WorkSavesView(APIView):
         if app not in APPS:
             return Response({"detail": "That app doesn't keep work on your account."}, status=status.HTTP_400_BAD_REQUEST)
         rows = WorkSave.objects.filter(owner=request.user, app=app).order_by("-updated_ms")
-        return Response({"works": [_summary(r) for r in rows], "who": WHO, "limit": MAX_WORKS_PER_APP,
-                         "statz": is_statz(request.user)})
+        return Response({"works": [_summary(r) for r in rows], "who": WHO, "limit": MAX_WORKS_PER_APP})
 
 
 class WorkSaveDetailView(APIView):
-    """GET one kept work in full; PUT saves it (StatZ); DELETE removes the copy on the account."""
+    """GET one kept work in full; PUT saves it; DELETE removes the copy on the account."""
 
     permission_classes = [IsAuthenticated]
 
@@ -68,9 +63,6 @@ class WorkSaveDetailView(APIView):
             return Response({"detail": "That app doesn't keep work on your account."}, status=status.HTTP_400_BAD_REQUEST)
         if not _WID.match(wid):
             return Response({"detail": "That id isn't valid."}, status=status.HTTP_400_BAD_REQUEST)
-        if not is_statz(request.user):
-            return Response({"detail": "Keeping your work on your account automatically is a StatZ feature."},
-                            status=status.HTTP_403_FORBIDDEN)
         d = request.data or {}
         data = d.get("data")
         if not isinstance(data, dict):
