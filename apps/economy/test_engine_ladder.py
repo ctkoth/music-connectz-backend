@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from apps.economy import coach_think
+from apps.economy import coach_think, opusincluded
 from apps.economy.catalog import AI_MODELS, ai_models_for, default_ai_model
 from apps.economy.crosspost import coach_price
 from apps.economy.deadline import Deadline
@@ -105,9 +105,20 @@ class PriceBeforeThePressTests(TestCase):
         self.assertEqual(z["engine"]["key"], "fable")
         self.assertFalse(z["free_today"])
         self.assertEqual(p["engine"]["key"], "opus")
-        self.assertFalse(p["free_today"])
+        # Premium includes five Opus-written takes a month (opusincluded), so the first of them is free today.
+        self.assertTrue(p["free_today"])
+        self.assertGreater(p["opus_included"]["left"], 0)
         self.assertEqual(d["engine"]["key"], "sonnet")
         self.assertTrue(d["free_today"])
+
+    def test_an_opus_take_is_paid_once_the_monthly_inclusion_is_used(self):
+        u = member("pu", TIER_PREMIUM, pick="opus")
+        for _ in range(opusincluded.cap_for(u)):
+            opusincluded.record(u)
+        with patch.dict(os.environ, KEY):
+            p = coach_price(u)
+        self.assertFalse(p["free_today"])
+        self.assertEqual(p["opus_included"]["left"], 0)
 
     def test_with_no_key_there_is_no_second_pass_to_price(self):
         with patch.dict(os.environ, {}, clear=False):
