@@ -36,6 +36,8 @@ from rest_framework.views import APIView
 from .catalog import COACH_POST_ENERGY, COACH_TAKE_ENERGY, ai_cost
 from .deadline import (COACH_BUDGET_SECONDS, COACH_THINK_RESERVE_SECONDS, Deadline,
                        Expired)
+from .scorehelp import DESCRIBE
+from .scorecard import build as build_card
 from .instruments import (DIFFICULTIES, LYRIC_SCORE, MIX_SCORE, NEVER_COUNTED_EXTRAS, WIT_SCORE, clean_extras, extras_offered, rates_wit, profile_for_app,
                           prompt_for, reference_prompt_for, rates_lyrics, rates_mix,
                           scores_for)
@@ -45,6 +47,7 @@ from .models import (
     TIER_FREE,
     TIER_PREMIUM,
     TIER_STATZ,
+    TIER_DEBUG,
     OBS_COACH,
     can_afford_ai,
     daily_prompt_covers,
@@ -1002,6 +1005,13 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         coach_think.apply(
             app_key, result, user=user, genre=genre, target=target,
             difficulty=difficulty, style=style, deadline=whole, trial=user is None)
+    # The card a member reads. Built AFTER the second pass, so its praise and fixes are the words the member
+    # is shown. The parts are the ones the number weighs (HookZ and FeelZ only when they counted).
+    result["card"] = build_card(
+        {**{k: v for k, v in perf.items() if v is not None},
+         **({"hookz": hook} if hook_counted else {}), **({"feelz": feelz} if feelz_counted else {})},
+        exact=result["score_exact"], app_key=app_key,
+        strengths=result.get("strengths"), fixes=result.get("fixes"), advice=not reference)
     return result, None
 
 
@@ -1009,6 +1019,18 @@ def _priced_engine(user):
     """The engine a take is priced on: the member's, when the second pass can run at all, else none."""
     from . import coach_think
     return coach_think.coach_engine(user)[0] if coach_think.has_key() else None
+
+
+def _opus_included(user):
+    """True when the take this member is about to make would be written by Opus AND their plan still includes one."""
+    from . import opusincluded
+    return opusincluded.covers(user, _priced_engine(user))
+
+
+def _opus_state(user):
+    """The monthly inclusion, stated before the press — only when the member's own engine is Opus (otherwise it is not what they would use)."""
+    from . import opusincluded
+    return opusincluded.state(user) if (_priced_engine(user) or "").lower() == opusincluded.ENGINE else None
 
 
 def _think_info(user):
@@ -1286,7 +1308,11 @@ class SingZCoachView(APIView):
             "cost_cents": cost,
             # A free daily prompt covers the whole run before any paid balance — unless the Claude that will write
             # the answer is dearer than the allowance is priced for (Fable). Judged on that engine, as it is billed.
-            "free_today": daily_left > 0 and daily_prompt_covers(cost, _priced_engine(request.user)),
+            "free_today": (daily_left > 0 and daily_prompt_covers(cost, _priced_engine(request.user))) or _opus_included(request.user),
+            "opus_included": _opus_state(request.user),
+            # Premium and StatZ start with Keep this take ticked (the member can untick it, per take, and the choice is remembered). The
+            # screen reads this rather than naming the plans; Free stays opt-in. Nothing is stored unless the screen then sends keep=1.
+            "keeps_by_default": tier in (TIER_PREMIUM, TIER_STATZ, TIER_DEBUG),
             "daily_remaining": daily_left,
             "daily_allowance": allowance,
             "tier": tier,
@@ -1363,6 +1389,8 @@ class SingZCoachView(APIView):
                         "max_parts": MY_PARTS_MAX},
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
+            # What each score the coach can give means, so the result card can say beside each number what it measures.
+            "describe": DESCRIBE,
             # The second pass and the opt-in gear advice, priced BEFORE either
             # is pressed. The logic check is inside the take's price.
             # `engine` is the Claude that will write THIS member's answer (their own pick, capped by their tier) and
@@ -1504,7 +1532,7 @@ class SingZCoachView(APIView):
         cost = engine_cost(_priced_engine(request.user))
         _, _, daily_left = daily_prompt_state(request.user)
         # The free prompts don't cover Opus or Fable, so a take on them needs the balance whatever is left today.
-        if cost and (not daily_left or not daily_prompt_covers(cost, _priced_engine(request.user))) and not can_afford_ai(request.user, cost):
+        if cost and not _opus_included(request.user) and (not daily_left or not daily_prompt_covers(cost, _priced_engine(request.user))) and not can_afford_ai(request.user, cost):
             return Response({"detail": "Not enough PromptZ / balance for a coached take.", "cost_cents": cost},
                             status=status.HTTP_402_PAYMENT_REQUIRED)
 
@@ -1631,7 +1659,12 @@ class SingZCoachView(APIView):
         # listener's own (no key, timed out, refused) was written by no engine and is never billed as Fable.
         wrote = (payload.get("think") or {}).get("engine") or {}
         note += f" · answered by {wrote['name']}" if wrote.get("name") else ""
-        charged = _bill(request.user, note=note, count_daily=True, engine=wrote.get("key"))
+        from . import opusincluded
+        inc = opusincluded.covers(request.user, wrote.get("key"))
+        charged = _bill(request.user, note=note, count_daily=True, engine=wrote.get("key"), included=inc)
+        if inc:
+            try: opusincluded.record(request.user)
+            except Exception: pass                    # a tally must never undo a take the member got
         if not energy_cost and post is None and stored is None:
             # A freshly recorded take: take what is there, up to the price. Never a wall.
             want = coach_take_energy(request.user)

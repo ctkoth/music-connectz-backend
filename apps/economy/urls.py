@@ -105,6 +105,7 @@ from .sharez import ShareZDetailView, ShareZView
 from .tonez import ToneZDetailView, ToneZView
 from .lilith_auto import LilithAutoView
 from .ladders import LaddersView
+from .planmonth import PlanMonthView
 from .animez import AnimeConnectZView, AnimePlanView, AnimeRenderView, AnimeWorkView
 from .videostitch import VideoStitchDetailView, VideoStitchView
 from .instrumentalz import InstrumentalAIPresetView, InstrumentalApplyPresetView, InstrumentalInspirationView, InstrumentalMidiView, InstrumentalMixPresetsView, InstrumentalMixSheetView, InstrumentalMixView, InstrumentalMoodView, InstrumentalView
@@ -235,6 +236,7 @@ from .habits import HabitCreateView, HabitCompleteView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
 from .bodiez_autotrim import BodieZAutoTrimStateView, BodieZSessionAutoTrimView
 from .cleandupes import CleanDupesView
+from .dawpro import DawProView
 from .healthsync import HealthLinkView, HealthPairView, HealthStateView, HealthStepsView
 from .bodiez import (
     BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
@@ -302,6 +304,7 @@ urlpatterns = [
     path("imagez/cutout/", ImageZCutoutView.as_view(), name="economy-imagez-cutout"),
     path("imagez/rate/", ImageZRateView.as_view(), name="economy-imagez-rate"),
     path("ladders/", LaddersView.as_view(), name="economy-ladders"),
+    path("planmonth/", PlanMonthView.as_view(), name="economy-plan-month"),
     path("tonez/", ToneZView.as_view(), name="economy-tonez"),
     path("tonez/<int:pk>/", ToneZDetailView.as_view(), name="economy-tonez-detail"),
     path("sharez/", ShareZView.as_view(), name="economy-sharez"),
@@ -838,6 +841,7 @@ urlpatterns = [
     path("parcel/email-pref/", ParcelEmailPrefView.as_view(), name="economy-parcel-email-pref"),
     path("parcel/unsubscribe/", ParcelUnsubscribeView.as_view(), name="economy-parcel-unsubscribe"),
     path("cleanconnectz/dupes/", CleanDupesView.as_view(), name="economy-clean-dupes"),
+    path("dawz/pro/", DawProView.as_view(), name="economy-daw-pro"),
     path("autotopup/", AutoTopUpView.as_view(), name="economy-autotopup"),
     path("autotopup/<int:pk>/cancel/", AutoTopUpCancelView.as_view(), name="economy-autotopup-cancel"),
     path("identity/", IdentityView.as_view(), name="economy-identity"),

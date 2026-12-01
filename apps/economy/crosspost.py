@@ -38,6 +38,16 @@ COACH_APPS = ("singz", "rapz")
 COACHABLE = ("audio", "video")
 
 
+def _opus_covers(user, engine):
+    from . import opusincluded
+    return opusincluded.covers(user, engine)
+
+
+def _opus_state_for(user, engine):
+    from . import opusincluded
+    return opusincluded.state(user) if str(engine or "").lower() == opusincluded.ENGINE else None
+
+
 def coach_price(user):
     """What one coached take costs this member right now.
 
@@ -66,9 +76,10 @@ def coach_price(user):
         # A free daily prompt covers the whole run before any balance is
         # touched, so the price a member actually pays today is often nothing —
         # and saying "−1 🏷️" at somebody whose take is free is its own small lie.
-        "free_today": bool(cost) and left > 0 and daily_prompt_covers(cost, priced),
+        "free_today": (bool(cost) and left > 0 and daily_prompt_covers(cost, priced)) or _opus_covers(user, priced),
+        "opus_included": _opus_state_for(user, priced),
         "daily_remaining": left,
-        "affordable": bool(not cost or left > 0 or can_afford_ai(user, cost)),
+        "affordable": bool(not cost or left > 0 or can_afford_ai(user, cost) or _opus_covers(user, priced)),
         # A take the coach can't read is never billed — vocalcoach.py bills only
         # after a usable result parses. Said, not just done.
         "charged_on_failure": False,

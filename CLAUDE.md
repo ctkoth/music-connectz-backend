@@ -1873,6 +1873,28 @@ So:
   only, so a persona name cannot become code execution on a profile save.
   A name that merely looks like a dict is kept as typed.
 
+## The score card: the number first, then what is working, then what to do about it
+
+`apps/economy/scorecard.py` is the card a member reads after a take. The coach's result and every history
+row carry it as `card`, built AFTER the second pass so its praise and fixes are the words the member sees.
+
+- **The number is not made there.** `vocalcoach.strength_weighted_exact` makes it: the parts sorted best
+  first and weighted by squared rank, so the strongest part drives it and the weakest barely moves it. It is
+  never above the best part. A harder lean was considered and not built: it would give "strong across the
+  board" (8 on the scale) to a take with two great parts and four ordinary ones.
+- **The badge is the Thorough ladder**, `thoroughz.TIERS`, on the same thresholds (6.9 💯 … 9.9 💎), read off
+  the EXACT number. It is the same art as the routine badges (`badge_<key>.jpg` and `_mark.jpg`). A take at 7.5
+  is Decent, as a routine at 7.5 is.
+- **Strengths** are the parts at 7 or over (clearly above ordinary), the top two. **Work on** is the parts under 7,
+  the weakest two. Nothing under 7 gives "Polish" on the lowest strength, never an invented weakness. Nothing at 7
+  or over names the best part so far.
+- **The advice is curated**, not generated: `ADVICE` holds one exercise per scored part, with a memory aid on
+  flow, timing, story, rhyme and lyric clarity (the lost line, the off beat). A test holds `ADVICE` to exactly
+  the scored parts in both directions. Breath opens BreathZ; every other part opens its drills.
+- **Style Match is never a strength or a weakness** (closeness to a style, not how well it was done), and
+  mainstream never counts (`NEVER_COUNTED_EXTRAS`). A reference listen gets praise only: nothing in it is
+  advice to the listener.
+
 ## Tier limits live on the server
 
 `apps/economy/catalog.py` is the source of truth for char limits, upload and
@@ -3658,3 +3680,26 @@ Corey's call: wherever a StatZ count is a number, it is 12. There are two kinds 
   - `characterz.CHARACTER_LIMIT` is Free 3, Premium 10, StatZ 12. Premium's 10 does not follow the 6 used elsewhere. It is flagged in the code and was left as it was.
   - `models.SUBMISSION_DAILY_CAP` (Free 5, Premium 15) and the OCC Premium values (20 and 400) are off Corey's rung and were left as they were.
   - The logged-out trial is `models.TRIAL_PER_BROWSER` = 2 a browser, unchanged from HEAD, and it is the frontend's "non-member 2". `TRIAL_PER_IP` (25) and `TRIAL_TAKES_PER_DAY` (200, a platform-wide pool) are abuse and cost ceilings, not tier numbers.
+
+## Arsenal's Pro Tools edits are a few times a day, on every plan (Corey, Nov 2026)
+
+`dawpro.py`, `DawProUse` (migration 0257), `GET/POST /api/economy/dawz/pro/`, `TIER_LIMITS["daw_pro_runs"]` = Free 3, Premium 6,
+StatZ 12 in a rolling 24 hours, with a LadderZ row. Counted kinds are a closed list: consolidate, freeze, commit, crossfade, cuthits,
+pitch. The edits run on the member's device; the server only holds the number, so this is a plan's shape, not a security boundary.
+**A finished edit counts, a failed one does not** (the screen POSTs after success). **Never counted:** Unfreeze, Heal, Undo, Rec Safe,
+Solo Safe, Spot, jumping to a hit — reversals, safety and navigation must never be gated. Costs no ⚡ 🍥 🏷️.
+
+## Keep this take starts ticked on Premium and StatZ (Corey, Nov 2026)
+
+`GET /api/<key>/coach/` serves `keeps_by_default` (Premium, StatZ and the owner tier true; Free false). The screen reads it rather than naming plans, and a
+choice made on that device (`mcz_keep_take`) always beats it. Nothing is stored unless the screen sends `keep=1`, so the server's rules are unchanged
+(storage cap, "a take that does not fit is still scored", never in a standalone shell). It is a CHANGE to what the privacy policy promised ("by default we
+do not store the recording"): `public/privacy.html`, `play/apple-review-notes.md`, ReportTake's comment and RecentTakes' sentence changed with it.
+
+## MembershipZ says what the plan did this month (`planmonth.py`)
+
+`GET /api/economy/planmonth/`: takes the coach scored in 30 days (per coach, and which coaches have the three a month card needs), included Opus takes
+used, Pro Tools edits and pitch changes, storage in use against the plan's number. Every figure is a count of rows that already exist; nothing is
+estimated or a model's opinion, and it changes no price or score. It deliberately does NOT rebuild the per-coach month card (`takescorez.recap`,
+`recap/share/`) — that already existed, inside each coach's progress panel with nothing pointing at it; this names which coaches have one so the
+member can open it.
