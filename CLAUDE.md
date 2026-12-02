@@ -2420,6 +2420,39 @@ to use only those facts and to say "human-made, AI-scored" only when the member 
 the share. The door (`promopost`, second after share) carries its price like every paid door;
 standalone shells never offer it (no writer in their listing or data-safety answers).
 
+## A coach result can be written up in Sentence ConnectZ, from the take's own facts
+
+A fresh coach result carries `exports`, and its one door is **Write about it in Sentence ConnectZ**
+(`takescorez.writer_door`). The writer opens with the take's facts already loaded, the member may
+add an angle, and pressing Write is the only charge. It is the same writer, the same price and the
+same "a failed run is not charged" as the promo post, so the two cannot disagree about what a take
+costs to write up. The history row offers the same door after "Post it".
+
+- **The facts are `take_facts`, and nothing else.** The score, the genre and style, the coach's
+  verdict and two strengths, all read from the stored read. `promo_topic` builds its brief from the
+  same function. `test_takescorez` pins the promo brief word for word, and the refactor was checked
+  byte for byte against the original across twelve takes, because a reworded promo would have
+  changed every post already written.
+- **The request names a take and nothing about it.** `POST sentencez/` with `take_id` goes to
+  `writer_from_take`, which reads the take by id and owner, refuses a take with no score (409) and
+  any kind but `post` or `caption` (400). A `score`, `topic` or `genre` in the body is ignored, so a
+  client cannot make a take read better than the coach scored it.
+- **The angle is the member's own words, and the only words they add.** It is whitespace-collapsed,
+  cut at `WRITER_ANGLE_MAX` (400, served as `take_angle_max`), stripped of its `<<<` and `>>>`
+  delimiters, and passed as data. The rule that mentions an angle appears only when one was given:
+  a rule asking for an angle nobody gave tells the writer to look for something that is not there.
+- **No share link is made.** A promo post carries the public share page, which is free and made
+  once. A writer run from a take makes none, because minting a public card as a side effect of
+  writing a post would publish something the member did not ask for. The writer is told not to add
+  a link.
+- **Reference listens and radar reads never get the door.** A reference listen returns before
+  `takescorez.record` runs, and a radar read records nothing, so neither has a `TakeScore` to point
+  the writer at. `test_scorecard` pins the reference case.
+- **The piece keeps its take.** It is saved with `inputs.promo_take`, the key a promo post uses, so
+  LogZ opens onto the take and shows how its link is doing when one exists.
+- **The facts ride in the door.** `carry.facts` is what the writer will be given, so the Sentence
+  screen can show it before anything is pressed, the way the price is.
+
 ## ViewZ results, and the audit of everything StatZ is the difference for
 
 `viewz.post_results` / `ViewPostResultsView` (`/views/post/<id>/`), `ViewMineView` (`/views/mine/`):

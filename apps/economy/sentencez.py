@@ -410,6 +410,10 @@ def _int(v, lo, hi):
 
 
 HASHTAG_KINDS = ("post", "caption")
+# A post or caption written from one of the member's own coach results (takescorez.writer_from_take).
+# The facts come from the stored take; the only words the member adds are an angle, capped here.
+WRITER_TAKE_KINDS = ("post", "caption")
+WRITER_ANGLE_MAX = 400
 # The kinds where the lyric/writing dials apply: made things with craft to weigh, not documents
 # that make claims about a person (a resume is not "more wordplay").
 from .priorities import WRITING_KINDS as PRIORITY_KINDS
@@ -749,6 +753,11 @@ def _work_dict(w, user=None):
         r = (w.inputs or {}).get("revise") or {}
         extra = {"revision": {k: r.get(k) for k in ("lyrics", "changes", "kept_lines", "total_lines", "words_kept", "factors")},
                  "revise_note": REVISE_NOTE, **royalty_for(w, r.get("lyrics") or "")}
+    # A piece written from a coach result opens the take's coach on its progress view, the anchor
+    # ProgressPanel draws for every coach. Only a take-written piece carries `take_app`.
+    take_app = (w.inputs or {}).get("take_app")
+    if isinstance(take_app, str) and take_app:
+        extra["open_in"] = {"tab": take_app, "target": f"{take_app}-progress"}
     return {"id": w.id, "kind": w.kind, "label": KINDS.get(w.kind, {}).get("label", w.kind),
             "topic": w.topic, "text": w.text, "inputs": w.inputs,
             "created_at": w.created_at.isoformat(),
@@ -913,6 +922,9 @@ class SentenceView(APIView):
             "rhyme_max": 4,
             "inspiration_note": INSPIRATION_NOTE,
             "hashtag_max": HASHTAG_MAX,
+            # A coach result written up here: which kinds take one, and the most angle words it keeps.
+            "take_kinds": list(WRITER_TAKE_KINDS),
+            "take_angle_max": WRITER_ANGLE_MAX,
             "works": [_work_dict(w, request.user) for w in works],
         })
 
@@ -921,6 +933,12 @@ class SentenceView(APIView):
         kind = str(d.get("kind", "")).strip()
         if kind not in KINDS:
             return Response({"detail": "Pick what to write."}, status=status.HTTP_400_BAD_REQUEST)
+        if d.get("take_id") not in (None, ""):
+            # A post or caption about one of the member's own coach results. The facts come from
+            # the stored take (takescorez.writer_from_take), so the request names the take and
+            # says nothing about its score, its verdict or what worked.
+            from .takescorez import writer_from_take
+            return writer_from_take(request.user, kind, d.get("take_id"), d)
         topic = str(d.get("topic", "")).strip()
         if not topic:
             return Response({"detail": "Say what it's about."}, status=status.HTTP_400_BAD_REQUEST)

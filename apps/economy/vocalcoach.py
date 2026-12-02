@@ -1736,6 +1736,14 @@ class SingZCoachView(APIView):
                 take_id=getattr(_row, "pk", None))
         except Exception:                                    # pragma: no cover - never cost a paid take
             out["collab"] = None
+        # The writer's door: this take written up in Sentence ConnectZ, from the facts the coach
+        # stored, priced before the press. Only a member's own take has a row, so a reference
+        # listen and a radar read (which record nothing) never get one.
+        if _row is not None:
+            from .crosspost import coach_price
+            _writer = takescorez.writer_door(_row, profile_for_app(self.app_key)["label"],
+                                             price=coach_price(request.user))
+            out["exports"] = [_writer] if _writer else []
         if _share and _row is not None:
             # Remember the link ON the take, so sharing it later from the history
             # hands back this same card instead of minting a second one.

@@ -211,3 +211,27 @@ class CoachResultCardTests(TestCase):
         self.assertEqual(card["work"][0]["door"]["key"], "breathz")
         self.assertEqual(card["praise"], GOOD["strengths"])
         self.assertEqual(card["fixes"], GOOD["fixes"])
+
+    @patch("apps.economy.vocalcoach._key", return_value="test-key")
+    @patch("apps.economy.gemini.requests.post", return_value=fake_gemini())
+    def test_the_result_offers_the_writer_door_for_its_own_take_priced_before_anything_is_spent(self, _post, _k):
+        resp = self.client.post("/api/singz/coach/", {"take": take(), "genre": "R&B",
+                                                      "range": "tenor", "difficulty": "builder"},
+                                format="multipart")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        doors = resp.data["exports"]
+        self.assertEqual([d["key"] for d in doors], ["sentencez"])
+        door = doors[0]
+        self.assertEqual(door["carry"]["take_id"], resp.data["take_score_id"])
+        self.assertEqual(door["cost"]["resource"], "promptz")            # on the door, before the press
+        self.assertIn("Score the AI coach gave this take: 7.3/10", door["carry"]["facts"])
+
+    @patch("apps.economy.vocalcoach._key", return_value="test-key")
+    @patch("apps.economy.gemini.requests.post", return_value=fake_gemini())
+    def test_a_reference_listen_offers_no_writer_door_because_the_take_is_not_the_members(self, _post, _k):
+        resp = self.client.post("/api/singz/coach/", {"take": take(), "genre": "R&B", "range": "tenor",
+                                                      "difficulty": "builder", "reference": "1"},
+                                format="multipart")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertFalse(resp.data.get("exports"))
+        self.assertIsNone(resp.data.get("take_score_id"))
