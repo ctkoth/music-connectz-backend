@@ -47,6 +47,7 @@ from .models import (
     TIER_FREE,
     TIER_PREMIUM,
     TIER_STATZ,
+    TIER_DEBUG,
     OBS_COACH,
     can_afford_ai,
     daily_prompt_covers,
@@ -1020,6 +1021,18 @@ def _priced_engine(user):
     return coach_think.coach_engine(user)[0] if coach_think.has_key() else None
 
 
+def _opus_included(user):
+    """True when the take this member is about to make would be written by Opus AND their plan still includes one."""
+    from . import opusincluded
+    return opusincluded.covers(user, _priced_engine(user))
+
+
+def _opus_state(user):
+    """The monthly inclusion, stated before the press — only when the member's own engine is Opus (otherwise it is not what they would use)."""
+    from . import opusincluded
+    return opusincluded.state(user) if (_priced_engine(user) or "").lower() == opusincluded.ENGINE else None
+
+
 def _think_info(user):
     """Pass 2, before the press: which Claude writes this member's answer, and which they could pick instead."""
     from . import coach_think
@@ -1295,7 +1308,11 @@ class SingZCoachView(APIView):
             "cost_cents": cost,
             # A free daily prompt covers the whole run before any paid balance — unless the Claude that will write
             # the answer is dearer than the allowance is priced for (Fable). Judged on that engine, as it is billed.
-            "free_today": daily_left > 0 and daily_prompt_covers(cost, _priced_engine(request.user)),
+            "free_today": (daily_left > 0 and daily_prompt_covers(cost, _priced_engine(request.user))) or _opus_included(request.user),
+            "opus_included": _opus_state(request.user),
+            # Premium and StatZ start with Keep this take ticked (the member can untick it, per take, and the choice is remembered). The
+            # screen reads this rather than naming the plans; Free stays opt-in. Nothing is stored unless the screen then sends keep=1.
+            "keeps_by_default": tier in (TIER_PREMIUM, TIER_STATZ, TIER_DEBUG),
             "daily_remaining": daily_left,
             "daily_allowance": allowance,
             "tier": tier,
@@ -1515,7 +1532,7 @@ class SingZCoachView(APIView):
         cost = engine_cost(_priced_engine(request.user))
         _, _, daily_left = daily_prompt_state(request.user)
         # The free prompts don't cover Opus or Fable, so a take on them needs the balance whatever is left today.
-        if cost and (not daily_left or not daily_prompt_covers(cost, _priced_engine(request.user))) and not can_afford_ai(request.user, cost):
+        if cost and not _opus_included(request.user) and (not daily_left or not daily_prompt_covers(cost, _priced_engine(request.user))) and not can_afford_ai(request.user, cost):
             return Response({"detail": "Not enough PromptZ / balance for a coached take.", "cost_cents": cost},
                             status=status.HTTP_402_PAYMENT_REQUIRED)
 
@@ -1642,7 +1659,12 @@ class SingZCoachView(APIView):
         # listener's own (no key, timed out, refused) was written by no engine and is never billed as Fable.
         wrote = (payload.get("think") or {}).get("engine") or {}
         note += f" · answered by {wrote['name']}" if wrote.get("name") else ""
-        charged = _bill(request.user, note=note, count_daily=True, engine=wrote.get("key"))
+        from . import opusincluded
+        inc = opusincluded.covers(request.user, wrote.get("key"))
+        charged = _bill(request.user, note=note, count_daily=True, engine=wrote.get("key"), included=inc)
+        if inc:
+            try: opusincluded.record(request.user)
+            except Exception: pass                    # a tally must never undo a take the member got
         if not energy_cost and post is None and stored is None:
             # A freshly recorded take: take what is there, up to the price. Never a wall.
             want = coach_take_energy(request.user)

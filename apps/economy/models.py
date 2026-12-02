@@ -2629,6 +2629,26 @@ class CleanDupeRun(models.Model):
         ordering = ["-at"]
 
 
+class CoachOpusUse(models.Model):
+    """One coach take Opus wrote, covered by the plan's monthly inclusion (`coach_opus_monthly`). Rows in a rolling 30 days are the count."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="coach_opus_uses")
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+
+class DawProUse(models.Model):
+    """One finished Pro Tools edit in Arsenal, for the day's count (`daw_pro_runs`). Just what kind and when: the audio never reaches
+    the server. The count is rows in a rolling 24 hours, so nothing can drift, and `kind` says what the day was spent on."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="daw_pro_uses")
+    kind = models.CharField(max_length=12)
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+
 # ---- DupeZ: one person, more than one account ----
 #
 # Two accounts belonging to the same person is not, by itself, misconduct — it
@@ -6867,6 +6887,9 @@ class BodieZSession(models.Model):
     # Cleaned on every write (`bodiez.clean_pairs`): two distinct lifts, each in at most one pair. Saving the session as
     # a routine turns these into the routine's own adjacent `group` pairs, so a superset made while logging is not lost.
     superset_pairs = models.JSONField(default=list, blank=True)
+    # Today's plan on this session: the drag order, the set targets put over the routine's, and which targets auto-trim
+    # set (`bodiez.clean_plan_state`). On the account so a phone and a laptop open the session as it was left.
+    plan_state = models.JSONField(default=dict, blank=True)
     # When the member chose to keep THIS session running on screen over other apps (`bodiez_float`). Null = never
     # chosen. Set once, by a conditional update, and never cleared: it is the row the tier's daily number counts,
     # and a counter you can reset is not a count. See `bodiez_float.py`.
