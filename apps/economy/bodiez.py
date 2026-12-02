@@ -444,7 +444,18 @@ def clean_plan_state(raw):
                 continue
             if 1 <= n <= 20:
                 sets[str(k)[:40]] = n
-    return {"order": ids(raw.get("order")), "sets": sets, "trimmed": ids(raw.get("trimmed"))}
+    # Lifts the Coach added to the END of today's session (live "Add exercises"): whole ids, sets 1-20, reps 1-100.
+    added, seen = [], set()
+    for a in (raw.get("added") if isinstance(raw.get("added"), list) else [])[:PLAN_MAX]:
+        try:
+            ex_id, n, r = int(a["exercise_id"]), int(a.get("sets") or 3), int(a.get("reps") or 10)
+        except (TypeError, ValueError, KeyError, AttributeError):
+            continue
+        if ex_id in seen or not (1 <= n <= 20 and 1 <= r <= 100):
+            continue
+        seen.add(ex_id)
+        added.append({"exercise_id": ex_id, "sets": n, "reps": r})
+    return {"order": ids(raw.get("order")), "sets": sets, "trimmed": ids(raw.get("trimmed")), "added": added}
 
 
 def _session_dict(sess, sets=None):
@@ -2381,7 +2392,7 @@ def thorough_forecast(user, routine, now=None):
 ADD_COUNTS = (1, 2, 3, 4, 6)
 
 
-def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None):
+def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None, polish=True):
     """{"now", "options": [{adds, lifts, brolic, plan, exercises, changes}], "caveat"} or None for an empty routine.
 
     `rows` / `goal` let a LOGGED SESSION be previewed the same way: its lifts as routine rows (`routine_from_session`),
@@ -2433,7 +2444,9 @@ def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None):
     for n in sorted({c for c in counts if c <= len(picks)}):
         chosen = picks[:n]
         new_rows = rows + [r for _, r in chosen]
-        fixed, changes = routine_plan.polish(new_rows, goal, lib, GOALS)
+        # A live session keeps what is on screen: the new lifts go at the END and nothing is reordered (`polish=False`),
+        # so the Plan shown is the plan the member will actually run.
+        fixed, changes = routine_plan.polish(new_rows, goal, lib, GOALS) if polish else (new_rows, [])
         score, exact, _ = _routine_score(_routine_ids(fixed), rating)
         plan_after = _plan_of(fixed, goal, lib)
         out.append({
@@ -2476,7 +2489,8 @@ class BodieZRoutineAddLiftsView(APIView):
 
 class BodieZSessionAddLiftsView(APIView):
     """GET /api/economy/bodiez/sessions/<id>/add-lifts/ — the same add-exercises options and scores as a routine's, for
-    the lifts a FINISHED session did. Read-only and free; yours only. Apply saves a routine (the workout is untouched)."""
+    the lifts a session did (finished) or has on screen (in progress, where new lifts go at the END, unreordered).
+    Read-only and free; yours only. Apply saves a routine (finished) or `plan_state.added` (in progress)."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request, session_id):
@@ -2484,7 +2498,20 @@ class BodieZSessionAddLiftsView(APIView):
         if sess is None:
             return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
         rows = routine_from_session(sess)
-        data = add_lifts_preview(request.user, None, rows=rows, goal=(sess.routine.goal if sess.routine_id and sess.routine else ""))
+        live = sess.ended_at is None
+        if live:
+            # In progress: the plan as it stands (the routine's lifts, then anything logged off-plan, then what the Coach
+            # already added), so the options are for lifts NOT already on screen and the new ones go at the end.
+            base = [dict(e) for e in ((sess.routine.exercises if sess.routine_id and sess.routine else None) or [])
+                    if isinstance(e, dict) and e.get("exercise_id")]
+            have = set(_routine_ids(base))
+            for e in rows + [dict(a) for a in (sess.plan_state or {}).get("added", []) if isinstance(a, dict)]:
+                if e.get("exercise_id") not in have:
+                    base.append(e)
+                    have.add(e.get("exercise_id"))
+            rows = base
+        data = add_lifts_preview(request.user, None, rows=rows, polish=not live,
+                                 goal=(sess.routine.goal if sess.routine_id and sess.routine else ""))
         if data is None:
             return Response({"detail": "That workout has no lifts logged, so there is nothing to add to."},
                             status=status.HTTP_400_BAD_REQUEST)

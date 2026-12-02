@@ -2930,6 +2930,22 @@ class SessionAddLiftsTests(TestCase):
         self.assertEqual(len(one["exercises"]), 2)
         self.assertEqual(BodieZRoutine.objects.count(), before)
 
+    def test_an_open_session_adds_at_the_end_and_remembers_what_was_added(self):
+        live = BodieZSession.objects.create(user=self.user)
+        BodieZSet.objects.create(session=live, exercise=self.a, set_number=1, reps=8, weight_kg=50)
+        d = self.client.get(f"/api/economy/bodiez/sessions/{live.id}/add-lifts/").data
+        two = [o for o in d["options"] if o["adds"] == 2][0]
+        self.assertEqual(two["exercises"][0]["exercise_id"], self.a.id)       # what was there stays first, nothing reordered
+        self.assertEqual([e["exercise_id"] for e in two["exercises"][1:]], [x["exercise_id"] for x in two["lifts"]])
+        pick = two["lifts"][0]["exercise_id"]
+        r = self.client.patch(f"/api/economy/bodiez/sessions/{live.id}/",
+                              {"plan_state": {"added": [{"exercise_id": pick, "sets": 3, "reps": 10}, {"exercise_id": "x"}]}}, format="json")
+        self.assertEqual(r.status_code, 200)
+        live.refresh_from_db()
+        self.assertEqual(live.plan_state["added"], [{"exercise_id": pick, "sets": 3, "reps": 10}])
+        again = self.client.get(f"/api/economy/bodiez/sessions/{live.id}/add-lifts/").data
+        self.assertNotIn(pick, [x["exercise_id"] for o in again["options"] for x in o["lifts"]])
+
     def test_somebody_elses_session_is_a_404_and_an_empty_one_a_400(self):
         other = User.objects.create_user(username="sal2", password="pw")
         s2 = BodieZSession.objects.create(user=other)
