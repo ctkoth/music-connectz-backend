@@ -69,6 +69,7 @@ jobs:
           -PbodiezUrl=${{ github.event.inputs.bodiez_url || 'https://bodiez.musicconnectz.net' }}
           -PintelligencezUrl=${{ github.event.inputs.intelligencez_url || 'https://intelligencez.musicconnectz.net' }}
           -PskillzUrl=${{ github.event.inputs.skillz_url || 'https://skillz.musicconnectz.net' }}
+          -PversionCode=${{ github.run_number }}
 
       # Signed when the secrets are set, unsigned otherwise. An unsigned bundle is
       # fine to inspect and is REFUSED by Play Console ("The Android App Bundle was
@@ -94,6 +95,7 @@ jobs:
           -PbodiezUrl=${{ github.event.inputs.bodiez_url || 'https://bodiez.musicconnectz.net' }}
           -PintelligencezUrl=${{ github.event.inputs.intelligencez_url || 'https://intelligencez.musicconnectz.net' }}
           -PskillzUrl=${{ github.event.inputs.skillz_url || 'https://skillz.musicconnectz.net' }}
+          -PversionCode=${{ github.run_number }}
 
       - uses: actions/upload-artifact@v4
         with:

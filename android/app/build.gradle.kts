@@ -41,7 +41,10 @@ android {
         // a slice of devices that can't run a modern Chrome anyway.
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        // Play refuses an upload whose version code is not higher than the last it accepted, and the four listings each
+        // count on their own. CI passes the run number (-PversionCode=N) so every build is higher than the one before;
+        // a local build with no property is 1, which is fine for a debug install and never for an upload.
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()?.takeIf { it > 0 } ?: 1
         versionName = "1.0.0"
 
         // The manifest's `launchUrl` (what the TWA opens) and `siteHost` (whose
