@@ -364,6 +364,12 @@ class SaveTests(TestCase):
         for k in ("multiband", "format", "kbps", "exportRate"):
             self.assertNotIn(k, s)
 
+    def test_inspiration_match_percent_is_kept_and_clamped(self):
+        self.assertEqual(mixz.clean_settings({"match": 65})["match"], 65)
+        self.assertEqual(mixz.clean_settings({"match": 900})["match"], 100)
+        self.assertEqual(mixz.clean_settings({"match": -4})["match"], 0)
+        self.assertNotIn("match", mixz.clean_settings({"match": "lots"}))
+
     def test_junk_in_the_json_is_cleaned_not_stored(self):
         raw = json.dumps({
             "upload_id": self.up.id,
