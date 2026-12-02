@@ -2381,12 +2381,15 @@ def thorough_forecast(user, routine, now=None):
 ADD_COUNTS = (1, 2, 3, 4, 6)
 
 
-def add_lifts_preview(user, routine, counts=ADD_COUNTS):
-    """{"now", "options": [{adds, lifts, brolic, plan, exercises, changes}], "caveat"} or None for an empty routine."""
+def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None):
+    """{"now", "options": [{adds, lifts, brolic, plan, exercises, changes}], "caveat"} or None for an empty routine.
+
+    `rows` / `goal` let a LOGGED SESSION be previewed the same way: its lifts as routine rows (`routine_from_session`),
+    so the options and scores are the routine's own arithmetic over what the session did."""
     from types import SimpleNamespace
     from .thoroughz import title_for
 
-    rows = [e for e in (routine.exercises or []) if isinstance(e, dict) and e.get("exercise_id")]
+    rows = [e for e in (routine.exercises if rows is None else rows or []) if isinstance(e, dict) and e.get("exercise_id")]
     ids = _routine_ids(rows)
     if not ids:
         return None
@@ -2394,7 +2397,7 @@ def add_lifts_preview(user, routine, counts=ADD_COUNTS):
     lib_all = {e.id: e for e in BodieZExercise.objects.visible(user)}
     muscles = {lib_all[i].muscle_group for i in ids if i in lib_all}
     rating = _lift_ratings(user)
-    goal = routine.goal or ""
+    goal = (routine.goal if goal is None else goal) or ""
     g = GOALS.get(goal) or {}
     sets = int(g.get("sets") or FORECAST_DEFAULT_SETS)
     reps = (int(g["reps_low"]) + int(g["reps_high"])) // 2 if g else 10
@@ -2467,6 +2470,23 @@ class BodieZRoutineAddLiftsView(APIView):
         data = add_lifts_preview(request.user, routine)
         if data is None:
             return Response({"detail": "This routine has no lifts yet, so there is nothing to add to."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(data)
+
+
+class BodieZSessionAddLiftsView(APIView):
+    """GET /api/economy/bodiez/sessions/<id>/add-lifts/ — the same add-exercises options and scores as a routine's, for
+    the lifts a FINISHED session did. Read-only and free; yours only. Apply saves a routine (the workout is untouched)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, session_id):
+        sess = BodieZSession.objects.filter(id=session_id, user=request.user).select_related("routine").first()
+        if sess is None:
+            return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
+        rows = routine_from_session(sess)
+        data = add_lifts_preview(request.user, None, rows=rows, goal=(sess.routine.goal if sess.routine_id and sess.routine else ""))
+        if data is None:
+            return Response({"detail": "That workout has no lifts logged, so there is nothing to add to."},
                             status=status.HTTP_400_BAD_REQUEST)
         return Response(data)
 

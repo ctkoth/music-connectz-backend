@@ -2904,6 +2904,40 @@ class ThoroughForecastTests(TestCase):
         self.assertEqual(self.client.get(self.url(mine.id)).status_code, 400)
 
 
+class SessionAddLiftsTests(TestCase):
+    """SessionZ: the same add-exercises options, scored over the lifts a logged session did."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="sal1", password="pw")
+        self.client.force_authenticate(user=self.user)
+        mk = lambda n, m: BodieZExercise.objects.create(name=n, muscle_group=m, equipment="barbell")
+        self.a, self.b = mk("SAL Bench", "chest"), mk("SAL Fly", "chest")
+        now = timezone.now()
+        self.sess = BodieZSession.objects.create(user=self.user)
+        BodieZSession.objects.filter(id=self.sess.id).update(started_at=now - timedelta(days=1), ended_at=now - timedelta(days=1))
+        for n in (1, 2, 3):
+            BodieZSet.objects.create(session=self.sess, exercise=self.a, set_number=n, reps=8, weight_kg=50)
+
+    def test_a_custom_session_gets_options_with_scores_and_nothing_is_saved(self):
+        before = BodieZRoutine.objects.count()
+        r = self.client.get(f"/api/economy/bodiez/sessions/{self.sess.id}/add-lifts/")
+        self.assertEqual(r.status_code, 200)
+        one = r.data["options"][0]
+        self.assertEqual(one["adds"], 1)
+        self.assertNotEqual(one["lifts"][0]["exercise_id"], self.a.id)
+        self.assertEqual(one["lifts"][0]["muscle_group"], "chest")
+        self.assertEqual(len(one["exercises"]), 2)
+        self.assertEqual(BodieZRoutine.objects.count(), before)
+
+    def test_somebody_elses_session_is_a_404_and_an_empty_one_a_400(self):
+        other = User.objects.create_user(username="sal2", password="pw")
+        s2 = BodieZSession.objects.create(user=other)
+        self.assertEqual(self.client.get(f"/api/economy/bodiez/sessions/{s2.id}/add-lifts/").status_code, 404)
+        empty = BodieZSession.objects.create(user=self.user)
+        self.assertEqual(self.client.get(f"/api/economy/bodiez/sessions/{empty.id}/add-lifts/").status_code, 400)
+
+
 class AddLiftsPreviewTests(TestCase):
     """The Coach's add-exercises options: every score shown before anything is saved."""
 

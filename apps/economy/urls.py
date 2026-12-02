@@ -240,7 +240,7 @@ from .cleandupes import CleanDupesView
 from .dawpro import DawProView
 from .healthsync import HealthLinkView, HealthPairView, HealthStateView, HealthStepsView
 from .bodiez import (
-    BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZRoutineThoroughView, BodieZRoutineAddLiftsView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
+    BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZRoutineThoroughView, BodieZRoutineAddLiftsView, BodieZSessionAddLiftsView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
     BodieZGoalDetailView, BodieZGoalsView, BodieZRecoveryView, BodieZRoutinesView,
     BodieZRoutineDetailView, BodieZRoutineCopyView, BodieZRoutineShareView, BodieZRoutineRedeemView, BodieZSessionRoutineView, BodieZSessionsView, BodieZSessionDetailView, BodieZSessionSummaryView, BodieZSessionWriteView, BodieZSessionAICoachView, BodieZSetsView, BodieZSetDetailView, BodieZSetOrderView, BodieZLbFixView,
     BodieZProgressView, BodieZWeightLogView,
@@ -696,6 +696,8 @@ urlpatterns = [
          name="economy-bodiez-routine-share"),
     path("bodiez/routines/<int:routine_id>/copy/", BodieZRoutineCopyView.as_view(),
          name="economy-bodiez-routine-copy"),
+    path("bodiez/sessions/<int:session_id>/add-lifts/", BodieZSessionAddLiftsView.as_view(),
+         name="economy-bodiez-session-add-lifts"),
     path("bodiez/sessions/<int:session_id>/routine/", BodieZSessionRoutineView.as_view(),
          name="economy-bodiez-session-routine"),
     path("postz/<int:pk>/parts/", PostPartsView.as_view(), name="economy-post-parts"),
