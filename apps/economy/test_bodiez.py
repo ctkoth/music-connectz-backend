@@ -2998,6 +2998,16 @@ class AddLiftsPreviewTests(TestCase):
         self.assertFalse(mine & set(ids))
         self.assertTrue({x["muscle_group"] for o in d["options"] for x in o["lifts"]} <= {"chest", "back"})
 
+    def test_the_member_can_narrow_it_to_one_of_the_routines_own_muscles(self):
+        d = self.get().data
+        self.assertEqual(d["muscles"], ["back", "chest"])
+        r = self.client.get(f"/api/economy/bodiez/routines/{self.routine.id}/add-lifts/?muscle=back").data
+        self.assertEqual(r["muscle"], "back")
+        self.assertTrue({x["muscle_group"] for o in r["options"] for x in o["lifts"]} == {"back"})
+        legs = self.client.get(f"/api/economy/bodiez/routines/{self.routine.id}/add-lifts/?muscle=legs").data
+        self.assertIsNone(legs["muscle"])          # not a muscle the routine works: ignored, never widened
+        self.assertTrue({x["muscle_group"] for o in legs["options"] for x in o["lifts"]} <= {"chest", "back"})
+
     def test_every_option_carries_the_list_it_would_save_and_nothing_is_saved(self):
         before = list(self.routine.exercises)
         d = self.get().data

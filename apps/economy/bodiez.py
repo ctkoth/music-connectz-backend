@@ -2392,7 +2392,7 @@ def thorough_forecast(user, routine, now=None):
 ADD_COUNTS = (1, 2, 3, 4, 6)
 
 
-def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None, polish=True):
+def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None, polish=True, muscle=None):
     """{"now", "options": [{adds, lifts, brolic, plan, exercises, changes}], "caveat"} or None for an empty routine.
 
     `rows` / `goal` let a LOGGED SESSION be previewed the same way: its lifts as routine rows (`routine_from_session`),
@@ -2407,6 +2407,9 @@ def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None, po
     access = BodieZAccess.objects.filter(user=user).first()
     lib_all = {e.id: e for e in BodieZExercise.objects.visible(user)}
     muscles = {lib_all[i].muscle_group for i in ids if i in lib_all}
+    routine_muscles = sorted(muscles)
+    if muscle in muscles:          # the member narrowed it to ONE of the muscles the routine already works; anything else is ignored
+        muscles = {muscle}
     rating = _lift_ratings(user)
     goal = (routine.goal if goal is None else goal) or ""
     g = GOALS.get(goal) or {}
@@ -2465,6 +2468,7 @@ def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None, po
         "now": {"brolic": now_score, "brolic_exact": now_exact, "title": title_for(now_exact),
                 "plan": plan_before.get("score"), "lifts": len(ids)},
         "options": out,
+        "muscles": routine_muscles, "muscle": muscle if muscle in muscles else None,
         "caveat": ("Nothing is saved until you press Add. Brolic counts a lift you have never logged as 1, so a new lift "
                    "lowers it until you train it; one you already train brings its own rating. Plan is the routine as "
                    "written, and each option shows the Planner's order and sets so what you see is what saves."),
@@ -2480,7 +2484,7 @@ class BodieZRoutineAddLiftsView(APIView):
         routine = BodieZRoutine.objects.filter(id=routine_id, user=request.user).first()
         if routine is None:
             return Response({"detail": "No such routine."}, status=status.HTTP_404_NOT_FOUND)
-        data = add_lifts_preview(request.user, routine)
+        data = add_lifts_preview(request.user, routine, muscle=request.query_params.get("muscle"))
         if data is None:
             return Response({"detail": "This routine has no lifts yet, so there is nothing to add to."},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -2510,7 +2514,7 @@ class BodieZSessionAddLiftsView(APIView):
                     base.append(e)
                     have.add(e.get("exercise_id"))
             rows = base
-        data = add_lifts_preview(request.user, None, rows=rows, polish=not live,
+        data = add_lifts_preview(request.user, None, rows=rows, polish=not live, muscle=request.query_params.get("muscle"),
                                  goal=(sess.routine.goal if sess.routine_id and sess.routine else ""))
         if data is None:
             return Response({"detail": "That workout has no lifts logged, so there is nothing to add to."},
