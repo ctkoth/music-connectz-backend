@@ -3747,3 +3747,17 @@ sessions": each on a new day, the routine's own planned sets per lift, shown twi
 progress part is worth 0.67) and every lift going UP (the only way to a 10). It also serves `top_at` (first K that reaches
 10 going up, or None), and the caveat says the window is still the last 28 days and that adding lifts does not help.
 Free, read-only, own routines only. `test_bodiez.ThoroughForecastTests` pins that it agrees with the rating it starts from.
+
+## Brolic is BodieZ's rating; Thorough is only the title from 6.9 (Corey)
+
+Every user-facing string for the lift / routine / muscle rating says **Brolic** (`RATING_CAVEAT`, `coach_why`, the AI read,
+`PLAN_CAVEAT`). Code names (`thoroughness`, `coach_rating`, the `thorough` key) are unchanged on purpose: renaming keys would
+blank a live client. **Thorough** stays the badge-ladder name and means 6.9 or more and nothing below it
+(`thoroughz.title_for(exact)`); routine rows carry `coach_exact` and `coach_title`. COREY_VOICE.txt PART 8b still says
+"Thorough is the word for every rating" and is now out of date for BodieZ.
+
+`GET bodiez/routines/<id>/add-lifts/` (`add_lifts_preview`) is the add-exercises preview. A lift never logged counts as 1, so it
+lowers Brolic; a lift the member already trains carries its own rating and can raise it, so those come first. The pick stays
+inside the muscles the routine already works, fewest-covered first, accessible lifts only, nothing repeated. Each option is run
+through `routine_plan.polish`, so its Plan score and `exercises` list are exactly what Apply (the routine PATCH) saves.
+Read-only and free; `test_bodiez.AddLiftsPreviewTests`.

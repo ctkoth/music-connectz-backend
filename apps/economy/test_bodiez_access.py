@@ -142,7 +142,7 @@ class MuscleCoachRatingTests(TestCase):
         r = self.client.get(URL + "bodymap/")
         legs = next(m for m in r.data["muscles"] if m["muscle_group"] == "upper_legs")
         self.assertIsNone(legs["coach_rating"])
-        self.assertIn("thorough", legs["coach_why"].lower())
+        self.assertIn("brolic", legs["coach_why"].lower())
 
     def test_one_session_is_rated_low_not_refused_and_carries_the_caveat(self):
         self._log(self.bench, 0, 8, 60, sets=3)
@@ -150,7 +150,7 @@ class MuscleCoachRatingTests(TestCase):
         self.assertIsNotNone(chest["coach_rating"])
         self.assertLessEqual(chest["coach_rating"], 3)
         self.assertEqual(data["rating_caveat"], RATING_CAVEAT)
-        self.assertIn("thorough", RATING_CAVEAT.lower())
+        self.assertIn("brolic", RATING_CAVEAT.lower())
 
     def test_training_it_more_makes_it_more_thorough(self):
         self._log(self.bench, 0, 8, 60, sets=3)

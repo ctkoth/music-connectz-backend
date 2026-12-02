@@ -239,7 +239,7 @@ from .cleandupes import CleanDupesView
 from .dawpro import DawProView
 from .healthsync import HealthLinkView, HealthPairView, HealthStateView, HealthStepsView
 from .bodiez import (
-    BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZRoutineThoroughView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
+    BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZRoutineThoroughView, BodieZRoutineAddLiftsView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
     BodieZGoalDetailView, BodieZGoalsView, BodieZRecoveryView, BodieZRoutinesView,
     BodieZRoutineDetailView, BodieZRoutineCopyView, BodieZRoutineShareView, BodieZRoutineRedeemView, BodieZSessionRoutineView, BodieZSessionsView, BodieZSessionDetailView, BodieZSessionSummaryView, BodieZSessionWriteView, BodieZSessionAICoachView, BodieZSetsView, BodieZSetDetailView, BodieZSetOrderView, BodieZLbFixView,
     BodieZProgressView, BodieZWeightLogView,
@@ -697,6 +697,8 @@ urlpatterns = [
          name="economy-bodiez-routine-copy"),
     path("bodiez/sessions/<int:session_id>/routine/", BodieZSessionRoutineView.as_view(),
          name="economy-bodiez-session-routine"),
+    path("bodiez/routines/<int:routine_id>/add-lifts/", BodieZRoutineAddLiftsView.as_view(),
+         name="economy-bodiez-routine-add-lifts"),
     path("bodiez/routines/<int:routine_id>/thorough/", BodieZRoutineThoroughView.as_view(),
          name="economy-bodiez-routine-thorough"),
     path("bodiez/routines/<int:routine_id>/", BodieZRoutineDetailView.as_view(),

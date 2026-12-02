@@ -209,7 +209,7 @@ CREDIT_OUTCOMES = {
         "buys": "An AI read of a workout, routine or muscle from your logs (what's working, what to change, your next session), or a form check that watches one video of a set and scores it with cues.",
         "outcomes": ["tangible", "understandable", "learnable"],
         "lands_in": ["bodiez"],
-        "free_way": {"label": "Every lift, muscle and routine already has a free Thorough rating, and a daily free prompt covers a read.", "tab": "bodiez"}},
+        "free_way": {"label": "Every lift, muscle and routine already has a free Brolic rating, and a daily free prompt covers a read.", "tab": "bodiez"}},
     "inventoryz": {
         "resource": "promptz", "label": "InVenTorieZ AI rating",
         "buys": "A 1-10 rating of each pictured piece of gear or clothing, and of the whole kit together, with the reason — kept, and shown on your InVenTorieZ when you choose.",

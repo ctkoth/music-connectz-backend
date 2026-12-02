@@ -2129,11 +2129,11 @@ RATING_UP = 1.02
 RATING_DOWN = 0.90
 TREND_SHARE = {"up": 1.0, "held": 0.67, "down": 0.33}
 RATING_CAVEAT = (
-    "Thorough rating: how thoroughly this has been trained, 1 to 10, from your "
+    "Brolic rating: how completely this has been trained, 1 to 10, from your "
     "finished sessions in the last 28 days: how many days you trained it (40%), "
     "how many working sets a week (35%), and whether it is going up against "
     "your own earlier best (25%, once a lift has two sessions). It is not how "
-    "strong you are next to anyone else, and one session cannot make a 10."
+    "strong you are next to anyone else, and one session cannot make a 10. Thorough 💯 is the title you earn at 6.9 or higher."
 )
 
 
@@ -2235,43 +2235,64 @@ def muscle_coach_ratings(sets, now=None, target_weekly_sets=10):
         out[muscle] = {
             "rating": thoroughness(days, weekly, target_weekly_sets, trend),
             "exercises": rows,
-            "why": (f"Thorough on {days} day{'s' if days != 1 else ''}, with {weekly:.1f} sets a week "
+            "why": (f"Brolic on {days} day{'s' if days != 1 else ''}, with {weekly:.1f} sets a week "
                     f"over the last {THOROUGH_DAYS} days"
                     + (f"; its lifts are {trend} against your own earlier best." if trend else ".")),
         }
     return out
 
 
-def routine_coach_ratings(user, routines, now=None):
-    """{routine_id: {"coach_rating", "coach_why", "coach_exercises"}}.
+def _routine_score(ids, rating):
+    """(rounded, exact, lifts_logged) for a list of lift ids against {exercise_id: rating}. A lift not logged in the
+    window counts as 1. (None, None, 0) when none of them was logged — never a 0."""
+    done = [i for i in ids if i in rating]
+    if not done:
+        return None, None, 0
+    scores = [rating.get(i, 1) for i in ids]
+    mean = max(1, min(10, sum(scores) / len(scores)))
+    return max(1, min(10, round(sum(scores) / len(scores)))), round(mean, 1), len(done)
 
-    A routine's rating is the mean of its lifts' thoroughness, and a lift in the
-    routine that was NOT logged in the window counts as a 1 — so a routine you
-    only half do is rated as half done, which is the point of rating a routine.
-    None (never 0) when none of its lifts were logged in the window."""
+
+def _lift_ratings(user, now=None):
+    """{exercise_id: rating} for every lift logged in the window; a one-arm lift's two sides are one lift."""
     sets = (BodieZSet.objects.filter(session__user=user, session__ended_at__isnull=False)
             .select_related("exercise", "session"))
     per_lift = defaultdict(list)
     for r in lift_thoroughness(sets, now).values():
         per_lift[r["exercise_id"]].append(r["rating"])
-    rating = {i: round(sum(v) / len(v)) for i, v in per_lift.items()}
+    return {i: round(sum(v) / len(v)) for i, v in per_lift.items()}
+
+
+def _routine_ids(rows):
+    ids = []
+    for e in (rows or []):
+        i = e.get("exercise_id") if isinstance(e, dict) else None
+        if isinstance(i, int) and i not in ids:
+            ids.append(i)
+    return ids
+
+
+def routine_coach_ratings(user, routines, now=None):
+    """{routine_id: {"coach_rating", "coach_exact", "coach_title", "coach_why", "coach_exercises"}}.
+
+    The BROLIC rating (Corey's name for BodieZ's rating; Thorough is the TITLE worn from 6.9, `thoroughz`). A routine's
+    rating is the mean of its lifts' ratings, and a lift in the routine that was NOT logged in the window counts as a 1 —
+    so a routine you only half do is rated as half done, which is the point of rating a routine.
+    None (never 0) when none of its lifts were logged in the window."""
+    from .thoroughz import title_for
+    rating = _lift_ratings(user, now)
     out = {}
     for r in routines:
-        ids = []
-        for e in (r.exercises or []):
-            i = e.get("exercise_id") if isinstance(e, dict) else None
-            if isinstance(i, int) and i not in ids:
-                ids.append(i)
-        done = [i for i in ids if i in rating]
-        if not done:
-            out[r.id] = {"coach_rating": None, "coach_exercises": [],
-                         "coach_why": f"Not thorough yet — nothing from this routine logged in the last {THOROUGH_DAYS} days."}
+        ids = _routine_ids(r.exercises)
+        score, exact, done = _routine_score(ids, rating)
+        if score is None:
+            out[r.id] = {"coach_rating": None, "coach_exact": None, "coach_title": None, "coach_exercises": [],
+                         "coach_why": f"Not brolic yet — nothing from this routine logged in the last {THOROUGH_DAYS} days."}
             continue
-        scores = [rating.get(i, 1) for i in ids]
         out[r.id] = {
-            "coach_rating": max(1, min(10, round(sum(scores) / len(scores)))),
+            "coach_rating": score, "coach_exact": exact, "coach_title": title_for(exact),
             "coach_exercises": [{"exercise_id": i, "rating": rating.get(i)} for i in ids],
-            "coach_why": (f"Thorough on {len(done)} of {len(ids)} lift{'s' if len(ids) != 1 else ''} logged in the last "
+            "coach_why": (f"Brolic on {done} of {len(ids)} lift{'s' if len(ids) != 1 else ''} logged in the last "
                           f"{THOROUGH_DAYS} days; the rest count as 1."),
         }
     return out
@@ -2295,8 +2316,8 @@ FORECAST_DEFAULT_SETS = 3
 FORECAST_CAVEAT = (
     "A forecast from your own logs: it adds this many more sessions of the routine, each on a new day and doing the "
     "routine's planned sets for every lift, to what is already in the last 28 days. 'Held' means each lift matches your "
-    "earlier best; 'going up' means each beats it. Adding lifts to the routine does not raise Thorough: a lift you "
-    "haven't logged counts as 1."
+    "earlier best; 'going up' means each beats it. Adding a lift you have never trained lowers Brolic: it counts as 1 "
+    "until you log it."
 )
 
 
@@ -2343,6 +2364,108 @@ def thorough_forecast(user, routine, now=None):
         "top_at": top_at,
         "caveat": FORECAST_CAVEAT,
     }
+
+
+# --- Add exercises: what the Coach would add to a routine, and every score before anything is saved -------------
+#
+# Corey wants to ADD exercises and see the routine's scores move for each option. Two honest facts shape it:
+#   * a lift you have never logged counts as 1 in Brolic, so a brand-new lift LOWERS it until it is trained;
+#   * a lift you already train carries ITS OWN rating, so adding one the member does well can raise it. The Coach
+#     therefore picks, within the muscles the routine already works (the fewest-covered one first, so a chest-heavy
+#     routine gets back work), the lifts the member already trains before ones they have never logged.
+# Plan is the other score: each option is run through the Planner (`routine_plan.polish`) so it shows exactly what Apply
+# would save, big lifts first and the goal's sets and reps. Nothing here writes; Apply is the ordinary routine PATCH.
+ADD_COUNTS = (1, 2, 3, 4, 6)
+
+
+def add_lifts_preview(user, routine, counts=ADD_COUNTS):
+    """{"now", "options": [{adds, lifts, brolic, plan, exercises, changes}], "caveat"} or None for an empty routine."""
+    from types import SimpleNamespace
+    from .thoroughz import title_for
+
+    rows = [e for e in (routine.exercises or []) if isinstance(e, dict) and e.get("exercise_id")]
+    ids = _routine_ids(rows)
+    if not ids:
+        return None
+    access = BodieZAccess.objects.filter(user=user).first()
+    lib_all = {e.id: e for e in BodieZExercise.objects.visible(user)}
+    muscles = {lib_all[i].muscle_group for i in ids if i in lib_all}
+    rating = _lift_ratings(user)
+    goal = routine.goal or ""
+    g = GOALS.get(goal) or {}
+    sets = int(g.get("sets") or FORECAST_DEFAULT_SETS)
+    reps = (int(g["reps_low"]) + int(g["reps_high"])) // 2 if g else 10
+
+    per_muscle = defaultdict(list)
+    for e in lib_all.values():
+        if e.id in ids or e.muscle_group not in muscles or not accessible(e, access):
+            continue
+        per_muscle[e.muscle_group].append(e)
+    for m, lst in per_muscle.items():          # the member's own trained lifts first, best first; compound before isolation
+        lst.sort(key=lambda e: (e.id not in rating, -rating.get(e.id, 0),
+                                routine_plan.mechanic_of(e.name) != "compound", e.name))
+    have = defaultdict(int)
+    for i in ids:
+        if i in lib_all:
+            have[lib_all[i].muscle_group] += 1
+
+    picks, order = [], max(1, len(rows))
+    for _ in range(max(counts)):
+        open_m = [m for m in muscles if per_muscle.get(m)]
+        if not open_m:
+            break
+        m = min(open_m, key=lambda x: (have[x], x))
+        e = per_muscle[m].pop(0)
+        have[m] += 1
+        order += 1
+        picks.append((e, {"exercise_id": e.id, "sets": sets, "reps": reps, "order": order}))
+
+    lib = {e.id: {"name": e.name, "accessible": accessible(e, access)} for e in lib_all.values()}
+    plan_before = _plan_of(rows, goal, lib)
+    now_score, now_exact, _ = _routine_score(ids, rating)
+    out = []
+    for n in sorted({c for c in counts if c <= len(picks)}):
+        chosen = picks[:n]
+        new_rows = rows + [r for _, r in chosen]
+        fixed, changes = routine_plan.polish(new_rows, goal, lib, GOALS)
+        score, exact, _ = _routine_score(_routine_ids(fixed), rating)
+        plan_after = _plan_of(fixed, goal, lib)
+        out.append({
+            "adds": n,
+            "lifts": [{"exercise_id": e.id, "name": e.name, "muscle_group": e.muscle_group,
+                       "own_rating": rating.get(e.id),
+                       "why": (f"You already train it: Brolic {rating[e.id]}/10." if e.id in rating
+                               else "Not logged yet, so it counts as 1 until you train it.")} for e, _r in chosen],
+            "brolic": score, "brolic_exact": exact,
+            "brolic_change": None if score is None or now_score is None else score - now_score,
+            "title": title_for(exact),
+            "plan": plan_after.get("score"), "plan_compare": routine_plan.compare(plan_before, plan_after),
+            "exercises": fixed, "changes": changes,
+        })
+    return {
+        "now": {"brolic": now_score, "brolic_exact": now_exact, "title": title_for(now_exact),
+                "plan": plan_before.get("score"), "lifts": len(ids)},
+        "options": out,
+        "caveat": ("Nothing is saved until you press Add. Brolic counts a lift you have never logged as 1, so a new lift "
+                   "lowers it until you train it; one you already train brings its own rating. Plan is the routine as "
+                   "written, and each option shows the Planner's order and sets so what you see is what saves."),
+    }
+
+
+class BodieZRoutineAddLiftsView(APIView):
+    """GET /api/economy/bodiez/routines/<id>/add-lifts/ — the Coach's add-exercises options with Brolic and Plan scores
+    for each, before anything is saved. Free, read-only, own routines only. Apply is the routine PATCH."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, routine_id):
+        routine = BodieZRoutine.objects.filter(id=routine_id, user=request.user).first()
+        if routine is None:
+            return Response({"detail": "No such routine."}, status=status.HTTP_404_NOT_FOUND)
+        data = add_lifts_preview(request.user, routine)
+        if data is None:
+            return Response({"detail": "This routine has no lifts yet, so there is nothing to add to."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(data)
 
 
 class BodieZRoutineThoroughView(APIView):
@@ -2422,7 +2545,7 @@ class BodieZBodyMapView(APIView):
             by_muscle[s.exercise.muscle_group].append(s)
         ratings = muscle_coach_ratings(sets, now, self.TARGET_WEEKLY_SETS)
         unrated = {"rating": None, "exercises": [],
-                   "why": f"Not thorough yet — nothing logged for this muscle in the last {THOROUGH_DAYS} days."}
+                   "why": f"Not brolic yet — nothing logged for this muscle in the last {THOROUGH_DAYS} days."}
 
         rows = []
         for muscle, label in BodieZExercise.MUSCLE_CHOICES:
