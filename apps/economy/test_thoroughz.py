@@ -56,11 +56,16 @@ class TheRungs(TestCase):
                           "decent": "🥈", "thorough": "💯"})
         self.assertEqual(thoroughz.GROUP_NAME, "Thorough 💯")
 
-    def test_nothing_pays(self):
-        # A rating that paid would be worth faking.
-        for k in thoroughz.KEYS:
-            self.assertEqual(BADGES[k]["effects"], {"achievement": True}, k)
+    def test_the_only_thing_a_rung_pays_is_corey_royalty_formula_at_its_floor(self):
+        # Corey's call: (score - 5) x 10% on track royalties, gated on outside raters (see test_royaltyfactor). Nothing
+        # else: no Energy, SpinaZ or price.
+        from . import royaltyfactor as rf
+        for floor, k, _n, _e in thoroughz.TIERS:
+            expect = round((rf.curve(floor) - 1) * 100)
+            self.assertEqual(BADGES[k]["effects"], {"achievement": True, "royalty_bonus_pct": expect}, k)
             self.assertTrue(BADGES[k]["temporary"], k)
+        self.assertEqual([BADGES[k]["effects"]["royalty_bonus_pct"] for k in ("thorough", "decent", "legendary", "supreme", "perfect")],
+                         [19, 25, 39, 44, 49])
 
 
 class EarningIt(TestCase):

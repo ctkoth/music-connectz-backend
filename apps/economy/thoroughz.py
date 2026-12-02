@@ -84,6 +84,15 @@ def tier_for(rating):
     return None
 
 
+def title_for(exact):
+    """{"key", "name", "emoji"} for the TITLE an exact rating has earned (Thorough from 6.9 up), or None below it."""
+    key = tier_for(exact)
+    if not key:
+        return None
+    _f, _k, name, emoji = _BY_KEY[key]
+    return {"key": key, "name": name, "emoji": emoji}
+
+
 def member_rating(user, now=None):
     """{"rating": int|None, "exact": float|None, "lifts": n} — the member's Thorough rating.
 

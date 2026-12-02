@@ -76,7 +76,7 @@ class RoutineRatingTests(TestCase):
         r = self.routines()["Both"]
         self.assertTrue(1 <= r["coach_rating"] <= 10)
         self.assertEqual(len(r["coach_exercises"]), 2)
-        self.assertIn("Thorough", r["coach_why"])
+        self.assertIn("Brolic", r["coach_why"])
 
     def test_a_lift_never_done_drags_the_routine_down(self):
         BodieZRoutine.objects.create(user=self.u, title="Half", exercises=[{"exercise_id": self.bench.id}])
@@ -89,4 +89,4 @@ class RoutineRatingTests(TestCase):
         BodieZRoutine.objects.create(user=self.u, title="New", exercises=[{"exercise_id": self.squat.id}])
         r = self.routines()["New"]
         self.assertIsNone(r["coach_rating"])
-        self.assertIn("thorough", r["coach_why"].lower())
+        self.assertIn("brolic", r["coach_why"].lower())

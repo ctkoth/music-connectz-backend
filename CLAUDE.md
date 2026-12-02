@@ -3761,3 +3761,79 @@ used, Pro Tools edits and pitch changes, storage in use against the plan's numbe
 estimated or a model's opinion, and it changes no price or score. It deliberately does NOT rebuild the per-coach month card (`takescorez.recap`,
 `recap/share/`) — that already existed, inside each coach's progress panel with nothing pointing at it; this names which coaches have one so the
 member can open it.
+
+## Thorough forecast: more sessions raise it, more lifts cannot
+
+Corey asked for the coach to add exercises until a routine's Thorough rating is as high as it goes. It cannot, by
+construction: a lift in the routine that was not logged in the window counts as 1 (`routine_coach_ratings`), so adding
+lifts only drags the mean down. Stamping a 10 would be the substance rule's failure; the answer is the forecast.
+`GET /api/economy/bodiez/routines/<id>/thorough/` (`thorough_forecast`) is `thoroughness()` itself run on "K more
+sessions": each on a new day, the routine's own planned sets per lift, shown twice, weights HELD (tops out at 9, the
+progress part is worth 0.67) and every lift going UP (the only way to a 10). It also serves `top_at` (first K that reaches
+10 going up, or None), and the caveat says the window is still the last 28 days and that adding lifts does not help.
+Free, read-only, own routines only. `test_bodiez.ThoroughForecastTests` pins that it agrees with the rating it starts from.
+
+## Brolic is BodieZ's rating; Thorough is only the title from 6.9 (Corey)
+
+Every user-facing string for the lift / routine / muscle rating says **Brolic** (`RATING_CAVEAT`, `coach_why`, the AI read,
+`PLAN_CAVEAT`). Code names (`thoroughness`, `coach_rating`, the `thorough` key) are unchanged on purpose: renaming keys would
+blank a live client. **Thorough** stays the badge-ladder name and means 6.9 or more and nothing below it
+(`thoroughz.title_for(exact)`); routine rows carry `coach_exact` and `coach_title`. COREY_VOICE.txt PART 8b still says
+"Thorough is the word for every rating" and is now out of date for BodieZ.
+
+`GET bodiez/routines/<id>/add-lifts/` (`add_lifts_preview`) is the add-exercises preview. A lift never logged counts as 1, so it
+lowers Brolic; a lift the member already trains carries its own rating and can raise it, so those come first. The pick stays
+inside the muscles the routine already works, fewest-covered first, accessible lifts only, nothing repeated. Each option is run
+through `routine_plan.polish`, so its Plan score and `exercises` list are exactly what Apply (the routine PATCH) saves.
+Read-only and free; `test_bodiez.AddLiftsPreviewTests`.
+
+### The Brolic badges now pay Corey's royalty formula, gated on outside raters (Corey, Dec 2026)
+
+Corey: apply the royalty bonus to each badge by its score. Each ladder rung carries `royalty_bonus_pct` = (floor − 5) × 10%,
+the same `royaltyfactor.curve`: **Thorough 6.9 = +19%, Decent 7.5 = +25%, Legendary 8.9 = +39%, Supreme 9.4 = +44%,
+Perfect 9.9 = +49%** (`test_thoroughz` derives them from `TIERS`, so a moved floor fails). The bonus is added to a credited
+person's share in `accrue_playlist_royalties_for_date`, after the rating factor and the skill haircut
+(`royaltyfactor.with_badge_bonus`), and **only on a track `MIN_RATERS` (5) people outside the credits have rated**
+(`post_factor(...)["applied"]`). That gate is the answer to this file's older "a rating that paid would be worth faking",
+which this REVERSES for these five badges: the number is self-reported training logs, so the gate is the only thing between a
+logged session and a payout. It is read from the held badge (`badge_effects`), never stored, so a lapse takes it with it.
+
+- **It is ADDED to the track's rating factor, not multiplied** (Corey asked for the cap): a track's multiplier is
+  `factor + pct/100`, at most 1.5 + 0.49 = 1.99, under `BADGE_STACK_MAX` (2.0). Multiplying would have reached 2.24. The bonus
+  is `pct` of the share as it would be at the base rate (`with_badge_bonus(..., factor)`), so it still scales with the
+  credited person's skill haircut. Watch `badge_bonus_cents` in the accrual summary.
+- It is new money (a bonus, not a redistribution), so the platform pays it. It never touches Energy, SpinaZ or price.
+- A hidden badge still pays: the bonus reads the held badge, not the visible one.
+- Served: `GET /royalty/ratings/` carries `badge_rule` and `badge_bonus_pct` (the caller's own).
+
+## Parts of a track: rated one by one, paid one by one (Corey, Dec 2026)
+
+`postparts.py`, `PostPart` (migration 0260, additive), `GET/PUT/DELETE /api/economy/postz/<id>/parts/`. The author splits a
+track into named parts (Verse, Chorus...), says who made each, and listeners rate each part as `part:<id>` through the ordinary
+`social/rate/` path, as well as rating the whole track. The royalty then follows the parts:
+
+- **The pot is split across parts by length** (equally when any part has no times), **each part's slice moves by ITS OWN
+  outside median** (`royaltyfactor.curve`, once `MIN_RATERS` outsiders have rated it), and the slice is split equally between
+  the people credited on that part. **A part nobody outside has rated follows the track's rating**, so a half-rated track is
+  never half-paid.
+- **A part's own rating REPLACES the track's for that part, it does not stack** (the same reason a rated collab split skips
+  `skill_haircut`: paying one listening twice). A track with parts skips the per-skill haircut for the same reason.
+- **The Brolic badge bonus is per part**, gated on that part's outside raters (or the track's while the part has none),
+  added to that part's factor like everywhere else.
+- **Who may rate**: not anyone credited anywhere on the track (`post_interaction_block`), plus the track's own listen
+  requirement and unlock. Credited people are never "outside", so they cannot lift their own part.
+- **The structure locks once any part has been rated** (409), so credits and cuts cannot be changed after the room has judged
+  them. Credits can only be people already credited on the track (author + contributors); empty means the author.
+- `parts_n` rides every post (one batched count per list). A track without parts pays exactly as before; the whole-track
+  path is untouched. **Not decided here:** a part's slice never moves between parts (no redistribution), and the original
+  author's cut on a cover still comes off the pot first. `test_postparts` pins all of it.
+
+### Parts need 3 raters, and the AI coach counts as 3 (Corey, Dec 2026)
+
+`postparts.PART_MIN_RATERS` is 3 (the whole track still needs `royaltyfactor.MIN_RATERS`, 5: only parts were asked about). The
+AI coach counts as `COACH_VOTES` (3) raters for a part when a credited member who let it count (`coach_counts_for_skillz`, the
+same opt-in as skill ratings, because it can lower a rating) has a coach reading of THIS track (`TakeScore.ref == "post:<id>"`,
+their latest). The coach's score is added to the people's scores as three copies before the median is taken, so it adds to
+people and never replaces them, and **it alone satisfies the minimum**. It is the coach's score for the whole take, not for the
+part alone, and the screen says so. A part with its own rating is paid by it whether the track is rated higher or lower
+(`PartBeatsTrackTests`); a part with too few raters follows the track. The badge bonus gate is the same: the part's own count.

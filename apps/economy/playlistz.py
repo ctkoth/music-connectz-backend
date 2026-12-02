@@ -671,9 +671,11 @@ def accrue_playlist_royalties_for_date(target_date):
         accrual_count += 1
 
     from .postsplit import post_shares
+    from . import postparts
     from . import royaltyfactor as rf
     from .derivedroyalty import original_cut
     adjusted_posts = 0
+    badge_cache, badge_bonus_cents = {}, 0
     originals = {}
     for post_id, (post, cents, plays) in per_post.items():
         # Corey's formula, (median − 5) × 10%: the post's own rating scales the pot, then each
@@ -681,7 +683,16 @@ def accrue_playlist_royalties_for_date(target_date):
         # deal's rated split already carries each person's rating). Neutral until enough
         # outsiders have rated.
         pf = rf.post_factor(post)
-        if pf["factor"] != 1.0 and cents > 0:
+        parts = postparts.parts_of(post)
+        pots, pre_cut = None, cents
+        if parts:
+            # A track with parts is paid by part: each part's slice moves by ITS OWN outside rating (the track's rating
+            # until it has one), and goes to the people credited on it (postparts.py).
+            pots = postparts.part_pots(post, cents, pf, parts)
+            cents = pre_cut = sum(p["pot"] for p in pots)
+            if any(p["factor"] != 1.0 for p in pots):
+                adjusted_posts += 1
+        elif pf["factor"] != 1.0 and cents > 0:
             cents = max(1, round(cents * pf["factor"]))
             adjusted_posts += 1
         # CoverZ / RemixeZ: the original author's cut comes off the pot first (after the rating factor),
@@ -692,16 +703,31 @@ def accrue_playlist_royalties_for_date(target_date):
             row = accruals_by_creator.setdefault(orig.id, {"total_cents": 0, "plays": 0, "posts": set()})
             row["total_cents"] += cut
             row["posts"].add(post_id)
-        for who, share, basis in post_shares(post, cents):
-            if share > 0 and basis != "rating":
-                h = rf.skill_haircut(post, who)
-                if h != 1.0:
-                    share = max(1, round(share * h))
+        if pots is not None:
+            entries = postparts.part_shares(pots, cents / pre_cut if pre_cut else 1.0)
+        else:
+            entries = []
+            for who, share, basis in post_shares(post, cents):
+                if share > 0 and basis != "rating":
+                    h = rf.skill_haircut(post, who)
+                    if h != 1.0:
+                        share = max(1, round(share * h))
+                entries.append((who, share, pf["applied"], pf["factor"]))
+        counted = set()
+        for who, share, gate, factor in entries:
+            if share > 0:
+                # A Brolic badge's bonus, same formula, only where outsiders have rated: the part itself for a track with
+                # parts, the whole track otherwise (royaltyfactor.with_badge_bonus).
+                boosted = rf.with_badge_bonus(share, rf.badge_bonus_pct(who, badge_cache), gate, factor)
+                badge_bonus_cents += boosted - share
+                share = boosted
             if share <= 0:
                 continue
             row = accruals_by_creator.setdefault(who.id, {"total_cents": 0, "plays": 0, "posts": set()})
             row["total_cents"] += share
-            row["plays"] += plays
+            if who.id not in counted:
+                row["plays"] += plays
+                counted.add(who.id)
             row["posts"].add(post_id)
 
     # Create RoyaltyEntry and Transaction for each creator
@@ -767,4 +793,5 @@ def accrue_playlist_royalties_for_date(target_date):
         "creators": created_count,
         "total_cents": total_cents,
         "rating_adjusted_posts": adjusted_posts,
+        "badge_bonus_cents": badge_bonus_cents,
     }
