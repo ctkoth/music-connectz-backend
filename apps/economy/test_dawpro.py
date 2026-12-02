@@ -50,7 +50,7 @@ class DawProTests(TestCase):
         for bad in ("", "unfreeze", "heal", "nope"):
             self.assertEqual(rec(c, bad).status_code, 400)
         self.assertEqual(DawProUse.objects.filter(user=u).count(), 0)
-        self.assertEqual(set(KINDS), {"consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "pitch"})
+        self.assertEqual(set(KINDS), {"consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "conform", "pitch"})
 
     def test_rolling_window_and_own_counts_and_login(self):
         c, u = client("free")
@@ -77,3 +77,19 @@ class PitchLadderTests(TestCase):
         self.assertEqual([rec(c, "pitch").status_code for _ in range(4)], [201] * 3 + [403])
         g = c.get(URL).data
         self.assertEqual((g["left"], g["pitch"]["left"]), (0, 0))
+
+
+class ConformKindTests(TestCase):
+    """Beat Detective's Conform to grid is one of the day's Pro Tools edits, and its name fits the column."""
+
+    def test_conform_is_counted_in_the_shared_pool(self):
+        from .dawpro import used_since
+        c, u = client("free")
+        self.assertEqual(rec(c, "conform").status_code, 201)
+        self.assertEqual(used_since(u), 1)
+        self.assertEqual(used_since(u, kind="pitch"), 0)
+
+    def test_every_kind_fits_the_column(self):
+        from .models import DawProUse
+        width = DawProUse._meta.get_field("kind").max_length
+        self.assertTrue(all(len(k) <= width for k in KINDS))

@@ -1,6 +1,6 @@
 """Arsenal's Pro Tools edits: open on every plan, a few times a day.
 
-Consolidate, Freeze, Commit, Crossfade, Cut at hits and a change of a track's pitch all run in the member's own browser on the member's
+Consolidate, Freeze, Commit, Crossfade, Cut at hits, Ripple delete, Conform to grid (Beat Detective) and a change of a track's pitch all run in the member's own browser on the member's
 own audio, and nothing about the audio is sent here. What the server holds is only the number: **a tier says how OFTEN, never whether** —
 Free 3, Premium 6, StatZ 12 in a rolling 24 hours (`catalog.TIER_LIMITS["daw_pro_runs"]`, Corey's numbers, the same as PaneZ and Clean
 ConnectZ). It costs no ⚡, 🍥 or 🏷️, and the screen reads `state()` BEFORE the button is pressed, because a limit is a price.
@@ -28,7 +28,7 @@ from .models import DawProUse, membership_for
 WINDOW_HOURS = 24
 KEY = "daw_pro_runs"
 # One closed list, so a typo is a 400 and not a quietly different row, and so the day's spending can be read back by kind.
-KINDS = ("consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "pitch")
+KINDS = ("consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "conform", "pitch")
 
 
 PITCH_KEY = "daw_pitch_runs"     # pitch has its own day, so trying a few pitches never spends the day's Consolidates and Freezes
