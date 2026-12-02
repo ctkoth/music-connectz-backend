@@ -28,6 +28,7 @@ from .models import (
     POST_RATE_UNLOCK_SEC,
     DailySubmission,
     Post,
+    PostPart,
     PostJoin,
     PostShare,
     Reaction,
@@ -159,7 +160,7 @@ def clean_post_price(value):
 
 def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_UNSET,
                cap=None, shares=None, joins=None, rating=_UNSET, bought=_UNSET,
-               plays=None, marks=_UNSET):
+               plays=None, marks=_UNSET, parts=None):
     vibe = up - down
     # Thorough marks (thoroughz.py): the author's and any credited
     # contributor's, by name. A list passes them in one batch; a single post
@@ -203,6 +204,9 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         # Listens counted on Music ConnectZ from the embedded SoundCloud player
         # (embedplays.py) — never SoundCloud's own number. 0 = say nothing.
         "mcz_plays": play_count(p) if plays is None else plays,
+        # How many named parts (Verse, Chorus...) the author split it into: each is rated and paid on its own
+        # (postparts.py). One batched count per list, one query for a single post.
+        "parts_n": PostPart.objects.filter(post=p).count() if parts is None else parts,
         # One of each, resolved for the client so it renders every attachment
         # rather than only the primary one.
         "media": media,
@@ -944,6 +948,7 @@ class PostsView(APIView):
         ratings = item_rating_medians([f"post:{i}" for i in ids])
         bought = _bought_ids(request, ids)
         plays = plays_for(visible)
+        parts_n = dict(PostPart.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
         marks = marks_for_posts(visible)
         posts = [_post_dict(p, request, *reactions.get(p.id, (0, 0)),
                             marks=marks,
@@ -953,7 +958,7 @@ class PostsView(APIView):
                             joins=joins.get(p.id, 0) if p.visibility == "restricted" else 0,
                             rating=ratings.get(f"post:{p.id}"),
                             bought=p.id in bought,
-                            plays=plays.get(p.id, 0))
+                            plays=plays.get(p.id, 0), parts=parts_n.get(p.id, 0))
                  for p in visible]
 
         now = timezone.now()
@@ -1455,6 +1460,7 @@ class DiscoveryFeedView(APIView):
         ratings = item_rating_medians([f"post:{i}" for i in ids])
         bought = _bought_ids(request, ids)
         plays = plays_for(recommendations)
+        parts_n = dict(PostPart.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
         marks = marks_for_posts(recommendations)
 
         posts = [_post_dict(p, request, *reactions.get(p.id, (0, 0)),
@@ -1465,7 +1471,7 @@ class DiscoveryFeedView(APIView):
                             joins=joins.get(p.id, 0) if p.visibility == "restricted" else 0,
                             rating=ratings.get(f"post:{p.id}"),
                             bought=p.id in bought,
-                            plays=plays.get(p.id, 0))
+                            plays=plays.get(p.id, 0), parts=parts_n.get(p.id, 0))
                  for p in recommendations]
 
         return Response({

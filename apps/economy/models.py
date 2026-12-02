@@ -1759,6 +1759,20 @@ def post_interaction_block(item_id, user, kind):
                         "listen_required_sec": LISTEN_REQUIRED_SEC, "listened_sec": got}
         return None
 
+    # part:<id> — one part of a track. Rated by people OUTSIDE the credits (money follows these), and it asks for the same
+    # listen and the same unlock the track does, so it hands the rest to the post's own rules.
+    if item_id.startswith("part:"):
+        if kind != "rate":
+            return {"detail": "Comment on the track itself; parts are rated."}
+        try:
+            part = PostPart.objects.select_related("post__author").get(pk=int(item_id.split(":", 1)[1]))
+        except (ValueError, PostPart.DoesNotExist):
+            return None
+        from .postparts import credited_names
+        if getattr(user, "username", "") in credited_names(part.post):
+            return {"detail": "You're credited on this track, so you can't rate its parts. The room does."}
+        return post_interaction_block(f"post:{part.post_id}", user, kind)
+
     if not item_id.startswith("post:"):
         return None
     try:
@@ -5419,6 +5433,26 @@ class PostContributor(models.Model):
     class Meta:
         unique_together = ("post", "user")
         indexes = [models.Index(fields=["user"])]
+
+
+class PostPart(models.Model):
+    """A named part of a track (Verse 1, Chorus, Bridge) that is rated, and paid, on its own.
+
+    The author declares the parts and who made each one; listeners rate a part as `part:<id>` through the same rating
+    path as a post. A track's royalty pot is split across its parts by length (equally when any part has no times), each
+    part's pot moves by ITS OWN outside rating (`royaltyfactor.curve`, gated on `MIN_RATERS` outsiders), and a part's pot
+    goes to the people credited on that part. See `postparts.py`."""
+    post = models.ForeignKey("Post", on_delete=models.CASCADE, related_name="parts")
+    position = models.PositiveSmallIntegerField(default=0)
+    name = models.CharField(max_length=60)
+    start_s = models.FloatField(null=True, blank=True)
+    end_s = models.FloatField(null=True, blank=True)
+    credits = models.JSONField(default=list, blank=True)       # usernames who made THIS part
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("post", "position")
+        ordering = ["position"]
 
 
 class CollabParticipant(models.Model):

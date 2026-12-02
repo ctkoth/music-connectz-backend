@@ -3805,3 +3805,25 @@ logged session and a payout. It is read from the held badge (`badge_effects`), n
 - It is new money (a bonus, not a redistribution), so the platform pays it. It never touches Energy, SpinaZ or price.
 - A hidden badge still pays: the bonus reads the held badge, not the visible one.
 - Served: `GET /royalty/ratings/` carries `badge_rule` and `badge_bonus_pct` (the caller's own).
+
+## Parts of a track: rated one by one, paid one by one (Corey, Dec 2026)
+
+`postparts.py`, `PostPart` (migration 0260, additive), `GET/PUT/DELETE /api/economy/postz/<id>/parts/`. The author splits a
+track into named parts (Verse, Chorus...), says who made each, and listeners rate each part as `part:<id>` through the ordinary
+`social/rate/` path, as well as rating the whole track. The royalty then follows the parts:
+
+- **The pot is split across parts by length** (equally when any part has no times), **each part's slice moves by ITS OWN
+  outside median** (`royaltyfactor.curve`, once `MIN_RATERS` outsiders have rated it), and the slice is split equally between
+  the people credited on that part. **A part nobody outside has rated follows the track's rating**, so a half-rated track is
+  never half-paid.
+- **A part's own rating REPLACES the track's for that part, it does not stack** (the same reason a rated collab split skips
+  `skill_haircut`: paying one listening twice). A track with parts skips the per-skill haircut for the same reason.
+- **The Brolic badge bonus is per part**, gated on that part's outside raters (or the track's while the part has none),
+  added to that part's factor like everywhere else.
+- **Who may rate**: not anyone credited anywhere on the track (`post_interaction_block`), plus the track's own listen
+  requirement and unlock. Credited people are never "outside", so they cannot lift their own part.
+- **The structure locks once any part has been rated** (409), so credits and cuts cannot be changed after the room has judged
+  them. Credits can only be people already credited on the track (author + contributors); empty means the author.
+- `parts_n` rides every post (one batched count per list). A track without parts pays exactly as before; the whole-track
+  path is untouched. **Not decided here:** a part's slice never moves between parts (no redistribution), and the original
+  author's cut on a cover still comes off the pot first. `test_postparts` pins all of it.

@@ -134,6 +134,7 @@ from .reach import ReachGatesView
 from .autotopup import AutoTopUpView, AutoTopUpCancelView
 from .identity import IdentityView
 from .royaltyfactor import RoyaltyRatingsView, SkillzCoachView
+from .postparts import PostPartsView
 from .collab import (
     CollabAcceptView,
     PostCollabsView,
@@ -697,6 +698,7 @@ urlpatterns = [
          name="economy-bodiez-routine-copy"),
     path("bodiez/sessions/<int:session_id>/routine/", BodieZSessionRoutineView.as_view(),
          name="economy-bodiez-session-routine"),
+    path("postz/<int:pk>/parts/", PostPartsView.as_view(), name="economy-post-parts"),
     path("bodiez/routines/<int:routine_id>/add-lifts/", BodieZRoutineAddLiftsView.as_view(),
          name="economy-bodiez-routine-add-lifts"),
     path("bodiez/routines/<int:routine_id>/thorough/", BodieZRoutineThoroughView.as_view(),
