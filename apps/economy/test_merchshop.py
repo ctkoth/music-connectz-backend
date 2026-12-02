@@ -85,9 +85,15 @@ class ShopApiTests(TestCase):
 class ProductListTests(TestCase):
     def test_every_designer_product_has_a_cost_and_label(self):
         # Mirrors PRODUCTS in the frontend's src/merchz.js; a product there with no cost here cannot be listed.
-        keys = {"shirt", "hoodie", "towel", "bandana", "wavecap", "durag", "mug", "phonecase", "sticker", "poster", "buckethat", "beanie", "tote", "baseballcap"}
+        keys = {"shirt", "hoodie", "towel", "bandana", "wavecap", "durag", "mug", "phonecase", "sticker", "poster", "buckethat", "beanie", "tote", "baseballcap", "tanktop", "skirt", "dress"}
         self.assertEqual(set(merchshop.BASE_CENTS), keys)
         self.assertEqual(set(merchshop.LABELS), keys)
+
+    def test_every_product_key_fits_the_column(self):
+        # PrintDesign.product is varchar(16): invisible on SQLite, a 500 on Postgres.
+        width = PrintDesign._meta.get_field("product").max_length
+        for key in merchshop.BASE_CENTS:
+            self.assertLessEqual(len(key), width, key)
 
 
 class RateTests(TestCase):
