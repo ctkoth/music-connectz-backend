@@ -1429,6 +1429,30 @@ against this repo before it went live; "we do not show it to other members" need
 exception for the workout summary a member posts or sends themselves, and
 "three movement answers" was five.
 
+## Hashtags: the count is the member's, and a platform sets a default and, where one is reported, a hold
+
+Sentence ConnectZ's post and caption, the promo post and caption made from a coach result, and a BodieZ workout's
+writer all take a hashtag count and now a platform (`hashtag_platform`: `x`, `ig`, `tt`, `fb`, `yt`). The table is
+`apps/economy/hashtags.py`. The writers' GETs and a coach's progress serve it as `hashtag_platforms`, so a screen never
+types a number.
+
+- **The count is the member's.** A platform sets only the default a blank box means. It holds the writer to a `limit`
+  only where a platform is reported to enforce one: Instagram 5, YouTube 15. X, TikTok and Facebook have advice and no
+  limit, so nine hashtags on X is nine. The platform never refuses a count the member picked.
+- **A held count says why.** `hashtags.note` says "Instagram takes up to 5 here." and the screen shows it under the
+  piece. A count is never changed without a reason the member can read.
+- **The writer is asked for the platform's count, and the reply is held to it.** `hashtag_line(n, platform)` names the
+  platform and asks for one-word tags, because a hashtag cannot hold a space on any of them. `fit_hashtags` trims a
+  miscount to the first `n`, which are the most relevant. The response's `hashtags` carries `asked`, `got`, `platform`
+  and `note`, so the screen never claims a number the text does not have.
+- **No platform, nothing changes.** Without one, `hashtags` keeps its old shape, the prompt keeps its old line, and a
+  platform sent with a kind that takes no hashtags (a poem) is ignored.
+- **These numbers are claims, and their sources are a year old.** They come from guides and news dated December 2025 to
+  January 2026. Instagram's 5 is the most-cited figure, but some reports say 3 and some say 30, which is why its default
+  is 3, the number that is safe under both. The YouTube 15 rule and "the first three show above the title" are repeated
+  by guides and were not checked against YouTube's own help. The platforms' help pages were not reachable when this was
+  written. Check each number against them before changing one.
+
 ## Testing
 
 - The suite runs on SQLite by default, but production is PostgreSQL, and
