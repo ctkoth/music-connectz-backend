@@ -2844,3 +2844,61 @@ class BodieZAICoachTests(BodieZSessionWriteTests):
     def test_an_unfinished_session_has_no_door(self):
         s = BodieZSession.objects.create(user=self.user)
         self.assertEqual(self.client.post(f"/api/economy/bodiez/sessions/{s.id}/ai-coach/", {}, format="json").status_code, 404)
+
+
+class ThoroughForecastTests(TestCase):
+    """What more sessions of a routine would make its Thorough rating. Same formula as the rating itself."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username="tf1", password="pw")
+        self.client.force_authenticate(user=self.user)
+        self.a = BodieZExercise.objects.create(name="TF Bench", muscle_group="chest", equipment="barbell")
+        self.b = BodieZExercise.objects.create(name="TF Row", muscle_group="back", equipment="barbell")
+        self.routine = BodieZRoutine.objects.create(user=self.user, title="TF", exercises=[
+            {"exercise_id": self.a.id, "sets": 3, "reps": 8, "order": 1},
+            {"exercise_id": self.b.id, "sets": 3, "reps": 8, "order": 2}])
+        now = timezone.now()
+        s = BodieZSession.objects.create(user=self.user)
+        BodieZSession.objects.filter(id=s.id).update(started_at=now - timedelta(days=3), ended_at=now - timedelta(days=3))
+        for ex in (self.a, self.b):
+            for n in (1, 2, 3):
+                BodieZSet.objects.create(session=s, exercise=ex, set_number=n, reps=8, weight_kg=50)
+
+    def url(self, rid=None):
+        return f"/api/economy/bodiez/routines/{rid or self.routine.id}/thorough/"
+
+    def test_more_sessions_never_lower_and_up_beats_held(self):
+        d = self.client.get(self.url()).data
+        self.assertGreaterEqual(len(d["options"]), 3)
+        held = [o["held"] for o in d["options"]]
+        self.assertEqual(held, sorted(held))
+        for o in d["options"]:
+            self.assertGreaterEqual(o["up"], o["held"])
+        self.assertGreater(d["options"][-1]["held"], d["now"])
+
+    def test_held_tops_out_below_ten_and_ten_needs_going_up(self):
+        d = self.client.get(self.url()).data
+        self.assertTrue(all(o["held"] <= 9 for o in d["options"]))
+        self.assertIsNotNone(d["top_at"])
+        top = [o for o in d["options"] if o["sessions"] == d["top_at"]][0]
+        self.assertEqual(top["up"], 10)
+
+    def test_the_forecast_agrees_with_the_rating_it_starts_from(self):
+        from .bodiez import routine_coach_ratings
+        d = self.client.get(self.url()).data
+        self.assertEqual(d["now"], routine_coach_ratings(self.user, [self.routine])[self.routine.id]["coach_rating"])
+
+    def test_adding_unlogged_lifts_does_not_raise_it(self):
+        extra = BodieZExercise.objects.create(name="TF Curl", muscle_group="biceps", equipment="barbell")
+        before = self.client.get(self.url()).data["now"]
+        self.routine.exercises = self.routine.exercises + [{"exercise_id": extra.id, "sets": 3, "reps": 8, "order": 3}]
+        self.routine.save()
+        self.assertLessEqual(self.client.get(self.url()).data["now"], before)
+
+    def test_someone_elses_routine_is_a_404_and_empty_is_a_400(self):
+        other = User.objects.create_user(username="tf2", password="pw")
+        theirs = BodieZRoutine.objects.create(user=other, title="x", exercises=[])
+        self.assertEqual(self.client.get(self.url(theirs.id)).status_code, 404)
+        mine = BodieZRoutine.objects.create(user=self.user, title="empty", exercises=[])
+        self.assertEqual(self.client.get(self.url(mine.id)).status_code, 400)

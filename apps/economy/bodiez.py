@@ -2277,6 +2277,90 @@ def routine_coach_ratings(user, routines, now=None):
     return out
 
 
+# --- Thorough forecast: what N more sessions of a routine would make its rating --------
+#
+# Corey asked for the coach to add exercises until Thorough is as high as it can go. It cannot: a lift in the routine
+# that was not logged counts as a 1, so adding lifts only pulls the mean DOWN. The number moves when the lifts are
+# trained, so this answers the real question with the same arithmetic (`thoroughness`, not a second formula): "if I did
+# this routine K more times, what would each lift and the routine read?"
+#
+# Said out loud, because a forecast is only as honest as its assumptions:
+#   * each extra session is on a NEW day and does the routine's own planned sets for every lift;
+#   * the window is still the last 28 days, so these sessions must all fall inside it;
+#   * progress is shown twice, never guessed: weights HELD at your earlier best, and every lift going UP. Held tops out
+#     at 9 (the progress part is worth 0.67), so a 10 needs the numbers to rise, and the screen says so.
+FORECAST_STEPS = (1, 2, 3, 4, 6, 8, 12)
+FORECAST_MAX = 16
+FORECAST_DEFAULT_SETS = 3
+FORECAST_CAVEAT = (
+    "A forecast from your own logs: it adds this many more sessions of the routine, each on a new day and doing the "
+    "routine's planned sets for every lift, to what is already in the last 28 days. 'Held' means each lift matches your "
+    "earlier best; 'going up' means each beats it. Adding lifts to the routine does not raise Thorough: a lift you "
+    "haven't logged counts as 1."
+)
+
+
+def thorough_forecast(user, routine, now=None):
+    """{"now", "options": [{sessions, held, up, weeks}], "top_at", ...} for one routine. Pure arithmetic over the
+    member's finished sets; nothing is saved. `now` is the routine's current rating (None if nothing logged)."""
+    sets = (BodieZSet.objects.filter(session__user=user, session__ended_at__isnull=False)
+            .select_related("exercise", "session"))
+    lanes = defaultdict(list)                                  # exercise_id -> [lane row]
+    for r in lift_thoroughness(sets, now).values():
+        lanes[r["exercise_id"]].append(r)
+    plan = {}
+    for e in (routine.exercises or []):
+        i = e.get("exercise_id") if isinstance(e, dict) else None
+        if isinstance(i, int) and i not in plan:
+            try:
+                plan[i] = max(1, min(10, int(e.get("sets") or FORECAST_DEFAULT_SETS)))
+            except (TypeError, ValueError):
+                plan[i] = FORECAST_DEFAULT_SETS
+    if not plan:
+        return None
+    here = routine_coach_ratings(user, [routine], now)[routine.id]
+
+    def lift_rating(i, k, trend):
+        rows = lanes.get(i) or [{"days_trained": 0, "sets_per_week": 0.0}]
+        out = []
+        for r in rows:
+            days = r["days_trained"] + k
+            weekly = r["sets_per_week"] + k * plan[i] / (THOROUGH_DAYS / 7)
+            out.append(thoroughness(days, weekly, THOROUGH_LIFT_WEEKLY_SETS, trend if days >= 2 else None))
+        return round(sum(out) / len(out))
+
+    def routine_rating(k, trend):
+        scores = [lift_rating(i, k, trend) for i in plan]
+        return max(1, min(10, round(sum(scores) / len(scores))))
+
+    top_at = next((k for k in range(1, FORECAST_MAX + 1) if routine_rating(k, "up") == 10), None)
+    steps = sorted(set(FORECAST_STEPS) | ({top_at} if top_at else set()))
+    return {
+        "now": here.get("coach_rating"),
+        "lifts": len(plan),
+        "options": [{"sessions": k, "held": routine_rating(k, "held"), "up": routine_rating(k, "up"),
+                     "weeks_at_twice_a_week": -(-k // 2)} for k in steps],
+        "top_at": top_at,
+        "caveat": FORECAST_CAVEAT,
+    }
+
+
+class BodieZRoutineThoroughView(APIView):
+    """GET /api/economy/bodiez/routines/<id>/thorough/ — what more sessions of this routine would make its Thorough
+    rating. Free, read-only, yours only (a stranger's routine id is a 404). See `thorough_forecast`."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, routine_id):
+        routine = BodieZRoutine.objects.filter(id=routine_id, user=request.user).first()
+        if routine is None:
+            return Response({"detail": "No such routine."}, status=status.HTTP_404_NOT_FOUND)
+        data = thorough_forecast(request.user, routine)
+        if data is None:
+            return Response({"detail": "This routine has no lifts yet, so there is nothing to forecast."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(data)
+
+
 class BodieZBodyMapView(APIView):
     """GET /api/economy/bodiez/bodymap/ — which muscles were trained
     recently, which are going stale, which are getting hit every session.

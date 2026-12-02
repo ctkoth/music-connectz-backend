@@ -3736,3 +3736,14 @@ used, Pro Tools edits and pitch changes, storage in use against the plan's numbe
 estimated or a model's opinion, and it changes no price or score. It deliberately does NOT rebuild the per-coach month card (`takescorez.recap`,
 `recap/share/`) — that already existed, inside each coach's progress panel with nothing pointing at it; this names which coaches have one so the
 member can open it.
+
+## Thorough forecast: more sessions raise it, more lifts cannot
+
+Corey asked for the coach to add exercises until a routine's Thorough rating is as high as it goes. It cannot, by
+construction: a lift in the routine that was not logged in the window counts as 1 (`routine_coach_ratings`), so adding
+lifts only drags the mean down. Stamping a 10 would be the substance rule's failure; the answer is the forecast.
+`GET /api/economy/bodiez/routines/<id>/thorough/` (`thorough_forecast`) is `thoroughness()` itself run on "K more
+sessions": each on a new day, the routine's own planned sets per lift, shown twice, weights HELD (tops out at 9, the
+progress part is worth 0.67) and every lift going UP (the only way to a 10). It also serves `top_at` (first K that reaches
+10 going up, or None), and the caveat says the window is still the last 28 days and that adding lifts does not help.
+Free, read-only, own routines only. `test_bodiez.ThoroughForecastTests` pins that it agrees with the rating it starts from.
