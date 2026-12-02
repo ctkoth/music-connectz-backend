@@ -1764,10 +1764,12 @@ def post_interaction_block(item_id, user, kind):
     if item_id.startswith("part:"):
         if kind != "rate":
             return {"detail": "Comment on the track itself; parts are rated."}
+        # Not a registered item kind (those are shareable things with a public page, and a part has none), so
+        # its existence is checked here instead of by `item_kind`.
         try:
             part = PostPart.objects.select_related("post__author").get(pk=int(item_id.split(":", 1)[1]))
         except (ValueError, PostPart.DoesNotExist):
-            return None
+            return {"detail": "That part isn't here any more."}
         from .postparts import credited_names
         if getattr(user, "username", "") in credited_names(part.post):
             return {"detail": "You're credited on this track, so you can't rate its parts. The room does."}

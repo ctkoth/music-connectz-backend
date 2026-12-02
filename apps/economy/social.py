@@ -820,18 +820,7 @@ SHARE_PATHS = {"post": "/p/{ref}", "score": "/s/{ref}", "battle": "/b/{ref}", "p
                # Anything a maker made and its maker shared (sharez.py): pictures, videos, manga, pieces, files.
                "shared": "/x/{ref}"}
 
-def _part_owner(ref):
-    """(exists, None): a part has several credited people and no single owner, so nobody is refused as 'the owner' here;
-    `post_interaction_block` refuses everyone credited on the track instead."""
-    from .models import PostPart
-    try:
-        return PostPart.objects.filter(pk=int(ref)).exists(), None
-    except ValueError:
-        return False, None
-
-
 ITEM_KINDS = {
-    "part": {"label": "part", "resolve": _part_owner},
     "score": {"label": "take", "resolve": _score_owner},
     "battle": {"label": "battle", "resolve": _battle_owner},
     "playlist": {"label": "playlist", "resolve": _playlist_owner},

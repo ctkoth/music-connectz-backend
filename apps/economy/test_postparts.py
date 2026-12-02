@@ -243,3 +243,12 @@ class EndpointTests(World):
         from .postz import _post_dict
         class R: user = self.ana
         self.assertEqual(_post_dict(self.post, R())["parts_n"], 2)
+
+
+class GhostPartTests(World):
+    def test_a_part_that_does_not_exist_cannot_be_rated(self):
+        c = APIClient()
+        c.force_authenticate(self.raters[0])
+        r = c.post("/api/economy/social/rate/", {"item": "part:999999", "score": 7}, format="json")
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(ItemRating.objects.filter(item_id="part:999999").exists())
