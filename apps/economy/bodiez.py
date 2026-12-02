@@ -2385,8 +2385,8 @@ def thorough_forecast(user, routine, now=None):
 # Corey wants to ADD exercises and see the routine's scores move for each option. Two honest facts shape it:
 #   * a lift you have never logged counts as 1 in Brolic, so a brand-new lift LOWERS it until it is trained;
 #   * a lift you already train carries ITS OWN rating, so adding one the member does well can raise it. The Coach
-#     therefore picks, within the muscles the routine already works (the fewest-covered one first, so a chest-heavy
-#     routine gets back work), the lifts the member already trains before ones they have never logged.
+#     therefore picks, within the muscles the routine already works, the lift that raises the score MOST at each
+#     step (Brolic, then Plan, then the least-covered muscle) — so a lift the member trains well comes before one never logged.
 # Plan is the other score: each option is run through the Planner (`routine_plan.polish`) so it shows exactly what Apply
 # would save, big lifts first and the goal's sets and reps. Nothing here writes; Apply is the ordinary routine PATCH.
 ADD_COUNTS = (1, 2, 3, 4, 6)
@@ -2416,31 +2416,40 @@ def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None, po
     sets = int(g.get("sets") or FORECAST_DEFAULT_SETS)
     reps = (int(g["reps_low"]) + int(g["reps_high"])) // 2 if g else 10
 
-    per_muscle = defaultdict(list)
-    for e in lib_all.values():
-        if e.id in ids or e.muscle_group not in muscles or not accessible(e, access):
-            continue
-        per_muscle[e.muscle_group].append(e)
-    for m, lst in per_muscle.items():          # the member's own trained lifts first, best first; compound before isolation
-        lst.sort(key=lambda e: (e.id not in rating, -rating.get(e.id, 0),
-                                routine_plan.mechanic_of(e.name) != "compound", e.name))
+    # The Coach picks the lift that raises the routine's score MOST at each step: Brolic after adding it (a lift the member
+    # trains brings its own rating, one never logged counts as 1), then the Plan score, then the muscle the routine covers
+    # least. The shortlist is the best few by rating so the Planner runs a handful of times, not once per library lift;
+    # because Brolic is a mean, the best N are the best-rated N, and the greedy order makes every option a prefix of the next.
+    lib = {e.id: {"name": e.name, "accessible": accessible(e, access)} for e in lib_all.values()}
+    pool = [e for e in lib_all.values() if e.id not in ids and e.muscle_group in muscles and accessible(e, access)]
     have = defaultdict(int)
     for i in ids:
         if i in lib_all:
             have[lib_all[i].muscle_group] += 1
 
+    def _rows_with(extra):
+        rs = rows + [r for _, r in extra]
+        return routine_plan.polish(rs, goal, lib, GOALS)[0] if polish else rs
+
     picks, order = [], max(1, len(rows))
     for _ in range(max(counts)):
-        open_m = [m for m in muscles if per_muscle.get(m)]
-        if not open_m:
+        if not pool:
             break
-        m = min(open_m, key=lambda x: (have[x], x))
-        e = per_muscle[m].pop(0)
-        have[m] += 1
+        pool.sort(key=lambda e: (-rating.get(e.id, 0), routine_plan.mechanic_of(e.name) != "compound", have[e.muscle_group], e.name))
+        best = None
+        for e in pool[:6]:
+            row = {"exercise_id": e.id, "sets": sets, "reps": reps, "order": order + 1}
+            trial = _rows_with(picks + [(e, row)])
+            _s, exact, _n = _routine_score(_routine_ids(trial), rating)
+            key = (exact if exact is not None else 0, _plan_of(trial, goal, lib).get("score") or 0, -have[e.muscle_group])
+            if best is None or key > best[0]:
+                best = (key, e, row)
+        _k, e, row = best
+        pool.remove(e)
+        have[e.muscle_group] += 1
         order += 1
-        picks.append((e, {"exercise_id": e.id, "sets": sets, "reps": reps, "order": order}))
+        picks.append((e, row))
 
-    lib = {e.id: {"name": e.name, "accessible": accessible(e, access)} for e in lib_all.values()}
     plan_before = _plan_of(rows, goal, lib)
     now_score, now_exact, _ = _routine_score(ids, rating)
     out = []
@@ -2469,7 +2478,7 @@ def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None, po
                 "plan": plan_before.get("score"), "lifts": len(ids)},
         "options": out,
         "muscles": routine_muscles, "muscle": muscle if muscle in muscles else None,
-        "caveat": ("Nothing is saved until you press Add. Brolic counts a lift you have never logged as 1, so a new lift "
+        "caveat": ("Nothing is saved until you press Add. The Coach picks the lifts that raise Brolic most, then Plan. Brolic counts a lift you have never logged as 1, so a new lift "
                    "lowers it until you train it; one you already train brings its own rating. Plan is the routine as "
                    "written, and each option shows the Planner's order and sets so what you see is what saves."),
     }

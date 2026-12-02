@@ -2998,6 +2998,16 @@ class AddLiftsPreviewTests(TestCase):
         self.assertFalse(mine & set(ids))
         self.assertTrue({x["muscle_group"] for o in d["options"] for x in o["lifts"]} <= {"chest", "back"})
 
+    def test_the_first_pick_is_the_single_lift_that_raises_brolic_most(self):
+        from .bodiez import _lift_ratings, _routine_score, _routine_ids
+        d = self.get().data
+        rating = _lift_ratings(self.user)
+        base = _routine_ids(self.routine.exercises)
+        best = max((_routine_score(base + [e.id], rating)[1] or 0)
+                   for e in BodieZExercise.objects.visible(self.user)
+                   if e.id not in base and e.muscle_group in {"chest", "back"})
+        self.assertEqual(d["options"][0]["brolic_exact"], best)
+
     def test_the_member_can_narrow_it_to_one_of_the_routines_own_muscles(self):
         d = self.get().data
         self.assertEqual(d["muscles"], ["back", "chest"])
