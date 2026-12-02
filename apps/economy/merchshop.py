@@ -30,14 +30,16 @@ def rate_for(user):
 # Tank top, skirt and dress match Printify blueprints 39 (Bella+Canvas jersey tank), 286 (skater skirt, all-over print) and
 # 1262 (skater dress, all-over print); the catalogue API does not publish their costs, so these are estimates like the rest.
 # Backpack 413, crewneck 49 (Gildan Heavy Blend), long-sleeve 41 (Bella+Canvas), sweatpants 1398 (Gildan), socks 365,
-# fanny pack 468: estimates on the same terms.
+# fanny pack 468, crop top 411 (Bella+Canvas), shorts 948 (all-over print), pillow 220, blanket 522 (velveteen plush):
+# estimates on the same terms.
 BASE_CENTS = {"shirt": 1300, "hoodie": 2700, "towel": 2000, "bandana": 1200, "wavecap": 1200, "durag": 1200, "baseballcap": 1800, "mug": 900, "phonecase": 1300, "sticker": 300, "poster": 1200, "buckethat": 1800, "beanie": 1400, "tote": 1400,
               "tanktop": 1300, "skirt": 2200, "dress": 3000,
-              "backpack": 3000, "crewneck": 1500, "longsleeve": 1500, "sweatpants": 2000, "socks": 1000, "fannypack": 1800}
+              "backpack": 3000, "crewneck": 1500, "longsleeve": 1500, "sweatpants": 2000, "socks": 1000, "fannypack": 1800,
+              "croptop": 1400, "shorts": 2200, "pillow": 1600, "blanket": 3200}
 LABELS = {"shirt": "T-shirt", "hoodie": "Hoodie", "towel": "Towel", "bandana": "Bandana", "wavecap": "Wave cap", "durag": "Durag", "baseballcap": "Baseball cap", "mug": "Mug", "phonecase": "Phone case", "sticker": "Sticker", "poster": "Poster", "buckethat": "Bucket hat", "beanie": "Beanie", "tote": "Tote bag",
           "tanktop": "Tank top", "skirt": "Skirt", "dress": "Dress",
           "backpack": "Backpack", "crewneck": "Crewneck", "longsleeve": "Long-sleeve tee", "sweatpants": "Sweatpants", "socks": "Socks",
-          "fannypack": "Fanny pack"}
+          "fannypack": "Fanny pack", "croptop": "Crop top", "shorts": "Shorts", "pillow": "Pillow", "blanket": "Blanket"}
 MAX_MARKUP = 10000        # $100 over cost
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 PER_DESIGNER = 200
