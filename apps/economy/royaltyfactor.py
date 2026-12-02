@@ -67,6 +67,32 @@ RULE = (f"What a track earns per play moves by its median rating minus {PIVOT}, 
         "is not a badly-rated one.")
 
 
+BADGE_RULE = (f"A Brolic badge adds its own bonus to your track royalties, from the same formula: the badge's score minus "
+              f"{PIVOT}, times {int(STEP * 100)}%. It only counts on a track that {MIN_RATERS} or more people outside the "
+              "credits have rated, and it is lost when the badge lapses.")
+
+
+def badge_bonus_pct(user, cache=None):
+    """The royalty bonus, in percent, the member's Brolic badge is worth right now (0 with none). Read from the held
+    badge, never stored, so a lapsed badge takes its bonus with it. `cache` is a dict a batch passes so a run reads each
+    member once."""
+    if cache is not None and user.id in cache:
+        return cache[user.id]
+    from .models import badge_effects
+    pct = int(badge_effects(user).get("royalty_bonus_pct", 0) or 0)
+    if cache is not None:
+        cache[user.id] = pct
+    return pct
+
+
+def with_badge_bonus(share_cents, pct, rated):
+    """A credited person's share with their badge bonus added. Only on a track with enough OUTSIDE raters (`rated`,
+    the same gate the rating factor uses), so a badge never pays on a track nobody outside the credits has judged."""
+    if not rated or pct <= 0 or share_cents <= 0:
+        return share_cents
+    return max(1, round(share_cents * (1 + pct / 100)))
+
+
 def curve(median):
     """(median − PIVOT) × STEP added to 1. Pure; None → neutral."""
     if median is None:
@@ -251,4 +277,5 @@ class RoyaltyRatingsView(APIView):
                         "why": (f"{pf['raters']} outside ratings, median {pf['median']:g}/10." if pf["applied"] else
                                 f"{pf['raters']} of {MIN_RATERS} outside ratings so far — the base rate until then.")})
         return Response({"rule": RULE, "min_raters": MIN_RATERS,                          "pivot": PIVOT, "step_pct": int(STEP * 100),
-                         "lowest_pct": round(LOWEST * 100), "highest_pct": round(HIGHEST * 100), "posts": out})
+                         "lowest_pct": round(LOWEST * 100), "highest_pct": round(HIGHEST * 100),
+                         "badge_rule": BADGE_RULE, "badge_bonus_pct": badge_bonus_pct(request.user), "posts": out})

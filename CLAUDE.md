@@ -3786,3 +3786,21 @@ lowers Brolic; a lift the member already trains carries its own rating and can r
 inside the muscles the routine already works, fewest-covered first, accessible lifts only, nothing repeated. Each option is run
 through `routine_plan.polish`, so its Plan score and `exercises` list are exactly what Apply (the routine PATCH) saves.
 Read-only and free; `test_bodiez.AddLiftsPreviewTests`.
+
+### The Brolic badges now pay Corey's royalty formula, gated on outside raters (Corey, Dec 2026)
+
+Corey: apply the royalty bonus to each badge by its score. Each ladder rung carries `royalty_bonus_pct` = (floor − 5) × 10%,
+the same `royaltyfactor.curve`: **Thorough 6.9 = +19%, Decent 7.5 = +25%, Legendary 8.9 = +39%, Supreme 9.4 = +44%,
+Perfect 9.9 = +49%** (`test_thoroughz` derives them from `TIERS`, so a moved floor fails). The bonus is added to a credited
+person's share in `accrue_playlist_royalties_for_date`, after the rating factor and the skill haircut
+(`royaltyfactor.with_badge_bonus`), and **only on a track `MIN_RATERS` (5) people outside the credits have rated**
+(`post_factor(...)["applied"]`). That gate is the answer to this file's older "a rating that paid would be worth faking",
+which this REVERSES for these five badges: the number is self-reported training logs, so the gate is the only thing between a
+logged session and a payout. It is read from the held badge (`badge_effects`), never stored, so a lapse takes it with it.
+
+- **It stacks multiplicatively with the track's rating factor**: a Perfect holder on a track whose outside median is 10
+  earns 1.5 × 1.49 ≈ 2.2× the base. A recommendation to cap it (add rather than multiply, about 2.0×) is open; reversible in
+  `with_badge_bonus`. Watch `badge_bonus_cents` in the accrual summary.
+- It is new money (a bonus, not a redistribution), so the platform pays it. It never touches Energy, SpinaZ or price.
+- A hidden badge still pays: the bonus reads the held badge, not the visible one.
+- Served: `GET /royalty/ratings/` carries `badge_rule` and `badge_bonus_pct` (the caller's own).

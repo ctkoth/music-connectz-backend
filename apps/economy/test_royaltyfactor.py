@@ -283,3 +283,58 @@ class DerivedRoyaltyTests(TestCase):
         d = c.get("/api/economy/derivedz/").data
         self.assertEqual(d["pct"], 20)
         self.assertIn("20%", d["text"])
+
+
+class BadgeBonusTests(TestCase):
+    """A Brolic badge pays Corey's formula at its floor, only on a track outsiders have rated."""
+
+    def _earned(self, user):
+        return sum(e.amount_cents + e.tax_cents for e in RoyaltyEntry.objects.filter(user=user))
+
+    def _pair(self, n_raters, key="legendary"):
+        from .models import Badge
+        t = BadRatingsEarnLessTests("test_better_rated_earns_more_and_worse_rated_earns_less_than_unrated")
+        t.setUp()
+        badged, plain = mk("badged"), mk("plainone")
+        if key:
+            Badge.objects.create(user=badged, key=key)
+        t._track(badged, "a", 5, n_raters)
+        t._track(plain, "b", 5, n_raters)
+        accrue_playlist_royalties_for_date(timezone.now().date())
+        return self._earned(badged), self._earned(plain)
+
+    def test_a_badge_adds_its_percent_on_a_track_outsiders_rated(self):
+        got, base = self._pair(6, "legendary")
+        self.assertGreater(base, 0)
+        self.assertAlmostEqual(got / base, 1.39, delta=0.02)
+
+    def test_each_rung_pays_its_own_percent(self):
+        from .models import Badge
+        for key, pct in (("thorough", 19), ("decent", 25), ("legendary", 39), ("supreme", 44), ("perfect", 49)):
+            u = mk(f"holder_{key}")
+            Badge.objects.create(user=u, key=key)
+            self.assertEqual(rf.badge_bonus_pct(u), pct)
+
+    def test_no_bonus_until_five_outside_people_have_rated_it(self):
+        got, base = self._pair(4, "legendary")
+        self.assertEqual(got, base)
+
+    def test_no_badge_no_bonus(self):
+        got, base = self._pair(6, None)
+        self.assertEqual(got, base)
+
+    def test_the_helper_is_neutral_for_nothing_to_add(self):
+        self.assertEqual(rf.with_badge_bonus(100, 39, True), 139)
+        self.assertEqual(rf.with_badge_bonus(100, 39, False), 100)
+        self.assertEqual(rf.with_badge_bonus(100, 0, True), 100)
+        self.assertEqual(rf.with_badge_bonus(0, 39, True), 0)
+
+    def test_the_summary_reports_what_badges_added(self):
+        from .models import Badge
+        t = BadRatingsEarnLessTests("test_better_rated_earns_more_and_worse_rated_earns_less_than_unrated")
+        t.setUp()
+        a = mk("sumbadge")
+        Badge.objects.create(user=a, key="perfect")
+        t._track(a, "s", 5, 6)
+        out = accrue_playlist_royalties_for_date(timezone.now().date())
+        self.assertGreater(out["badge_bonus_cents"], 0)

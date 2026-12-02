@@ -674,6 +674,7 @@ def accrue_playlist_royalties_for_date(target_date):
     from . import royaltyfactor as rf
     from .derivedroyalty import original_cut
     adjusted_posts = 0
+    badge_cache, badge_bonus_cents = {}, 0
     originals = {}
     for post_id, (post, cents, plays) in per_post.items():
         # Corey's formula, (median − 5) × 10%: the post's own rating scales the pot, then each
@@ -697,6 +698,10 @@ def accrue_playlist_royalties_for_date(target_date):
                 h = rf.skill_haircut(post, who)
                 if h != 1.0:
                     share = max(1, round(share * h))
+                # A Brolic badge's bonus, same formula, only on a track outsiders have rated (pf["applied"]).
+                boosted = rf.with_badge_bonus(share, rf.badge_bonus_pct(who, badge_cache), pf["applied"])
+                badge_bonus_cents += boosted - share
+                share = boosted
             if share <= 0:
                 continue
             row = accruals_by_creator.setdefault(who.id, {"total_cents": 0, "plays": 0, "posts": set()})
@@ -767,4 +772,5 @@ def accrue_playlist_royalties_for_date(target_date):
         "creators": created_count,
         "total_cents": total_cents,
         "rating_adjusted_posts": adjusted_posts,
+        "badge_bonus_cents": badge_bonus_cents,
     }

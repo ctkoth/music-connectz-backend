@@ -5126,51 +5126,52 @@ BADGES = {
     # TEMPORARY so the mark falls when the 28-day window empties, and `ladder`
     # so stepping onto the next rung is not announced as the last one lapsing.
     # Emoji are Corey's placeholders; `icon` stays empty until his art lands.
-    # No effect on Energy, SpinaZ or price: a rating that paid would be worth
-    # faking, and this one only shows effort.
+    # Corey's call: each rung pays his royalty formula at its own floor, (score - 5) x 10% (19 / 25 / 39 / 44 / 49), added
+    # to a credited person's share, and ONLY on a track 5+ outside raters have rated (royaltyfactor.with_badge_bonus).
+    # That gate is the answer to "a rating that paid would be worth faking". Nothing touches Energy, SpinaZ or price.
     "thorough": {
         "name": "Thorough", "emoji": "💯", "title": "Thorough 💯", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_thorough.png",
-        "desc": "You train thoroughly: a Thorough rating above 5.",
-        "how": "Hold a Thorough rating of 6 across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 6.9 or more.",
+        "how": "Hold a Brolic rating of 6.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 19},
+        "effect_note": "+19% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "thorough"),
     },
     "decent": {
         "name": "Decent", "emoji": "🥈", "title": "Decent 🥈", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_decent.png",
-        "desc": "A Thorough rating of 7.",
-        "how": "Hold a Thorough rating of 7 across at least 3 lifts in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 7.5 or more.",
+        "how": "Hold a Brolic rating of 7.5 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 25},
+        "effect_note": "+25% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "decent"),
     },
     "legendary": {
         "name": "Legendary", "emoji": "🥇", "title": "Legendary 🥇", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_legendary.png",
-        "desc": "A Thorough rating of 8.",
-        "how": "Hold a Thorough rating of 8 across at least 3 lifts in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 8.9 or more.",
+        "how": "Hold a Brolic rating of 8.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 39},
+        "effect_note": "+39% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "legendary"),
     },
     "supreme": {
         "name": "Supreme", "emoji": "🌟", "title": "Supreme 🌟", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_supreme.png",
-        "desc": "A Thorough rating of 9.",
-        "how": "Hold a Thorough rating of 9 across at least 3 lifts in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 9.4 or more.",
+        "how": "Hold a Brolic rating of 9.4 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 44},
+        "effect_note": "+44% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "supreme"),
     },
     "perfect": {
         "name": "Perfect", "emoji": "💎", "title": "Perfect 💎", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_perfect.png",
-        "desc": "A Thorough rating of 10.",
-        "how": "Hold a Thorough rating of 10 across at least 3 lifts in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 9.9 or more.",
+        "how": "Hold a Brolic rating of 9.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 49},
+        "effect_note": "+49% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "perfect"),
     },
 }
