@@ -145,7 +145,7 @@ class PresetKindTests(TestCase):
 
 class EqBandTests(TestCase):
     def test_eq_bands_are_coreys_numbers(self):
-        self.assertEqual([limits_for(t)["eq_bands"] for t in ("free", "premium", "statz")], [3, 6, 12])
+        self.assertEqual([limits_for(t)["eq_bands"] for t in ("free", "premium", "statz")], [3, 6, None])
 
     def test_a_preset_keeps_its_eq_bands_cleaned(self):
         chain = clean_chain([{"type": "eq", "params": {}, "bands": [

@@ -21,7 +21,7 @@ def client(tier):
 class CleanDupesTests(TestCase):
     def test_every_plan_may_scan_the_tier_only_sets_how_often(self):
         got = {t: client(t)[0].get(URL).data for t in ("free", "premium", "statz")}
-        self.assertEqual([got[t]["limit"] for t in ("free", "premium", "statz")], [3, 6, 12])
+        self.assertEqual([got[t]["limit"] for t in ("free", "premium", "statz")], [3, 6, None])
         self.assertTrue(all(g["can"] for g in got.values()))                 # nobody is shut out
         self.assertEqual(got["free"]["next_limit"], 6)
         self.assertIs(got["statz"]["next_limit"], False)
@@ -36,13 +36,13 @@ class CleanDupesTests(TestCase):
         self.assertEqual(CleanDupeRun.objects.filter(user=u).count(), 3)
         self.assertEqual(c.get(URL).data["left"], 0)
 
-    def test_premium_gets_six_and_statz_gets_twelve(self):
+    def test_premium_gets_six_and_statz_is_never_refused(self):
         c, _ = client("premium")
         self.assertEqual([c.post(URL).status_code for _ in range(7)], [201] * 6 + [403])
         s, _ = client("statz")
-        self.assertEqual([s.post(URL).status_code for _ in range(13)], [201] * 12 + [403])
+        self.assertEqual([s.post(URL).status_code for _ in range(15)], [201] * 15)
         g = s.get(URL).data
-        self.assertEqual((g["limit"], g["unlimited"]), (12, False))
+        self.assertEqual((g["limit"], g["unlimited"]), (None, True))
 
     def test_the_window_is_rolling_a_day_old_scan_stops_counting(self):
         c, u = client("free")

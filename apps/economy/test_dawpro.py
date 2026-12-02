@@ -26,7 +26,7 @@ def rec(c, kind="freeze"):
 class DawProTests(TestCase):
     def test_every_plan_may_edit_the_tier_only_sets_how_often(self):
         got = {t: client(t)[0].get(URL).data for t in ("free", "premium", "statz")}
-        self.assertEqual([got[t]["limit"] for t in got], [3, 6, 12])
+        self.assertEqual([got[t]["limit"] for t in got], [3, 6, None])
         self.assertTrue(all(g["can"] for g in got.values()))
         self.assertEqual(got["free"]["next_limit"], 6)
         self.assertIs(got["statz"]["next_limit"], False)
@@ -39,11 +39,11 @@ class DawProTests(TestCase):
         self.assertIn("3 of 3", r.data["detail"]); self.assertIn("Nothing was charged", r.data["detail"])
         self.assertEqual(DawProUse.objects.filter(user=u).count(), 3)
 
-    def test_premium_six_and_statz_twelve(self):
+    def test_premium_six_and_statz_unlimited(self):
         c, _ = client("premium")
         self.assertEqual([rec(c).status_code for _ in range(7)], [201] * 6 + [403])
         s, _ = client("statz")
-        self.assertEqual([rec(s, "pitch").status_code for _ in range(13)], [201] * 12 + [403])
+        self.assertEqual([rec(s, "pitch").status_code for _ in range(20)], [201] * 20)
 
     def test_unknown_kind_is_refused_and_unfreeze_is_not_a_kind(self):
         c, u = client("free")
@@ -66,7 +66,7 @@ class DawProTests(TestCase):
 class PitchLadderTests(TestCase):
     def test_parts_of_a_semitone_are_point_three_six_and_one_two(self):
         from .catalog import limits_for
-        self.assertEqual([limits_for(t)["daw_pitch_tenths"] for t in ("free", "premium", "statz")], [3, 6, 12])
+        self.assertEqual([limits_for(t)["daw_pitch_tenths"] for t in ("free", "premium", "statz")], [3, 6, None])
         self.assertIsNone(limits_for("debug")["daw_pitch_tenths"])
 
     def test_pitch_has_its_own_day(self):
