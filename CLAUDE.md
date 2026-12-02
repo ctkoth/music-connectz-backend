@@ -1447,11 +1447,12 @@ types a number.
   and `note`, so the screen never claims a number the text does not have.
 - **No platform, nothing changes.** Without one, `hashtags` keeps its old shape, the prompt keeps its old line, and a
   platform sent with a kind that takes no hashtags (a poem) is ignored.
-- **These numbers are claims, and their sources are a year old.** They come from guides and news dated December 2025 to
-  January 2026. Instagram's 5 is the most-cited figure, but some reports say 3 and some say 30, which is why its default
-  is 3, the number that is safe under both. The YouTube 15 rule and "the first three show above the title" are repeated
-  by guides and were not checked against YouTube's own help. The platforms' help pages were not reachable when this was
-  written. Check each number against them before changing one.
+- **These numbers are claims from secondary sources.** The Instagram reports are dated December 2025 to January 2026.
+  The other platforms' guides are undated in the results or from 2026. None is a platform's own help page, and those were
+  not reachable when this was written. Instagram's 5 is the most-cited figure, but some reports say 3 and some say 30,
+  which is why its default is 3, the number that is safe under both. The YouTube 15 rule and "the first three show above
+  the title" are repeated by guides and were not checked against YouTube's own help. Check each number against the
+  platform before changing one.
 
 ## Testing
 
