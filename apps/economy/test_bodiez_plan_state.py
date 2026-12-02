@@ -27,9 +27,10 @@ class PlanStateTests(TestCase):
         r = self.c.patch(self.url(), {"plan_state": plan}, format="json")
         self.assertEqual(r.status_code, 200)
         self.sess.refresh_from_db()
-        self.assertEqual(self.sess.plan_state, plan)
+        # The cleaner always carries `added` (lifts the Coach put on the end of this session), empty here.
+        self.assertEqual(self.sess.plan_state, {**plan, "added": []})
         # Any device that opens this session gets the same payload.
-        self.assertEqual(_session_dict(self.sess)["plan_state"], plan)
+        self.assertEqual(_session_dict(self.sess)["plan_state"], {**plan, "added": []})
 
     def test_a_save_that_does_not_mention_the_plan_leaves_it_alone(self):
         self.c.patch(self.url(), {"plan_state": {"order": ["a"], "sets": {}, "trimmed": []}}, format="json")
@@ -42,12 +43,12 @@ class PlanStateTests(TestCase):
         self.assertEqual(clean_plan_state("nope"), {})
         cleaned = clean_plan_state({"order": "not a list", "sets": {"a": 99, "b": "x", "c": 4, "d": True},
                                     "trimmed": ["t" * 80]})
-        self.assertEqual(cleaned, {"order": [], "sets": {"c": 4, "d": 1}, "trimmed": ["t" * 40]})
+        self.assertEqual(cleaned, {"order": [], "sets": {"c": 4, "d": 1}, "trimmed": ["t" * 40], "added": []})
         self.assertEqual(len(clean_plan_state({"order": list(range(500))})["order"]), 100)
         r = self.c.patch(self.url(), {"plan_state": {"sets": {"a": 99}, "order": 7}}, format="json")
         self.assertEqual(r.status_code, 200)
         self.sess.refresh_from_db()
-        self.assertEqual(self.sess.plan_state, {"order": [], "sets": {}, "trimmed": []})
+        self.assertEqual(self.sess.plan_state, {"order": [], "sets": {}, "trimmed": [], "added": []})
 
     def test_another_member_cannot_change_the_plan(self):
         oc = APIClient()
