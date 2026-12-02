@@ -80,6 +80,7 @@ def _rows():
         ("Make", "daw_pitch_tenths", "Arsenal pitch: how far a part of a semitone may go, in tenths (3 = ±0.3)", "arsenal", "", _lim("daw_pitch_tenths"), "", "tier_limits:daw_pitch_tenths"),
         ("Make", "daw_pitch_runs", "Arsenal pitch changes a day (its own count, apart from the other Pro Tools edits)", "arsenal", "", _lim("daw_pitch_runs"), "", "tier_limits:daw_pitch_runs"),
         ("Make", "coach_opus_monthly", "Opus-written coach takes included a month (no PromptZ)", "singz", "", _lim("coach_opus_monthly"), "", "tier_limits:coach_opus_monthly"),
+        ("Make", "daw_undo_steps", "Undo steps in a DAW session: how many edits back Undo reaches", "arsenal", "", _lim("daw_undo_steps"), "", "tier_limits:daw_undo_steps"),
         ("Make", "daw_pro_runs", "Arsenal Pro Tools edits a day (consolidate, freeze, commit, crossfade, cut at hits, ripple)", "arsenal", "", _lim("daw_pro_runs"), "", "tier_limits:daw_pro_runs"),
         ("Make", "imagez_layers", "ImageZ layers in a picture", "imagez", "", _lim("imagez_layers"), "", "tier_limits:imagez_layers"),
         ("Make", "imagez_lists", "ImageZ filters, blend modes and adjustment presets", "imagez", "", _lim("imagez_layers"), "", "tier_limits:imagez_layers"),
