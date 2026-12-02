@@ -3798,9 +3798,10 @@ person's share in `accrue_playlist_royalties_for_date`, after the rating factor 
 which this REVERSES for these five badges: the number is self-reported training logs, so the gate is the only thing between a
 logged session and a payout. It is read from the held badge (`badge_effects`), never stored, so a lapse takes it with it.
 
-- **It stacks multiplicatively with the track's rating factor**: a Perfect holder on a track whose outside median is 10
-  earns 1.5 × 1.49 ≈ 2.2× the base. A recommendation to cap it (add rather than multiply, about 2.0×) is open; reversible in
-  `with_badge_bonus`. Watch `badge_bonus_cents` in the accrual summary.
+- **It is ADDED to the track's rating factor, not multiplied** (Corey asked for the cap): a track's multiplier is
+  `factor + pct/100`, at most 1.5 + 0.49 = 1.99, under `BADGE_STACK_MAX` (2.0). Multiplying would have reached 2.24. The bonus
+  is `pct` of the share as it would be at the base rate (`with_badge_bonus(..., factor)`), so it still scales with the
+  credited person's skill haircut. Watch `badge_bonus_cents` in the accrual summary.
 - It is new money (a bonus, not a redistribution), so the platform pays it. It never touches Energy, SpinaZ or price.
 - A hidden badge still pays: the bonus reads the held badge, not the visible one.
 - Served: `GET /royalty/ratings/` carries `badge_rule` and `badge_bonus_pct` (the caller's own).

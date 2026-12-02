@@ -85,12 +85,22 @@ def badge_bonus_pct(user, cache=None):
     return pct
 
 
-def with_badge_bonus(share_cents, pct, rated):
-    """A credited person's share with their badge bonus added. Only on a track with enough OUTSIDE raters (`rated`,
-    the same gate the rating factor uses), so a badge never pays on a track nobody outside the credits has judged."""
+BADGE_STACK_MAX = 2.0       # the most a track can ever pay against its base: rating factor + badge bonus, ADDED
+
+
+def with_badge_bonus(share_cents, pct, rated, factor=1.0):
+    """A credited person's share with their badge bonus ADDED to the rating factor, not multiplied by it.
+
+    `share_cents` already carries the track's rating `factor`, so the bonus is `pct` of the share as it would have been at
+    the base rate (share / factor). A track's multiplier is therefore factor + pct/100: at most 1.5 + 0.49 = 1.99, under
+    `BADGE_STACK_MAX`, where multiplying would have reached 2.24 (Corey asked for the cap; the platform pays this money).
+
+    Only on a track with enough OUTSIDE raters (`rated`, the same gate the rating factor uses), so a badge never pays on a
+    track nobody outside the credits has judged."""
     if not rated or pct <= 0 or share_cents <= 0:
         return share_cents
-    return max(1, round(share_cents * (1 + pct / 100)))
+    bonus = round(share_cents * (pct / 100) / max(factor, LOWEST))
+    return share_cents + max(1, bonus)
 
 
 def curve(median):

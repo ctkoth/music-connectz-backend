@@ -699,7 +699,7 @@ def accrue_playlist_royalties_for_date(target_date):
                 if h != 1.0:
                     share = max(1, round(share * h))
                 # A Brolic badge's bonus, same formula, only on a track outsiders have rated (pf["applied"]).
-                boosted = rf.with_badge_bonus(share, rf.badge_bonus_pct(who, badge_cache), pf["applied"])
+                boosted = rf.with_badge_bonus(share, rf.badge_bonus_pct(who, badge_cache), pf["applied"], pf["factor"])
                 badge_bonus_cents += boosted - share
                 share = boosted
             if share <= 0:
