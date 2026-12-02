@@ -78,6 +78,7 @@ from rest_framework.views import APIView
 
 from . import routine_plan
 from . import superset as superset_mod
+from .hashtags import hashtag_platform_list
 from .models import (BODIEZ_BUCKETS, BODIEZ_DAY_TAGS, BODIEZ_GOAL_KINDS, BodieZAccess,
                      BodieZCustomDay, BodieZExercise, BodieZGoal, BodieZRecoveryLog, BodieZRoutine, BodieZStepLog, BodieZSession, BodieZSet,
                      BodieZWeightLog, StudentRelationship)
@@ -1531,7 +1532,8 @@ class BodieZSessionWriteView(APIView):
         kinds = [{"key": k, "label": KINDS[k]["label"], "emoji": KINDS[k]["emoji"]}
                 for k in WORKOUT_WRITE_KINDS]
         return Response({"cost": {"resource": "promptz", "amount": price["amount"],
-                                  "free_today": price["free_today"]}, "kinds": kinds})
+                                  "free_today": price["free_today"]}, "kinds": kinds,
+                         "hashtag_platforms": hashtag_platform_list()})
 
     def post(self, request, session_id):
         sess = self._session(request, session_id)
@@ -1547,6 +1549,7 @@ class BodieZSessionWriteView(APIView):
         title = summary.get("routine_title") or "ad-hoc"
         return write_piece(request.user, kind, topic,
                            hashtags=clean_hashtags((request.data or {}).get("hashtags")),
+                           platform=(request.data or {}).get("hashtag_platform"),
                            spend_note=f"Sentence ConnectZ — about a BodieZ workout ({title})",
                            extra_inputs={"bodiez_session": sess.pk})
 

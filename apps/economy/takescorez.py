@@ -44,6 +44,7 @@ from .instruments import WIT_KEYS, profile_for_app, scores_for
 from .scorehelp import DESCRIBE, SCALE_HELP
 from .scorecard import BREATH_DOOR, FEELZ_LABEL, HOOK_LABEL, build as build_card, ladder
 from .models import CoachAgreement, InstrumentProfile, TakeScore
+from .hashtags import hashtag_platform_list
 
 # A dimension at or under this, out of the coach's 1-10, is a low. Not a
 # failure — a low. Four out of ten on breath is a real reading and one of them
@@ -757,7 +758,7 @@ def writer_from_take(user, kind, take_id, data):
     """Write a post or an Instagram caption about one of the member's OWN takes, through
     Sentence ConnectZ's own writer, billed the way every writer run is billed.
 
-    The request names the take, the kind, and optionally an angle and a hashtag count. The
+    The request names the take, the kind, and optionally an angle, a hashtag count and the platform it is for. The
     facts are read from the stored take here, so a client cannot make a take read better than
     the coach scored it. The saved piece keeps the take it came from under the key a promo
     post uses, so LogZ can open onto the take and show how its link is doing."""
@@ -785,6 +786,7 @@ def writer_from_take(user, kind, take_id, data):
                        genre=take.genre or "",
                        spend_note=f"{'Post' if kind == 'post' else 'Instagram caption'} from a {label} take",
                        hashtags=clean_hashtags(data.get("hashtags")) if kind in HASHTAG_KINDS else None,
+                       platform=data.get("hashtag_platform"),
                        extra_inputs={"promo_take": take.pk, "take_app": take.app_key})
 
 
@@ -1326,6 +1328,8 @@ def _progress(user, app_key, limit):
             "goal_match": goal_match(user, app_key),
         },
         "takes": [take_row(t, prof["label"], price, best, lessons_ctx) for t in takes],
+        # The platforms a take's post or caption can be hashtagged for, served with the take list.
+        "hashtag_platforms": hashtag_platform_list(),
         # The number a "beat it tomorrow" nudge points at: the member's best overall on this
         # coach across ALL their takes, not just the rows listed. None until there is one.
         "personal_best": best[0] if best else None,
@@ -1423,6 +1427,7 @@ class TakePromoView(APIView):
         from .sentencez import clean_hashtags
         resp = write_piece(request.user, kind, promo_topic(take, label, url, human),
                            hashtags=clean_hashtags((request.data or {}).get("hashtags")),
+                           platform=(request.data or {}).get("hashtag_platform"),
                            genre=take.genre or "",
                            spend_note=f"{'Promo post' if kind == 'post' else 'Instagram caption'} — {label} take",
                            extra_inputs={"promo_take": take.pk})

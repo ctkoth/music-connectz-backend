@@ -37,6 +37,7 @@ from .priorities import clause as priorities_clause
 from .catalog import UNLIMITED_CHARS as UNLIMITED_BRIEF
 from .catalog import WRITER_BRIEF_CHARS, ai_cost, over_writer_brief, writer_brief_chars
 from .deadline import Deadline, Expired
+from .hashtags import HASHTAG_PLATFORMS, clean_platform, hashtag_platform_list, platform_count
 from .gemini import _bill, _key, generate_content
 from .models import (SentenceWork, membership_for, can_afford_ai, daily_prompt_covers,
                      daily_prompt_state, profile_for)
@@ -458,16 +459,21 @@ def fit_hashtags(text, n):
     return out
 
 
-def hashtag_line(n):
+def hashtag_line(n, platform=None):
     if n == 0:
         return "HASHTAGS: use no hashtags at all."
-    return (f"HASHTAGS: finish with exactly {n} hashtag{'s' if n != 1 else ''}, together on the last line and "
+    spec = HASHTAG_PLATFORMS.get(platform)
+    head = f"HASHTAGS for {spec['label']}" if spec else "HASHTAGS"
+    line = (f"{head}: finish with exactly {n} hashtag{'s' if n != 1 else ''}, together on the last line and "
             "nowhere else, ordered from MOST to LEAST relevant to this subject and genre. Each must say "
             "something specific about it — no filler tags (#love, #viral, #fyp) unless they truly fit.")
+    if spec:
+        line += " Each is one unbroken word: no spaces or punctuation inside it."
+    return line
 
 
 def prompt_for(kind, topic, genre="", majority=None, minority=None, owner=False, voice=None, hashtags=None,
-               revise=None):
+               revise=None, platform=None):
     k = KINDS[kind]
     if kind == "revise":
         r = revise or {}
@@ -513,7 +519,7 @@ def prompt_for(kind, topic, genre="", majority=None, minority=None, owner=False,
     if k.get("no_invention"):
         lines.append(NO_INVENTION)
     if hashtags is not None and kind in HASHTAG_KINDS:
-        lines.append(hashtag_line(hashtags))
+        lines.append(hashtag_line(hashtags, platform))
     if kind in ("lyrics", *FIXERS, "caption", "post") and not custom and not plainer:
         samples = voice_samples()
         if samples:
@@ -767,7 +773,7 @@ def _work_dict(w, user=None):
 
 
 def write_piece(user, kind, topic, genre="", majority=None, minority=None, *, spend_note=None, extra_inputs=None,
-                hashtags=None, priorities=None, reference=None, revise=None):
+                hashtags=None, priorities=None, reference=None, revise=None, platform=None):
     """Write ONE piece for `user` and bill it, or answer why not — the whole of what
     pressing Write does, so that every door into the writer (the screen, a past take's
     promo post) is the same run with the same price, the same "a failed run is not
@@ -799,10 +805,15 @@ def write_piece(user, kind, topic, genre="", majority=None, minority=None, *, sp
         return Response({"detail": "Not enough PromptZ or balance for this one.", "cost_cents": cost},
                         status=status.HTTP_402_PAYMENT_REQUIRED)
 
+    # The count a platform asks for: a blank box is that platform's own default, and its own limit holds the
+    # count, with the reason kept for the member. Without a platform the count is the member's own, as given.
+    hashtag_kind = kind in HASHTAG_KINDS
+    plat = clean_platform(platform) if hashtag_kind else None
+    asked, platform_note = platform_count(hashtags if hashtag_kind else None, plat)
     body = {"contents": [{"parts": [{"text": prompt_for(kind, topic, genre, majority, minority,
                                                         owner=bool(is_owner_candidate(user)),
                                                         voice=resolve(user, "writer"),
-                                                        hashtags=hashtags if kind in HASHTAG_KINDS else None,
+                                                        hashtags=asked, platform=plat,
                                                         revise=revise)
                                       + priorities_clause("writing", priorities) + refinput.guard(ref)},
                                      *([refinput.part(ref)] if ref else [])]}],
@@ -834,7 +845,6 @@ def write_piece(user, kind, topic, genre="", majority=None, minority=None, *, sp
         return Response({"detail": "The writer came back empty. Nothing was charged — try again."},
                         status=status.HTTP_502_BAD_GATEWAY)
 
-    asked = hashtags if kind in HASHTAG_KINDS else None
     if asked is not None:
         text = fit_hashtags(text, asked)
     items = []
@@ -871,6 +881,7 @@ def write_piece(user, kind, topic, genre="", majority=None, minority=None, *, sp
         user=user, kind=kind, topic=topic, text=text,
         inputs={"genre": genre, "majority": majority, "minority": minority,
                 **({"hashtags": asked} if asked is not None else {}),
+                **({"hashtag_platform": plat} if plat else {}),
                 **({"items": items} if kind in FIXERS else {}),
                 **({"revise": {**(revise or {}), **revision}} if revision else {}), **(extra_inputs or {})},
     )
@@ -879,7 +890,8 @@ def write_piece(user, kind, topic, genre="", majority=None, minority=None, *, sp
     extra = {}
     if asked is not None:
         # Asked vs got, so the screen never claims a number the text does not have.
-        extra["hashtags"] = {"asked": asked, "got": count_hashtags(text)}
+        extra["hashtags"] = {"asked": asked, "got": count_hashtags(text),
+                             **({"platform": plat, "note": platform_note} if plat else {})}
     return Response({**_work_dict(work, user), "charged_cents": charged, **extra},
                     status=status.HTTP_201_CREATED)
 
@@ -922,6 +934,8 @@ class SentenceView(APIView):
             "rhyme_max": 4,
             "inspiration_note": INSPIRATION_NOTE,
             "hashtag_max": HASHTAG_MAX,
+            # The platforms a post can be hashtagged for, with their own numbers. Served, never typed on a screen.
+            "hashtag_platforms": hashtag_platform_list(),
             # A coach result written up here: which kinds take one, and the most angle words it keeps.
             "take_kinds": list(WRITER_TAKE_KINDS),
             "take_angle_max": WRITER_ANGLE_MAX,
@@ -956,6 +970,7 @@ class SentenceView(APIView):
         minority = _int(d.get("minority"), 0, 4) if kind == "lyrics" else None
         return write_piece(request.user, kind, topic, genre, majority, minority,
                            hashtags=clean_hashtags(d.get("hashtags")) if kind in HASHTAG_KINDS else None,
+                           platform=d.get("hashtag_platform"),
                            priorities=d.get("priorities") if kind in PRIORITY_KINDS else None,
                            reference=d.get("reference") if kind in REFERENCE_KINDS else None,
                            revise=revise)
