@@ -66,8 +66,8 @@ class PotsTests(World):
         self.assertEqual(by["Verse"]["pot"], 300)                  # 2/3 of 300 = 200, x1.5
         self.assertEqual(by["Chorus"]["pot"], 100)
 
-    def test_fewer_than_five_outside_raters_changes_nothing(self):
-        self.rate(self.verse, 10, n=4)
+    def test_fewer_than_three_raters_changes_nothing(self):
+        self.rate(self.verse, 10, n=2)
         pots = pp.part_pots(self.post, 300, rf.post_factor(self.post))
         self.assertTrue(all(p["factor"] == 1.0 for p in pots))
 
@@ -75,7 +75,82 @@ class PotsTests(World):
         for u in (self.ana, self.ben):
             ItemRating.objects.create(user=u, item_id=pp.item_of(self.verse), score=10)
         self.rate(self.verse, 10, n=4)
-        self.assertEqual(pp.part_rating(self.post, self.verse)[1], 4)
+        self.assertEqual(pp.part_rating(self.post, self.verse)["raters"], 4)
+
+
+class PartBeatsTrackTests(World):
+    def test_a_part_rated_lower_than_the_track_is_paid_by_the_part_not_the_track(self):
+        for r in self.raters[:6]:
+            ItemRating.objects.create(user=r, item_id=f"post:{self.post.id}", score=10)    # the track: 10 -> 1.5
+        self.rate(self.verse, 3, n=3)                                                      # the part: 3 -> 0.8
+        pots = {p["part"].name: p for p in pp.part_pots(self.post, 300, rf.post_factor(self.post))}
+        self.assertEqual(rf.post_factor(self.post)["factor"], 1.5)
+        self.assertEqual(pots["Verse"]["factor"], 0.8)
+        self.assertEqual(pots["Chorus"]["factor"], 1.5)       # no rating of its own: it follows the track
+
+    def test_a_part_rated_higher_than_the_track_is_paid_by_the_part_too(self):
+        for r in self.raters[:6]:
+            ItemRating.objects.create(user=r, item_id=f"post:{self.post.id}", score=6)
+        self.rate(self.verse, 10, n=3)
+        pots = {p["part"].name: p for p in pp.part_pots(self.post, 300, rf.post_factor(self.post))}
+        self.assertEqual(pots["Verse"]["factor"], 1.5)
+
+    def test_the_badge_bonus_follows_the_part_not_the_track(self):
+        Badge.objects.create(user=self.ana, key="perfect")
+        for r in self.raters[:6]:
+            ItemRating.objects.create(user=r, item_id=f"post:{self.post.id}", score=10)
+        self.rate(self.verse, 1, n=3)                          # ana's part is rated 1 -> factor 0.6
+        pots = pp.part_pots(self.post, 300, rf.post_factor(self.post))
+        verse = [p for p in pots if p["part"].name == "Verse"][0]
+        self.assertEqual(verse["factor"], 0.6)
+        self.assertEqual(rf.with_badge_bonus(verse["pot"], 49, verse["applied"], verse["factor"]),
+                         verse["pot"] + round(verse["pot"] * 0.49 / 0.6))
+
+
+class CoachCountsTests(World):
+    def coach_take(self, user, overall, ref=None):
+        from .models import TakeScore, profile_for
+        p = profile_for(user)
+        p.coach_counts_for_skillz = True
+        p.save(update_fields=["coach_counts_for_skillz"])
+        TakeScore.objects.create(user=user, app_key="singz", overall=overall, scores={}, source="post",
+                                 ref=ref or f"post:{self.post.id}")
+
+    def test_the_coach_alone_is_enough_for_a_part(self):
+        self.coach_take(self.ana, 9)
+        r = pp.part_rating(self.post, self.verse)
+        self.assertEqual((r["raters"], r["counted"], r["median"]), (0, 3, 9))
+        pots = {p["part"].name: p for p in pp.part_pots(self.post, 300, rf.post_factor(self.post))}
+        self.assertTrue(pots["Verse"]["own_rating"])
+        self.assertEqual(pots["Verse"]["factor"], 1.4)
+        self.assertFalse(pots["Chorus"]["own_rating"])          # ben has no coach reading
+
+    def test_the_coach_only_counts_when_the_member_let_it(self):
+        from .models import TakeScore
+        TakeScore.objects.create(user=self.ana, app_key="singz", overall=9, scores={}, source="post", ref=f"post:{self.post.id}")
+        self.assertEqual(pp.part_rating(self.post, self.verse)["counted"], 0)
+
+    def test_only_the_coach_read_of_this_track_counts(self):
+        self.coach_take(self.ana, 9, ref="post:999999")
+        self.assertEqual(pp.part_rating(self.post, self.verse)["counted"], 0)
+
+    def test_the_coach_adds_to_people_it_does_not_replace_them(self):
+        self.coach_take(self.ana, 9)
+        self.rate(self.verse, 3, n=2)
+        r = pp.part_rating(self.post, self.verse)
+        self.assertEqual((r["raters"], r["counted"]), (2, 5))
+        self.assertEqual(r["median"], 9)                       # median of [3, 3, 9, 9, 9]
+
+    def test_the_coach_makes_the_badge_bonus_apply_on_a_part_nobody_rated(self):
+        self.coach_take(self.ana, 5)
+        Badge.objects.create(user=self.ana, key="perfect")
+        self.run_accrual()
+        with_coach = self.earned(self.ana)
+        RoyaltyEntry.objects.all().delete()
+        from .models import TakeScore
+        TakeScore.objects.all().delete()
+        self.run_accrual()
+        self.assertGreater(with_coach, self.earned(self.ana))
 
 
 class PaidByPartTests(World):

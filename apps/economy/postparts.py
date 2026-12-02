@@ -33,10 +33,13 @@ from .ratez import rating_reward
 MAX_PARTS = 12
 NAME_MAX = 60
 MAX_SECONDS = 60 * 60 * 3
+PART_MIN_RATERS = 3        # a part needs 3 raters (Corey), where the whole track still needs royaltyfactor.MIN_RATERS (5)
 
 NOTE = ("Each part is rated by people outside the credits, and each part's share of the royalty moves by its own rating: "
-        f"(median - {rf.PIVOT}) x {int(rf.STEP * 100)}%, once {rf.MIN_RATERS} outside people have rated it. A part nobody "
-        "outside has rated yet follows the whole track's rating. The people credited on a part split its share equally.")
+        f"(median - {rf.PIVOT}) x {int(rf.STEP * 100)}%, once {PART_MIN_RATERS} raters have rated it. The AI coach counts as "
+        f"{rf.COACH_VOTES} raters when a credited member who has let it count scored their take of this track, so the coach alone "
+        "is enough. Once a part has its own rating that is the one that pays, even when the whole track is rated higher. A "
+        "part with too few raters follows the whole track's rating. The people credited on a part split its share equally.")
 
 
 def item_of(part):
@@ -102,12 +105,38 @@ def weights(parts):
     return {p.id: 1 / len(parts) for p in parts}
 
 
+def coach_reading(post, part):
+    """The AI coach's reading of this track for a part, or None.
+
+    Only from a credited member who let the coach count (`Profile.coach_counts_for_skillz`, the same consent skill ratings use,
+    because it can lower a rating as well as raise one), and only from the coach's read of THIS track (`TakeScore.ref`), the
+    member's latest. It is the coach's score for the whole take, not for the part alone, and the screen says so. It counts as
+    `COACH_VOTES` raters, so a credited member's coach reading alone can satisfy `PART_MIN_RATERS`."""
+    from .models import TakeScore
+    names = part.credits or [post.author.username]
+    overalls = []
+    for u in get_user_model().objects.filter(username__in=names):
+        if not rf.opted_in(u):
+            continue
+        t = TakeScore.objects.filter(user=u, ref=f"post:{post.id}", overall__isnull=False).order_by("-created_at").first()
+        if t:
+            overalls.append(t.overall)
+    if not overalls:
+        return None
+    return {"median": rf._median(overalls), "takes": len(overalls), "votes": rf.COACH_VOTES}
+
+
 def part_rating(post, part, credited=None):
-    """(median, outside raters) of one part, from people not credited anywhere on the track."""
+    """{median, raters (people), coach, counted} for one part. People credited anywhere on the track never count as
+    outside; the coach, when it counts, adds `COACH_VOTES` copies of its score to the list the median is taken over."""
     credited = credited if credited is not None else credited_names(post)
     rows = ItemRating.objects.filter(item_id=item_of(part)).select_related("user")
     scores = [r.score for r in rows if r.user.username not in credited]
-    return rf._median(scores), len(scores)
+    people = len(scores)
+    coach = coach_reading(post, part)
+    if coach:
+        scores = scores + [coach["median"]] * coach["votes"]
+    return {"median": rf._median(scores), "raters": people, "coach": coach, "counted": len(scores)}
 
 
 def part_pots(post, base_cents, pf, parts=None):
@@ -118,13 +147,16 @@ def part_pots(post, base_cents, pf, parts=None):
     w = weights(parts)
     out = []
     for p in parts:
-        median, n = part_rating(post, p, credited)
-        own = n >= rf.MIN_RATERS
-        factor = rf.curve(median) if own else pf["factor"]
+        r = part_rating(post, p, credited)
+        # A part with its own rating is paid by IT, higher or lower than the track's: a track rated 10 does not lift a part
+        # rated 3, and a part rated 9 is not held down by a track rated 6. Too few raters and it follows the track.
+        own = r["counted"] >= PART_MIN_RATERS
+        factor = rf.curve(r["median"]) if own else pf["factor"]
         applied = own or bool(pf["applied"])
         raw = base_cents * w[p.id]
         pot = round(raw * factor) if raw > 0 else 0
-        out.append({"part": p, "weight": w[p.id], "median": median, "raters": n, "own_rating": own,
+        out.append({"part": p, "weight": w[p.id], "median": r["median"], "raters": r["raters"], "coach": r["coach"],
+                    "counted": r["counted"], "own_rating": own,
                     "factor": factor, "applied": applied, "pot": max(1, pot) if raw > 0 else 0})
     return out
 
@@ -150,10 +182,13 @@ def part_dict(post, p, pot, viewer=None):
     d = {"id": p.id, "item": item_of(p), "position": p.position, "name": p.name,
          "start_s": p.start_s, "end_s": p.end_s, "credits": p.credits or [],
          "share_pct": round(pot["weight"] * 100, 1),
-         "median": median, "raters": pot["raters"], "needed": rf.MIN_RATERS,
+         "median": median, "raters": pot["raters"], "needed": PART_MIN_RATERS, "counted": pot["counted"],
+         "coach": pot["coach"],
          "pays_pct": round(pot["factor"] * 100) if pot["applied"] else 100,
-         "why": (f"{pot['raters']} outside ratings, median {median:g}/10." if pot["own_rating"] else
-                 f"{pot['raters']} of {rf.MIN_RATERS} outside ratings so far - it follows the whole track's rating until then.")}
+         "why": (f"{pot['raters']} outside ratings"
+                 + (f" and the AI coach ({pot['coach']['median']:g}/10, counts as {pot['coach']['votes']})" if pot["coach"] else "")
+                 + f", median {median:g}/10." if pot["own_rating"] else
+                 f"{pot['counted']} of {PART_MIN_RATERS} raters so far - it follows the whole track's rating until then.")}
     if viewer is not None:
         mine = ItemRating.objects.filter(user=viewer, item_id=item_of(p)).values_list("score", flat=True).first()
         d["my_score"] = mine

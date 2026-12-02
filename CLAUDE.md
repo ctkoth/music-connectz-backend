@@ -3827,3 +3827,13 @@ track into named parts (Verse, Chorus...), says who made each, and listeners rat
 - `parts_n` rides every post (one batched count per list). A track without parts pays exactly as before; the whole-track
   path is untouched. **Not decided here:** a part's slice never moves between parts (no redistribution), and the original
   author's cut on a cover still comes off the pot first. `test_postparts` pins all of it.
+
+### Parts need 3 raters, and the AI coach counts as 3 (Corey, Dec 2026)
+
+`postparts.PART_MIN_RATERS` is 3 (the whole track still needs `royaltyfactor.MIN_RATERS`, 5: only parts were asked about). The
+AI coach counts as `COACH_VOTES` (3) raters for a part when a credited member who let it count (`coach_counts_for_skillz`, the
+same opt-in as skill ratings, because it can lower a rating) has a coach reading of THIS track (`TakeScore.ref == "post:<id>"`,
+their latest). The coach's score is added to the people's scores as three copies before the median is taken, so it adds to
+people and never replaces them, and **it alone satisfies the minimum**. It is the coach's score for the whole take, not for the
+part alone, and the screen says so. A part with its own rating is paid by it whether the track is rated higher or lower
+(`PartBeatsTrackTests`); a part with too few raters follows the track. The badge bonus gate is the same: the part's own count.
