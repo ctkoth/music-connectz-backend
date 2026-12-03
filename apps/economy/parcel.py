@@ -51,7 +51,24 @@ lines each one is held to:
   template; only a new one is refused.
 * **The preview is the server's own text**, built by the same functions the send uses, so what is previewed is
   what goes.
+
+WAVE 2 — segments and an A/B subject line:
+
+* **A segment is always a slice of your FOLLOWERS.** New followers (the last 30 days), followers who commented on
+  your posts (the last 30 days), followers you have made a collab deal with. Following is the consent a campaign
+  rests on, so a commenter or collaborator who does not follow you is not in any segment. Nothing is segmented by
+  who clicked an earlier campaign: the sender would then be messaging exactly the people a click revealed, which is
+  "who clicked" with an extra step, and the results promise numbers, never who.
+* **A/B splits the DMs and emails, never the post.** Each recipient gets subject A or B by a hash of the campaign
+  and their id (`variant_of`), so the split is about half and half, the same at send and at results time, and no
+  per-person row is stored. The public post carries subject A. Free at every tier: it costs nothing to send.
+* **The result never names a winner it cannot back.** People who clicked are counted per subject; a subject is
+  called ahead only when each went to at least `AB_MIN_EACH` people and the difference clears a two-proportion test
+  at 95% (`ab_verdict`). Otherwise it says "too few to tell" or "no clear difference", which is what those numbers
+  are. Nothing is sent to the "winner" automatically.
 """
+import hashlib
+import math
 import re
 from datetime import timedelta
 
@@ -71,14 +88,28 @@ from rest_framework.views import APIView
 
 from .catalog import PARCEL_PER_WEEK, TIER_LIMITS, over_char_limit
 from .models import (
-    Follow, Message, Notification, ParcelCampaign, ParcelClick, ParcelLink, ParcelTemplate, Post,
-    UserPreferences, blocked_user_ids, membership_for,
+    CollabParticipant, Follow, Message, Notification, ParcelCampaign, ParcelClick, ParcelLink, ParcelTemplate, Post,
+    SocialComment, UserPreferences, blocked_user_ids, membership_for,
 )
 
 User = get_user_model()
 
 MAX_RECIPIENTS = 5000
-AUDIENCES = ("followers", "fans", "friends")
+AUDIENCES = ("followers", "fans", "friends", "new", "commenters", "collaborators")
+SEGMENT_DAYS = 30
+AUDIENCE_INFO = {
+    "followers": ("Followers", "Everyone who follows you."),
+    "fans": ("Fans", "Followers you don't follow back."),
+    "friends": ("Friends", "Followers you follow back."),
+    "new": ("New followers", f"Followers who started following you in the last {SEGMENT_DAYS} days."),
+    "commenters": ("Commenters", f"Followers who commented on your posts in the last {SEGMENT_DAYS} days."),
+    "collaborators": ("Collaborators", "Followers you've been on a collab deal with (any deal not cancelled)."),
+}
+AB_MIN_EACH = 30             # people each subject went to before a verdict is even tried
+AB_NOTE = ("Half your DMs and emails get subject A, half get subject B (decided per person, at random but fixed). "
+           "The public post carries subject A. Results count people who clicked a link for each — so put a link in. "
+           f"A subject is only called ahead once each went to at least {AB_MIN_EACH} people and the gap is bigger "
+           "than chance; nothing is sent to the winner for you.")
 CHANNELS = ("post", "message", "email")
 _SALT = "parcel-unsubscribe"
 _CLICK_SALT = "parcel-click"
@@ -110,12 +141,69 @@ def _base(request=None):
     return getattr(settings, "API_PUBLIC_URL", "https://admin.musicconnectz.net").rstrip("/")
 
 
-def _audience_ids(user, audience):
+def _segments(user, only=None):
+    """{audience: set of ids}. Every segment is a slice of the sender's followers, less anybody blocked either way.
+    `only` names the audiences wanted, so a send reads one segment rather than all six."""
+    want = set(only or AUDIENCES)
     following = set(Follow.objects.filter(follower=user).values_list("following_id", flat=True))
-    followers = set(Follow.objects.filter(following=user).values_list("follower_id", flat=True))
-    ids = {"followers": followers, "fans": followers - following,
-           "friends": followers & following}.get(audience, set())
-    return ids - blocked_user_ids(user) - {user.id}
+    since = timezone.now() - timedelta(days=SEGMENT_DAYS)
+    rows = list(Follow.objects.filter(following=user).values_list("follower_id", "created_at"))
+    followers = {f for f, _ in rows}
+    out = {}
+    if "followers" in want:
+        out["followers"] = set(followers)
+    if "fans" in want:
+        out["fans"] = followers - following
+    if "friends" in want:
+        out["friends"] = followers & following
+    if "new" in want:
+        out["new"] = {f for f, at in rows if at and at >= since}
+    if "commenters" in want:
+        mine = set(Post.objects.filter(author=user).values_list("id", flat=True))
+        who = set()
+        if mine and followers:
+            for uid, item in (SocialComment.objects.filter(created_at__gte=since, user_id__in=followers,
+                                                           item_id__startswith="post:")
+                              .values_list("user_id", "item_id")):
+                try:
+                    if int(item.split(":", 1)[1]) in mine:
+                        who.add(uid)
+                except (ValueError, IndexError):
+                    continue
+        out["commenters"] = who
+    if "collaborators" in want:
+        deals = CollabParticipant.objects.filter(user=user).exclude(deal__status="cancelled").values("deal_id")
+        out["collaborators"] = set(CollabParticipant.objects.filter(deal_id__in=deals, user_id__in=followers)
+                                   .values_list("user_id", flat=True)) if followers else set()
+    drop = blocked_user_ids(user) | {user.id}
+    return {k: v - drop for k, v in out.items()}
+
+
+def _audience_ids(user, audience):
+    if audience not in AUDIENCES:
+        return set()
+    return _segments(user, [audience])[audience]
+
+
+def variant_of(campaign_id, uid):
+    """"a" or "b" for this person on this campaign: a hash, so about half each, fixed, and nothing stored."""
+    return "b" if hashlib.sha256(f"parcel-ab:{campaign_id}:{uid}".encode()).digest()[0] & 1 else "a"
+
+
+def ab_verdict(sent_a, clicked_a, sent_b, clicked_b):
+    """What the two subjects' numbers can honestly say. Two-proportion z-test, two-sided, 95%."""
+    if min(sent_a, sent_b) < AB_MIN_EACH:
+        return {"leader": None, "verdict": "too_few",
+                "text": f"Too few to tell — each subject needs at least {AB_MIN_EACH} people."}
+    pa, pb = clicked_a / sent_a, clicked_b / sent_b
+    pool = (clicked_a + clicked_b) / (sent_a + sent_b)
+    se = math.sqrt(pool * (1 - pool) * (1 / sent_a + 1 / sent_b)) if 0 < pool < 1 else 0
+    if not se or abs(pa - pb) / se < 1.96:
+        return {"leader": None, "verdict": "no_clear_difference",
+                "text": "No clear difference — the gap is the size chance would make."}
+    lead = "a" if pa > pb else "b"
+    return {"leader": lead, "verdict": "ahead",
+            "text": f"Subject {lead.upper()} is ahead, by more than chance would explain."}
 
 
 def _audience_users(user, audience):
@@ -226,13 +314,20 @@ def deliver(c, request=None):
         out["posted"] = 1
         out["post"] = {"id": c.post.id, "url": f"/p/{c.post.id}"}
 
+    ab = bool(c.subject_b) and ("message" in channels or "email" in channels)
+    subj = (lambda uid: c.subject_b if variant_of(c.id, uid) == "b" else c.subject) if ab else (lambda uid: c.subject)
+    if ab:
+        c.variant_counts = {"a": sum(1 for r in recipients if variant_of(c.id, r.id) == "a"),
+                            "b": sum(1 for r in recipients if variant_of(c.id, r.id) == "b")}
+        out["variant_counts"] = c.variant_counts
+
     if "message" in channels and recipients:
-        text = dm_text(c.subject, c.body)
-        Message.objects.bulk_create([Message(sender=me, recipient=r, body=tracked(text, rows, r.id, "message", base))
-                                     for r in recipients])
+        Message.objects.bulk_create([
+            Message(sender=me, recipient=r, body=tracked(dm_text(subj(r.id), c.body), rows, r.id, "message", base))
+            for r in recipients])
         # One insert for every notification rather than one per recipient.
         Notification.objects.bulk_create([
-            Notification(user=r, actor=me, kind="message", text=f"📣 {c.subject}"[:280]) for r in recipients
+            Notification(user=r, actor=me, kind="message", text=f"📣 {subj(r.id)}"[:280]) for r in recipients
         ])
         out["messaged"] = len(recipients)
 
@@ -242,7 +337,7 @@ def deliver(c, request=None):
         if not _email_ready():
             out["email_note"] = "Email isn't switched on for the platform yet. Your post and DMs still went out."
         elif targets:
-            out["emailed"] = _send_emails(request, me, c.subject, c.body, targets, rows, base)
+            out["emailed"] = _send_emails(request, me, subj, c.body, targets, rows, base)
 
     c.recipients, c.messaged, c.emailed = len(recipients), out["messaged"], out["emailed"]
     c.status, c.sent_at, c.fail_note = "sent", timezone.now(), ""
@@ -251,6 +346,8 @@ def deliver(c, request=None):
 
 
 def _send_emails(request, sender, subject, body, targets, rows=(), base=None):
+    """`subject` is the subject line, or a function of the recipient's id when the campaign has an A/B subject."""
+    subject_for = subject if callable(subject) else (lambda uid: subject)
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None)
     base = base or _base(request)
     sent = 0
@@ -259,8 +356,9 @@ def _send_emails(request, sender, subject, body, targets, rows=(), base=None):
         msgs = []
         for r in targets:
             unsub = unsubscribe_url(request, r)
-            text = tracked(email_text(sender, subject, body, unsub), rows, r.id, "email", base)
-            msgs.append(EmailMessage(subject=subject, body=text, from_email=from_email, to=[r.email],
+            s = subject_for(r.id)
+            text = tracked(email_text(sender, s, body, unsub), rows, r.id, "email", base)
+            msgs.append(EmailMessage(subject=s, body=text, from_email=from_email, to=[r.email],
                                      headers={"List-Unsubscribe": f"<{unsub}>",
                                               "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}))
         sent = conn.send_messages(msgs) or 0
@@ -305,6 +403,7 @@ def results_for(campaigns):
         links.setdefault(l.campaign_id, []).append(l)
     clicks = list(ParcelClick.objects.filter(link__campaign_id__in=ids)
                   .values_list("link__campaign_id", "link_id", "recipient_id", "via"))
+    by_id = {c.id: c for c in campaigns}
     out = {}
     for cid in ids:
         mine = [x for x in clicks if x[0] == cid]
@@ -313,12 +412,26 @@ def results_for(campaigns):
             "via": {v: len({x[2] for x in mine if x[3] == v}) for v in ("message", "email")},
             "links": [{"url": l.url, "people": len({x[2] for x in mine if x[1] == l.id})} for l in links.get(cid, [])],
         }
+        c = by_id[cid]
+        vc = c.variant_counts or {}
+        if c.subject_b and vc:
+            clicked = {"a": set(), "b": set()}
+            for x in mine:
+                clicked[variant_of(cid, x[2])].add(x[2])
+            sent = {k: int(vc.get(k) or 0) for k in ("a", "b")}
+            out[cid]["ab"] = {
+                "variants": [{"key": k, "subject": c.subject if k == "a" else c.subject_b, "sent": sent[k],
+                              "people": len(clicked[k]),
+                              "pct": round(100 * len(clicked[k]) / sent[k], 1) if sent[k] else None}
+                             for k in ("a", "b")],
+                **ab_verdict(sent["a"], len(clicked["a"]), sent["b"], len(clicked["b"])),
+            }
     return out
 
 
 def _campaign_dict(c, results=None):
     d = {
-        "id": c.id, "subject": c.subject, "body": c.body, "audience": c.audience,
+        "id": c.id, "subject": c.subject, "subject_b": c.subject_b, "body": c.body, "audience": c.audience,
         "channels": c.channels, "recipients": c.recipients, "messaged": c.messaged,
         "emailed": c.emailed, "created_at": c.created_at,
         "post": {"id": c.post_id, "url": f"/p/{c.post_id}"} if c.post_id else None,
@@ -331,6 +444,12 @@ def _campaign_dict(c, results=None):
 
 def _template_dict(t):
     return {"id": t.id, "name": t.name, "subject": t.subject, "body": t.body, "updated_at": t.updated_at}
+
+
+def _subject_b(d, subject):
+    """The B subject, or "" — one that only repeats A is not a test."""
+    b = str(d.get("subject_b", "") or "").strip()[:160]
+    return "" if b == subject else b
 
 
 def _fields(d):
@@ -358,13 +477,10 @@ class ParcelCampaignView(APIView):
     def get(self, request):
         me = request.user
         send_due(user=me)
-        audiences = {}
-        for a in AUDIENCES:
-            ids = _audience_ids(me, a)
-            n = min(len(ids), MAX_RECIPIENTS)
-            audiences[a] = n
+        segs = _segments(me)
+        audiences = {a: min(len(segs[a]), MAX_RECIPIENTS) for a in AUDIENCES}
         reach = {a: {"people": audiences[a],
-                     "email": _email_count(list(_audience_ids(me, a))[:MAX_RECIPIENTS])}
+                     "email": _email_count(sorted(segs[a])[:MAX_RECIPIENTS])}
                  for a in AUDIENCES}
         history = list(ParcelCampaign.objects.filter(sender=me, status="sent").order_by("-sent_at")[:20])
         res = results_for(history)
@@ -376,6 +492,8 @@ class ParcelCampaignView(APIView):
             # per-door breakdown the send screen states before you press it.
             "audiences": audiences,
             "reach": reach,
+            "audience_info": [{"key": a, "label": AUDIENCE_INFO[a][0], "what": AUDIENCE_INFO[a][1]} for a in AUDIENCES],
+            "ab_note": AB_NOTE,
             "email_ready": _email_ready(),
             "max_recipients": MAX_RECIPIENTS,
             "quota": quota_for(me),
@@ -398,6 +516,7 @@ class ParcelCampaignView(APIView):
         if action not in ("send", "draft", "schedule"):
             return _bad("action must be send, draft or schedule")
         subject, body, audience, channels = _fields(d)
+        subject_b = _subject_b(d, subject)
         row = None
         if d.get("id"):
             row = ParcelCampaign.objects.filter(id=d.get("id"), sender=me, status__in=("draft", "scheduled")).first()
@@ -414,6 +533,7 @@ class ParcelCampaignView(APIView):
                 return _bad(f"You have {MAX_DRAFTS} drafts. Send or delete one to keep another.")
             row = row or ParcelCampaign(sender=me)
             row.subject, row.body, row.audience, row.channels = subject, body, audience, channels or ["post"]
+            row.subject_b = subject_b
             row.status, row.send_at, row.sent_at = "draft", None, None
             row.save()
             return Response({"campaign": _campaign_dict(row), "quota": quota_for(me)}, status=status.HTTP_201_CREATED)
@@ -422,6 +542,9 @@ class ParcelCampaignView(APIView):
             return _bad("subject required")
         if not channels:
             return _bad("pick at least one channel: post | message | email")
+        if subject_b and not ({"message", "email"} & set(channels)):
+            return _bad("An A/B subject splits the DMs and emails — the post has one title. Add DM or email, or "
+                        "clear subject B.")
         tier = membership_for(me).tier
         cap = over_char_limit(body, tier)
         if cap:
@@ -452,7 +575,7 @@ class ParcelCampaignView(APIView):
 
         row = row or ParcelCampaign(sender=me)
         row.subject, row.body, row.audience, row.channels = subject, body, audience, channels
-        row.fail_note = ""
+        row.subject_b, row.fail_note = subject_b, ""
         if action == "schedule":
             row.status, row.send_at = "scheduled", send_at
             row.save()
@@ -507,6 +630,7 @@ class ParcelPreviewView(APIView):
         me = request.user
         subject, body, audience, channels = _fields(request.data or {})
         subject = subject or "(no subject yet)"
+        subject_b = _subject_b(request.data or {}, subject)
         cap = over_char_limit(body, membership_for(me).tier)
         out = {"channels": channels, "links": links_in(body),
                "char_limit": cap or None,
@@ -515,9 +639,16 @@ class ParcelPreviewView(APIView):
             out["post"] = {"title": subject, "description": body}
         if "message" in channels:
             out["message"] = dm_text(subject, body)
+            if subject_b:
+                out["message_b"] = dm_text(subject_b, body)
         if "email" in channels:
             out["email"] = {"subject": subject,
                             "text": email_text(me, subject, body, "(a one-click stop link, unique to each reader)")}
+            if subject_b:
+                out["email_b"] = {"subject": subject_b,
+                                  "text": email_text(me, subject_b, body, "(a one-click stop link, unique to each reader)")}
+        if subject_b:
+            out["ab"] = {"subject_b": subject_b, "note": AB_NOTE}
         if out["links"]:
             out["links_note"] = (f"{len(out['links'])} link{'s' if len(out['links']) != 1 else ''} will be counted in the "
                                  "DMs and emails (each one goes through our address, then straight on to yours).")

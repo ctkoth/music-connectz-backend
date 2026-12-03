@@ -3935,3 +3935,18 @@ docstring has the rules; the short form:
 - **Templates are `TIER_LIMITS["parcel_templates"]` (3 / 6 / 12, LadderZ row)**; saving over a name is always allowed.
 - **The preview is built by `dm_text` / `email_text`, the functions the send uses.** Links in scheduled sends point at
   `API_PUBLIC_URL` (the cron has no request). Tested on SQLite and Postgres (`test_parcel_wave1`).
+
+## Parcel Primate wave 2: segments of your followers, and an A/B subject line that only names a winner it can back
+
+`parcel.py`, migration 0265 (additive: `subject_b`, `variant_counts`). The docstring has the rules; the short form:
+
+- **Every segment is a slice of FOLLOWERS** (`_segments`): new (followed in the last 30 days), commenters (commented on your
+  posts in the last 30 days), collaborators (on a collab deal with you, not cancelled). Following is the consent a campaign
+  rests on, so a commenter who does not follow is in no segment. **No "people who clicked last time" segment**: messaging
+  exactly the people a click revealed would undo "numbers, never who". Labels and meanings are served as `audience_info`.
+- **A/B splits the DMs and emails, never the post** (it has one title, A). `variant_of` is a hash of campaign and person, so
+  it is about half each, fixed, and stores no per-person row; `variant_counts` is how many each went to. Post-only + B is a
+  400. A B equal to A is dropped. Free at every tier.
+- **The verdict is a two-proportion test at 95%, after `AB_MIN_EACH` (30) people each** (`ab_verdict`): "too few to tell",
+  "no clear difference" or "Subject X is ahead". Never a winner from a gap chance would make, and nothing is sent to the
+  winner automatically. `AB_NOTE` says all of this before the box is ticked.

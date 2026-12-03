@@ -6592,6 +6592,11 @@ class ParcelCampaign(models.Model):
     send_at = models.DateTimeField(null=True, blank=True, db_index=True)
     sent_at = models.DateTimeField(null=True, blank=True, db_index=True)
     fail_note = models.CharField(max_length=200, blank=True, default="")
+    # Wave 2: an A/B subject line. Each recipient of the DMs and emails gets A or B by `parcel.variant_of` (a hash
+    # of the campaign and the person, so it is the same answer at send and at results time and stores no per-person
+    # row). `variant_counts` is how many people each one went to; the public post always carries subject A.
+    subject_b = models.CharField(max_length=160, blank=True, default="")
+    variant_counts = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ("-created_at",)
