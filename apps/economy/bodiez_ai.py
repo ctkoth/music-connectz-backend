@@ -97,7 +97,8 @@ def _kg(v):
 def _set_text(s):
     side = f" ({s.one_sided})" if s.one_sided else ""
     rest = f", rest {s.rest_seconds}s" if s.rest_seconds else ""
-    return f"{_kg(s.weight_kg)} x {s.reps}{side}{rest}"
+    kind = {"warmup": " (warm-up)", "drop": " (drop set)", "failure": " (to failure)"}.get(getattr(s, "kind", ""), "")
+    return f"{_kg(s.weight_kg)} x {s.reps}{side}{kind}{rest}"
 
 
 def _context_lines(user):
@@ -128,7 +129,7 @@ def _history_for(user, exercise_ids, before=None):
     """Per lift, the best set of each earlier session in the window — the trend the model may read."""
     since = timezone.now() - timedelta(days=HISTORY_DAYS)
     q = (BodieZSet.objects.filter(session__user=user, session__ended_at__isnull=False,
-                                  session__started_at__gte=since, exercise_id__in=exercise_ids)
+                                  session__started_at__gte=since, exercise_id__in=exercise_ids).exclude(kind="warmup")
          .select_related("exercise", "session").order_by("session__started_at"))
     if before is not None:
         q = q.filter(session__started_at__lt=before)

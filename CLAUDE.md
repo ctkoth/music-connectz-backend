@@ -3879,3 +3879,20 @@ exercise is a 404.
   most sensitive thing this app could hold, and nothing about it is needed to see a waist get smaller. The privacy policy,
   `delete-account.html` and `play/bodiez/data-safety.md` (frontend) name measurements.
 - Free; nothing is spent or earned. The plate calculator and the % table are the frontend's (`src/liftMath.js`), on the device.
+
+## Warm-up, drop and to-failure sets: a label the member gives, and a warm-up measures nothing
+
+`BodieZSet.kind` (migration 0262, additive, `varchar(7)`; the longest key, `failure`, is 7): `""` working, `warmup`, `drop`,
+`failure`. `bodiez.SET_KINDS` is the list and `SET_KINDS_NOTE` the rule, both served on GET `bodiez/exercises/`. Set on the live
+POST, on a past or edited workout (`clean_set_rows`, which returns a 6-tuple now), and relabelled on the open session with PATCH
+`sessions/<id>/sets/<set_id>/` (only the label moves). Nothing infers a kind.
+
+- **A warm-up is left out of everything that MEASURES, and kept in the session's totals.** Out: records (it neither sets one nor is
+  the bar to beat), Brolic and the Thorough badge (`lift_thoroughness` and `muscle_coach_ratings` drop it, so the badge, BodyMap,
+  the LookZMaxZ body card and the AI muscle read follow), plan completion (`_report` counts working sets and serves
+  `warmup_sets`), lift progress and the estimated max, goal bests, the progression read, "last time" (which the weight box opens
+  on) and the AI's history. In: session volume, sets and reps, because the weight was lifted. That is why it is filtered in the
+  two shared rating functions rather than at a dozen query sites: a new reader of those gets it free.
+- **Drop sets and sets to failure are working sets.** They are labels for the member and the AI read (`_set_text` says them).
+- **A mislabelled set can only take a set OUT of a measurement, never put a weight in one** — the safe direction for a label anybody
+  can set. `test_bodiez_set_kinds`.

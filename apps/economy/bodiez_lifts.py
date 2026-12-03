@@ -28,7 +28,7 @@ from .models import BodieZExercise, BodieZMeasurement, BodieZSet
 
 E1RM_MAX_REPS = 12
 MAX_SESSIONS = 200
-E1RM_RULE = (f"Estimated one-rep max = weight × (1 + reps ÷ 30) (Epley), from your heaviest set of 1 to {E1RM_MAX_REPS} reps. "
+E1RM_RULE = (f"Estimated one-rep max = weight × (1 + reps ÷ 30) (Epley), from your heaviest set of 1 to {E1RM_MAX_REPS} reps (warm-ups left out). "
              "It's an estimate from a formula, not a lift you did — the top set beside it is.")
 CM_MIN, CM_MAX = Decimal("5"), Decimal("300")
 MAX_MEASUREMENTS = 2000
@@ -49,6 +49,7 @@ def _side(v):
 def lift_progress(user, exercise_id, side=""):
     rows = (BodieZSet.objects
             .filter(session__user=user, session__ended_at__isnull=False, exercise_id=exercise_id, one_sided=side)
+            .exclude(kind="warmup")          # a warm-up is not progress on the lift
             .values("session_id", "session__started_at", "reps", "weight_kg")
             .order_by("session__started_at", "session_id"))
     by = {}

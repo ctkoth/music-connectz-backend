@@ -405,6 +405,24 @@ def _clean_side(raw):
     return raw if raw in ONE_SIDED else None
 
 
+# What a set was, beside how it was done. The member's own label: nothing infers it.
+SET_KINDS = {"": "Working", "warmup": "Warm-up", "drop": "Drop set", "failure": "To failure"}
+WARMUP = "warmup"
+SET_KINDS_NOTE = ("Warm-ups count in a session's totals and nowhere else: not in records, Brolic, plan completion, "
+                  "lift progress or the weight the box starts on. Drop sets and sets to failure count as working sets.")
+
+
+def _clean_kind(raw):
+    """"" | "warmup" | "drop" | "failure", or None when it is something else."""
+    raw = "" if raw is None else str(raw).strip().lower()
+    return raw if raw in SET_KINDS else None
+
+
+def working(sets):
+    """The sets that measure something: every set but a warm-up."""
+    return [x for x in sets if getattr(x, "kind", "") != WARMUP]
+
+
 def _lane(s):
     """A set's comparison lane: same exercise, done the same way."""
     return (s.exercise_id, s.one_sided)
@@ -418,7 +436,7 @@ def _set_dict(s):
     return {"id": s.id, "exercise_id": s.exercise_id, "exercise_name": s.exercise.name,
             "set_number": s.set_number, "reps": s.reps,
             "weight_kg": float(s.weight_kg) if s.weight_kg is not None else None,
-            "one_sided": s.one_sided, "position": s.position,
+            "one_sided": s.one_sided, "kind": s.kind, "position": s.position,
             "rest_seconds": s.rest_seconds, "created_at": s.created_at.isoformat()}
 
 
@@ -512,6 +530,7 @@ class BodieZExercisesView(APIView):
                     else {"times_done": 0, "last_done": None})
         return Response({
             "exercises": [{**_exercise_dict(e), **_done(e), "accessible": accessible(e, access)} for e in rows],
+            "set_kinds": [{"key": k, "label": v} for k, v in SET_KINDS.items()], "set_kinds_note": SET_KINDS_NOTE,
             "demo_credit": credit,
             "access": _access_dict(access),
         })
@@ -536,6 +555,7 @@ class BodieZExerciseHistoryView(APIView):
         last_set = (BodieZSet.objects
                     .filter(session__user=request.user, session__ended_at__isnull=False,
                             exercise_id=exercise_id, one_sided=side)
+                    .exclude(kind=WARMUP)
                     .order_by("-session__started_at", "-set_number")
                     .select_related("session")
                     .first())
@@ -543,6 +563,7 @@ class BodieZExerciseHistoryView(APIView):
             return Response({"last_session": None})
         sets = (BodieZSet.objects
                 .filter(session=last_set.session_id, exercise_id=exercise_id, one_sided=side)
+                .exclude(kind=WARMUP)
                 .order_by("set_number"))
         return Response({
             "last_session": {
@@ -1274,10 +1295,10 @@ def _report(sess, sets):
     """
     routine = sess.routine if sess.routine_id and sess.routine else None
     done = defaultdict(int)
-    for x in sets:
+    for x in working(sets):
         done[x.exercise_id] += 1
     rested = [x.rest_seconds for x in sets if x.rest_seconds is not None]
-    out = {"sets_done": len(sets), "sets_completed": None, "completion_pct": None, "sets_planned": None,
+    out = {"sets_done": len(sets), "warmup_sets": len(sets) - len(working(sets)), "sets_completed": None, "completion_pct": None, "sets_planned": None,
            "lifts_planned": None, "lifts_done": None, "extra_sets": None,
            "avg_rest_seconds": round(sum(rested) / len(rested)) if rested else None, "rest_sets": len(rested),
            "rest_target_seconds": None}
@@ -1394,17 +1415,22 @@ def session_summary(sess):
         session__user=sess.user, session__ended_at__isnull=False,
         session__started_at__lt=sess.started_at).exclude(session=sess)
     prior_by_ex = defaultdict(list)
-    for x in prior.filter(exercise_id__in={k[0] for k in by_ex}):
+    # A record is a working set against earlier working sets: a warm-up neither sets one nor is beaten.
+    for x in prior.filter(exercise_id__in={k[0] for k in by_ex}).exclude(kind=WARMUP):
         prior_by_ex[_lane(x)].append(x)
 
     exercises, records, firsts = [], [], []
     for (ex_id, side), ss in by_ex.items():
         name = _lane_name(ss[0].exercise.name, side)
-        weights = [float(x.weight_kg) for x in ss if x.weight_kg is not None]
+        work = working(ss)
+        weights = [float(x.weight_kg) for x in work if x.weight_kg is not None]
         exercises.append({"exercise_id": ex_id, "one_sided": side, "name": name, "sets": len(ss),
+                          "warmup_sets": len(ss) - len(work),
                           "reps": sum(x.reps for x in ss), "volume_kg": round(vol(ss), 2),
                           "top_weight_kg": max(weights) if weights else None})
         old = prior_by_ex.get((ex_id, side), [])
+        if not work:
+            continue
         if not old:
             firsts.append(name)
             continue
@@ -1414,8 +1440,8 @@ def session_summary(sess):
                             "value_kg": max(weights), "previous_kg": max(old_w)})
         # Most reps at one exact weight (or bodyweight) — more reps at a lighter
         # load than you've used before is not a record, so it is not compared.
-        for w in {x.weight_kg for x in ss}:
-            now_best = max(x.reps for x in ss if x.weight_kg == w)
+        for w in {x.weight_kg for x in work}:
+            now_best = max(x.reps for x in work if x.weight_kg == w)
             then = [x.reps for x in old if x.weight_kg == w]
             if then and now_best > max(then):
                 records.append({"kind": "reps", "exercise": name, "reps": now_best,
@@ -1600,7 +1626,7 @@ MAX_PAST_DAYS = 365 * 5
 
 
 def clean_set_rows(user, raw):
-    """Untrusted set rows -> ([(id|None, exercise, reps, weight, side)], None)
+    """Untrusted set rows -> ([(id|None, exercise, reps, weight, side, kind)], None)
     or ([], "the sentence saying which set and why").
 
     The ONE validator for a list of sets typed in rather than logged live —
@@ -1636,9 +1662,12 @@ def clean_set_rows(user, raw):
         side = _clean_side(r.get("one_sided"))
         if side is None:
             return [], f"Set {i}: one_sided must be blank, arm or leg."
+        kind = _clean_kind(r.get("kind"))
+        if kind is None:
+            return [], f"Set {i}: kind must be blank, warmup, drop or failure."
         set_id = r.get("id")
         set_id = set_id if isinstance(set_id, int) and not isinstance(set_id, bool) else None
-        clean.append((set_id, exercises[r["exercise_id"]], reps, weight, side))
+        clean.append((set_id, exercises[r["exercise_id"]], reps, weight, side, kind))
     return clean, None
 
 
@@ -1701,10 +1730,10 @@ class BodieZPastSessionView(APIView):
         BodieZSession.objects.filter(id=sess.id).update(started_at=when)
         sess.refresh_from_db()
         counts = defaultdict(int)
-        for pos, (_id, ex, reps, weight, side) in enumerate(clean, 1):
+        for pos, (_id, ex, reps, weight, side, kind) in enumerate(clean, 1):
             counts[ex.id] += 1
             BodieZSet.objects.create(session=sess, exercise=ex, set_number=counts[ex.id], position=pos,
-                                     reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side)
+                                     reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side, kind=kind)
         out = _session_dict(sess)
         out["summary"] = session_summary(sess)
         return Response(out, status=status.HTTP_201_CREATED)
@@ -1986,13 +2015,13 @@ class BodieZSetsView(APIView):
         counts = defaultdict(int)
         with transaction.atomic():
             kept = set()
-            for pos, (set_id, ex, reps, weight, side) in enumerate(clean, 1):
+            for pos, (set_id, ex, reps, weight, side, kind) in enumerate(clean, 1):
                 counts[ex.id] += 1
                 row = existing.get(set_id)
                 if row is None or set_id in kept:
                     BodieZSet.objects.create(session=sess, exercise=ex, set_number=counts[ex.id], position=pos,
                                              reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side,
-                                             converted_from_lb=True)
+                                             kind=kind, converted_from_lb=True)
                     continue
                 kept.add(set_id)
                 # A kept set keeps its measured rest — that was real — unless
@@ -2003,8 +2032,8 @@ class BodieZSetsView(APIView):
                 if row.exercise_id != ex.id:
                     row.rest_seconds = None
                 row.exercise, row.set_number, row.reps, row.position = ex, counts[ex.id], reps, pos
-                row.weight_kg, row.one_sided, row.converted_from_lb = weight, side, True
-                row.save(update_fields=["exercise", "set_number", "reps", "weight_kg", "one_sided",
+                row.weight_kg, row.one_sided, row.kind, row.converted_from_lb = weight, side, kind, True
+                row.save(update_fields=["exercise", "set_number", "reps", "weight_kg", "one_sided", "kind",
                                         "rest_seconds", "converted_from_lb", "position"])
             BodieZSet.objects.filter(id__in=list(existing.keys() - kept)).delete()
             # A lift taken out of the workout takes its superset with it.
@@ -2049,6 +2078,9 @@ class BodieZSetsView(APIView):
         side = _clean_side(request.data.get("one_sided"))
         if side is None:
             return Response({"detail": "one_sided must be blank, arm or leg."}, status=status.HTTP_400_BAD_REQUEST)
+        kind = _clean_kind(request.data.get("kind"))
+        if kind is None:
+            return Response({"detail": "kind must be blank, warmup, drop or failure."}, status=status.HTTP_400_BAD_REQUEST)
 
         set_number = sess.sets.filter(exercise=exercise).count() + 1
         prev = sess.sets.order_by("-created_at").first()
@@ -2058,7 +2090,7 @@ class BodieZSetsView(APIView):
         last_pos = sess.sets.aggregate(m=Max("position"))["m"] or 0
         s = BodieZSet.objects.create(session=sess, exercise=exercise, set_number=set_number,
                                       position=last_pos + 1 if last_pos else 0,
-                                      reps=reps, weight_kg=weight_kg, rest_seconds=rest, one_sided=side)
+                                      reps=reps, weight_kg=weight_kg, rest_seconds=rest, one_sided=side, kind=kind)
         return Response(_set_dict(s), status=status.HTTP_201_CREATED)
 
 
@@ -2071,6 +2103,25 @@ class BodieZSetDetailView(APIView):
     next one logged does not repeat a number.
     """
     permission_classes = [IsAuthenticated]
+
+    def patch(self, request, session_id, set_id):
+        """{kind} — relabel one set of the open session ("that was a warm-up"). Only the label moves: the reps,
+        weight and measured rest stay as logged. A finished session is relabelled through PUT .../sets/."""
+        sess = BodieZSession.objects.filter(id=session_id, user=request.user).first()
+        if sess is None:
+            return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
+        if sess.ended_at:
+            return Response({"detail": "This session is finished — fix it from SessionZ."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        row = sess.sets.select_related("exercise").filter(id=set_id).first()
+        if row is None:
+            return Response({"detail": "That set isn't in this session."}, status=status.HTTP_404_NOT_FOUND)
+        kind = _clean_kind(request.data.get("kind"))
+        if kind is None:
+            return Response({"detail": "kind must be blank, warmup, drop or failure."}, status=status.HTTP_400_BAD_REQUEST)
+        row.kind = kind
+        row.save(update_fields=["kind"])
+        return Response(_set_dict(row))
 
     def delete(self, request, session_id, set_id):
         try:
@@ -2203,7 +2254,7 @@ def lift_thoroughness(sets, now=None):
     lift are rated as one lift for the routine, and listed apart in the muscle."""
     now = now or timezone.now()
     cutoff = now - timedelta(days=THOROUGH_DAYS)
-    sets = list(sets)
+    sets = working(sets)      # a warm-up is not training the lift: it is not counted in sets a week or progress
     lanes = defaultdict(lambda: defaultdict(list))        # (exercise, side) -> session -> sets
     for st in sets:
         lanes[(st.exercise, st.one_sided)][st.session_id].append(st)
@@ -2233,7 +2284,7 @@ def muscle_coach_ratings(sets, now=None, target_weekly_sets=10):
     window, each with its own 1-10 `rating`."""
     now = now or timezone.now()
     cutoff = now - timedelta(days=THOROUGH_DAYS)
-    sets = list(sets)
+    sets = working(sets)
     lifts = lift_thoroughness(sets, now)
     recent_by_muscle = defaultdict(list)
     for st in sets:
@@ -2601,6 +2652,7 @@ class BodieZBodyMapView(APIView):
         window_start = now - timedelta(days=self.WINDOW_DAYS)
         sets = (BodieZSet.objects
                 .filter(session__user=request.user, session__ended_at__isnull=False)
+                .exclude(kind=WARMUP)
                 .select_related("exercise", "session"))
 
         by_muscle = defaultdict(list)
@@ -2697,7 +2749,7 @@ class BodieZCoachView(APIView):
         by_exercise = defaultdict(list)
         for sess in sessions:
             per_ex = defaultdict(list)
-            for s in sess.sets.all():
+            for s in working(sess.sets.all()):
                 per_ex[_lane(s)].append(s)
             for lane, ex_sets in per_ex.items():
                 by_exercise[lane].append((sess, ex_sets))
@@ -2792,7 +2844,7 @@ def _best_set(user, exercise, min_reps=None):
     """The heaviest logged, weighted set ever against this exercise — the
     same "read the real rows" the Coach uses for its own comparisons."""
     qs = BodieZSet.objects.filter(session__user=user, session__ended_at__isnull=False,
-                                  exercise=exercise, weight_kg__isnull=False)
+                                  exercise=exercise, weight_kg__isnull=False).exclude(kind=WARMUP)
     if min_reps:
         qs = qs.filter(reps__gte=min_reps)
     return qs.order_by("-weight_kg").first()

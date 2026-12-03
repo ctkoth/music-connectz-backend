@@ -6964,6 +6964,10 @@ class BodieZSet(models.Model):
     # logged live, which reads in the order it happened. Without it, dragging an
     # exercise or a set into a new order saved and came back in creation order.
     position = models.PositiveIntegerField(default=0)
+    # "" = a working set; "warmup" / "drop" / "failure" (bodiez.SET_KINDS). A warm-up is left out of
+    # everything that MEASURES (records, Brolic, plan completion, progress, last-time weights) and kept in
+    # the session's totals; drop and failure are labels and count as working sets.
+    kind = models.CharField(max_length=7, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
