@@ -3743,7 +3743,7 @@ Corey's call: wherever a StatZ count is a number, it is 12. There are two kinds 
 
 `dawpro.py`, `DawProUse` (migration 0257), `GET/POST /api/economy/dawz/pro/`, `TIER_LIMITS["daw_pro_runs"]` = Free 3, Premium 6,
 StatZ 12 in a rolling 24 hours, with a LadderZ row. Counted kinds are a closed list: consolidate, freeze, commit, crossfade, cuthits,
-ripple, conform (Beat Detective's Conform to grid), pitch (its own day). The edits run on the member's device; the server only holds the number, so this is a plan's shape, not a security boundary.
+ripple, conform (Beat Detective's Conform to grid), warp (warp markers or Warp to grid, Elastic Audio), pitch (its own day). The edits run on the member's device; the server only holds the number, so this is a plan's shape, not a security boundary.
 **A finished edit counts, a failed one does not** (the screen POSTs after success). **Never counted:** Unfreeze, Heal, Undo, Rec Safe,
 Solo Safe, Spot, jumping to a hit — reversals, safety and navigation must never be gated. Costs no ⚡ 🍥 🏷️.
 

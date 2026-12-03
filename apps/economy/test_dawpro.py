@@ -50,7 +50,7 @@ class DawProTests(TestCase):
         for bad in ("", "unfreeze", "heal", "nope"):
             self.assertEqual(rec(c, bad).status_code, 400)
         self.assertEqual(DawProUse.objects.filter(user=u).count(), 0)
-        self.assertEqual(set(KINDS), {"consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "conform", "pitch"})
+        self.assertEqual(set(KINDS), {"consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "conform", "warp", "pitch"})
 
     def test_rolling_window_and_own_counts_and_login(self):
         c, u = client("free")
@@ -88,6 +88,13 @@ class ConformKindTests(TestCase):
         self.assertEqual(rec(c, "conform").status_code, 201)
         self.assertEqual(used_since(u), 1)
         self.assertEqual(used_since(u, kind="pitch"), 0)
+
+    def test_a_warp_is_counted_in_the_same_pool(self):
+        from .dawpro import used_since
+        c, u = client("free")
+        self.assertEqual(rec(c, "warp").status_code, 201)
+        self.assertEqual(rec(c, "conform").status_code, 201)
+        self.assertEqual(used_since(u), 2)
 
     def test_every_kind_fits_the_column(self):
         from .models import DawProUse
