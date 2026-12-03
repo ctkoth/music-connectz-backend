@@ -33,14 +33,14 @@ fun hostOf(url: String): String = url.removePrefix("https://").removePrefix("htt
 
 android {
     namespace = "net.musicconnectz.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // 26 = Android 8.0. Adaptive icons and Trusted Web Activity both need
         // it, and dropping below would mean shipping legacy icon PNGs to reach
         // a slice of devices that can't run a modern Chrome anyway.
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // Play refuses an upload whose version code is not higher than the last it accepted, and the four listings each
         // count on their own. CI passes the run number (-PversionCode=N) so every build is higher than the one before;
         // a local build with no property is 1, which is fine for a debug install and never for an upload.
