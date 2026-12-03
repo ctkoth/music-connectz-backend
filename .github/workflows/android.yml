@@ -37,7 +37,8 @@ on:
         required: false
 
 permissions:
-  contents: read
+  # write: the signed Play bundles are published to the aab-latest release below.
+  contents: write
 
 jobs:
   apk:
@@ -144,3 +145,34 @@ jobs:
           name: skillz-playstore-bundle
           path: android/app/build/outputs/bundle/skillzRelease/*.aab
           if-no-files-found: error
+
+      # A fixed address for the Play bundles, so they download without opening Actions (artifacts need a GitHub login and expire
+      # after 90 days). ONLY when they are signed, and only from main: an unsigned bundle at an address labelled "for Google Play"
+      # is the exact thing Play refuses, and the frontend's download link points here.
+      - name: Name the bundles for download
+        if: ${{ env.KEYSTORE_B64 != '' && github.ref == 'refs/heads/main' }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/aab"
+          cp app/build/outputs/bundle/mczRelease/*.aab "$GITHUB_WORKSPACE/aab/MusicConnectZ.aab"
+          cp app/build/outputs/bundle/bodiezRelease/*.aab "$GITHUB_WORKSPACE/aab/BodieZ.aab"
+          cp app/build/outputs/bundle/intelligencezRelease/*.aab "$GITHUB_WORKSPACE/aab/IntelligenceZ.aab"
+          cp app/build/outputs/bundle/skillzRelease/*.aab "$GITHUB_WORKSPACE/aab/SkillZ.aab"
+          jarsigner -verify "$GITHUB_WORKSPACE/aab/MusicConnectZ.aab" | head -2
+
+      - name: Publish the signed bundles
+        if: ${{ env.KEYSTORE_B64 != '' && github.ref == 'refs/heads/main' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: aab-latest
+          name: Google Play bundles (signed, latest)
+          prerelease: true
+          make_latest: false
+          body: >-
+            Signed with the upload key, built from main (versionCode = run ${{ github.run_number }}).
+            Upload MusicConnectZ.aab to the Music ConnectZ listing; BodieZ, IntelligenceZ and SkillZ each go to their own.
+            These do not install on a phone.
+          files: |
+            aab/MusicConnectZ.aab
+            aab/BodieZ.aab
+            aab/IntelligenceZ.aab
+            aab/SkillZ.aab

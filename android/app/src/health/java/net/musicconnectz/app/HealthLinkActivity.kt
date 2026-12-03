@@ -139,7 +139,7 @@ class HealthLinkActivity : ComponentActivity() {
                     AggregateGroupByPeriodRequest(
                         metrics = setOf(StepsRecord.COUNT_TOTAL),
                         timeRangeFilter = TimeRangeFilter.between(start, LocalDateTime.now()),
-                        timePeriod = Period.ofDays(1),
+                        timeRangeSlicer = Period.ofDays(1),
                     )
                 )
                 val days = JSONArray()
