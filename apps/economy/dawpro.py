@@ -91,7 +91,8 @@ class DawProView(APIView):
         if not st["can"]:
             nxt = st["next_limit"]
             more = "" if nxt is False else f" The next plan up allows {'any number' if nxt is None else nxt} a day."
-            return Response({"detail": f"You've used {st['used']} of {st['limit']} {"pitch changes" if kind == "pitch" else "edits"} in the last "
+            what = "pitch changes" if kind == "pitch" else "edits"   # its own line: a nested same-quote f-string needs Python 3.12
+            return Response({"detail": f"You've used {st['used']} of {st['limit']} {what} in the last "
                                        f"{WINDOW_HOURS} hours — your plan's number.{more} Nothing was charged.",
                              "pro": st}, status=status.HTTP_403_FORBIDDEN)
         DawProUse.objects.create(user=request.user, kind=kind)

@@ -3837,3 +3837,27 @@ their latest). The coach's score is added to the people's scores as three copies
 people and never replaces them, and **it alone satisfies the minimum**. It is the coach's score for the whole take, not for the
 part alone, and the screen says so. A part with its own rating is paid by it whether the track is rated higher or lower
 (`PartBeatsTrackTests`); a part with too few raters follows the track. The badge bonus gate is the same: the part's own count.
+
+## The Play bundle is THIS repo's Android build, and it builds again (Dec 2026)
+
+There were two `.aab`s. The frontend's Capacitor workflow published one labelled "for uploading to Google Play" that Play refuses
+on two counts: it was signed with the DEBUG key, and it targeted API 34. It no longer makes one. The Play bundle is `android/` here
+(the Trusted Web Activity, four flavors), the build that was designed for Play (`GOOGLE_PLAY.md`).
+
+- **Every Android run since Nov 20 failed** before producing anything: `androidx.health.connect:connect-client:1.1.0` (the steps
+  screen) needs AGP 8.9.1+ and compileSdk 36, and the project was on 8.7.2 / 35. It is AGP 8.11.1, compileSdk 36 and targetSdk 36
+  now (36 is also what Play requires of uploads from Aug 2026). Gradle 8.14.3 was already new enough.
+- **The steps screen had never compiled**: `AggregateGroupByPeriodRequest` takes `timeRangeSlicer`, not `timePeriod`. There is no
+  Android SDK in these sessions (dl.google.com is unreachable), so CI is the only compiler: dispatch the workflow on the branch
+  (`gh api -X POST repos/ctkoth/music-connectz-backend/actions/workflows/android.yml/dispatches -f ref=<branch>`) before merging.
+- **Every bundle so far was unsigned** (the run printed "Bundles are unsigned"). Signing needs the four `ANDROID_*` secrets in
+  `GOOGLE_PLAY.md` section 4 — an upload key only the owner can make and store. When they are set, a build from `main` publishes the
+  signed bundles to the `aab-latest` release (`MusicConnectZ.aab`, `BodieZ.aab`, `IntelligenceZ.aab`, `SkillZ.aab`); unsigned ones are
+  never published there. The frontend's desktop ".aab" link points at that address.
+
+## CI ran on Python 3.11 and the code stopped importing there
+
+`dawpro.py` used a nested same-quote f-string (`f"...{"pitch changes" if ...}..."`), valid from Python 3.12 only. Production runs
+newer and was fine; CI runs 3.11, where `urls.py` failed to import, so **CI was red on every push from Nov 30** and no test ran there.
+Fixed by moving the expression to its own line. CI stays on 3.11 on purpose: it is the floor that catches this. A red CI on main is a
+signal to read, not background noise.
