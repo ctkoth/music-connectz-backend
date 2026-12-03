@@ -99,8 +99,23 @@ def members(board):
     return names            # {user id: username} of everybody on the board
 
 
+def is_member(board, user, role=None):
+    """Owner, editor or somebody the board invited. A visitor to a PUBLIC board is a viewer and not a member."""
+    if board.user_id == user.id or role in ("owner", "editor"):
+        return True
+    from apps.economy.models import SondayPermission
+    return SondayPermission.objects.filter(board=board, user=user).exists()
+
+
 class Ctx:
-    """Fields + people for one board, read once so a list of cards costs no query per card."""
+    """Fields + people for one board, read once so a list of cards costs no query per card.
+
+    `names` is who can be NAMED on it. A stranger reading a public board is given none, so a
+    person field and the people list never tell them who is on the board."""
+
+    @classmethod
+    def for_user(cls, board, user, role=None):
+        return cls(board, names=members(board) if is_member(board, user, role) else {})
 
     def __init__(self, board, fields=None, names=None):
         self.fields = list(fields if fields is not None else board.custom_fields.all())
@@ -382,14 +397,15 @@ class SondayCommentsView(APIView):
         card, role = _card(id, request.user)
         if not role:
             return _deny("Card not found")
-        names = members(card.board)
+        member = is_member(card.board, request.user, role)
+        names = members(card.board) if member else {}
         rows = list(card.comments.select_related("user")[:COMMENTS_SHOWN])
         # an author who has left the board still has their name on what they wrote
         gone = {c.user_id: c.user.username for c in rows if c.user_id not in names}
         names = {**names, **gone}
         return Response({
             "comments": [comment_dict(c, names, request.user) for c in rows],
-            "people": sorted(members(card.board).values(), key=str.lower),
+            "people": sorted(names.values(), key=str.lower) if member else [],
             "can_write": can_edit(role), "can_delete_all": role == OWNER,
             "char_limit": _limit_for(membership_for(request.user).tier),
             "note": MENTION_NOTE,

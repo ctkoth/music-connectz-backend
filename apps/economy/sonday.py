@@ -180,7 +180,9 @@ def column_dict(c):
             "is_default": c.is_default, "created_at": c.created_at}
 
 
-def board_dict(board, role, full=True):
+def board_dict(board, role, full=True, ctx=None):
+    """`ctx` says who can be NAMED. Without one nobody is: a caller that has not worked out whether
+    the reader is a member must not hand a public board's visitors its people list."""
     out = {
         "id": board.id, "user_display": board.user.username, "name": board.name,
         "description": board.description, "is_public": board.is_public,
@@ -194,7 +196,7 @@ def board_dict(board, role, full=True):
                      "activities",
                      queryset=SondayActivity.objects.select_related("user").order_by("-created_at"))))
         from . import sonday_fields as sf
-        ctx = sf.Ctx(board)
+        ctx = ctx or sf.Ctx(board, names={})
         cards = list(cards)
         counts = sf.comment_counts([c.id for c in cards])
         out["columns"] = [column_dict(c) for c in board.columns.all()]
@@ -298,7 +300,8 @@ class SondayBoardViewSet(ViewSet):
         board = SondayBoard.objects.create(user=request.user, name=name, description=desc)
         for pos, (key, label) in enumerate(DEFAULT_COLUMNS):
             SondayColumn.objects.create(board=board, key=key, label=label, position=pos, is_default=True)
-        return Response(board_dict(board, OWNER), status=status.HTTP_201_CREATED)
+        from . import sonday_fields as sf
+        return Response(board_dict(board, OWNER, ctx=sf.Ctx(board)), status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, id=None):
         board, role = _board(id, request.user)
@@ -306,7 +309,8 @@ class SondayBoardViewSet(ViewSet):
             return _deny()
         from .sonday_auto import sweep_dates
         sweep_dates(board)      # a date rule fires on open as well as on the hourly sweep
-        return Response(board_dict(board, role))
+        from . import sonday_fields as sf
+        return Response(board_dict(board, role, ctx=sf.Ctx.for_user(board, request.user, role)))
 
     def partial_update(self, request, id=None):
         board, role = _board(id, request.user)
@@ -335,7 +339,8 @@ class SondayBoardViewSet(ViewSet):
             fields.append("is_public")
         if fields:
             board.save(update_fields=fields + ["updated_at"])
-        return Response(board_dict(board, role))
+        from . import sonday_fields as sf
+        return Response(board_dict(board, role, ctx=sf.Ctx(board)))      # an editor is a member
 
     update = partial_update
 
@@ -476,9 +481,9 @@ class SondayMetaView(ViewSet):
 
 # ---- cards -----------------------------------------------------------------
 
-def _log(card, user, action, frm=None, to=None):
+def _log(card, user, action, frm=None, to=None, details=None):
     SondayActivity.objects.create(card=card, user=user, action=action,
-                                  from_column=frm, to_column=to)
+                                  from_column=frm, to_column=to, details=details or {})
 
 
 class SondayCardViewSet(ViewSet):
@@ -495,7 +500,7 @@ class SondayCardViewSet(ViewSet):
                      queryset=SondayActivity.objects.select_related("user").order_by("-created_at"))))
         from . import sonday_fields as sf
         cards = list(cards)
-        ctx, counts = sf.Ctx(board), sf.comment_counts([c.id for c in cards])
+        ctx, counts = sf.Ctx.for_user(board, request.user, role), sf.comment_counts([c.id for c in cards])
         return Response([card_dict(c, list(c.activities.all()), ctx, counts.get(c.id, 0)) for c in cards])
 
     def create(self, request):
@@ -535,7 +540,8 @@ class SondayCardViewSet(ViewSet):
         card, role = _card(id, request.user)
         if not role:
             return _deny("Card not found")
-        return Response(card_dict(card))
+        from . import sonday_fields as sf
+        return Response(card_dict(card, ctx=sf.Ctx.for_user(card.board, request.user, role)))
 
     def partial_update(self, request, id=None):
         card, role = _card(id, request.user)

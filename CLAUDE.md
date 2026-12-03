@@ -4006,3 +4006,35 @@ board, move it, colour it, or set its due date N days out.
 - **Notes go with their author** (CASCADE) rather than leaving a name-less thread; editors and owners write, viewers read, the author or
   the board's owner deletes. There is no edit: a note that changed after somebody was told about it is a different note. Spends and
   earns nothing (a test fails if the module names a spend primitive).
+
+## Sonday wave 5: forms that make cards, a dashboard that counts them, and the people list fixed
+
+`sonday_forms.py`, `SondayForm` + `SondayFormEntry` (migration 0269, additive), `GET/POST /sonday/<id>/forms/`,
+`PATCH/DELETE .../forms/<fid>/`, `GET/POST /sonday/forms/<token>/` (the fill), `GET /sonday/<id>/dashboard/`.
+
+- **A form is a link.** Anyone signed in who holds the token answers a few questions and a card lands in the column the
+  board chose (the first column if none, or if that column was deleted). The questions are a CLOSED list of targets — title,
+  details, due date, or one of the board's own fields — and **a person field is never one** (it would ask who is on the
+  board). The title is always asked and always required. A required yes/no must be ticked (`must_tick`). A question whose
+  field was deleted is dropped from what is served and counted in `questions_dropped`, never guessed at.
+- **ONE sentence for every way a link can fail** (`CLOSED`, 404): unknown token, switched off, deleted board, blocked either
+  way with the owner, or `may_contact` false (no adult-to-minor channel). A link cannot be used to learn which boards exist,
+  who blocked whom or who is under 18. Rotating the token (`rotate: true`) is how a link that got around is killed.
+- **Cost and gain are on the screen before anything is sent** (`cost`: free, and your username goes with it; `failed`: a
+  refused answer sends nothing). The owner's username is shown to the submitter, so they know who receives it.
+- **Two abuse ceilings, which are not plan numbers**: `PER_PERSON_DAILY` (5) answers per person per form in a rolling 24h
+  and `PER_FORM_DAILY` (100) in total, counted under `select_for_update` so two presses at once cannot both pass. The owner is
+  notified of the first `NOTIFY_FIRST` (5) answers a day only. A card from a form fires the board's "added" automations like
+  any other, and its activity carries `details: {via: "form"}`.
+- **How many forms is the board OWNER's plan** (`FORMS`: Free 3, Premium 6, StatZ 12, a LadderZ row). Over the count every
+  form stays; only a new one is refused. Owners and editors manage forms; a viewer gets 403 and a stranger 404.
+- **The dashboard is arithmetic, never a score.** The date buckets PARTITION the cards (finished + overdue + due this week +
+  due later + no date = total, and `partition_total` is served so a reader can check). "Finished" is the one assumption and it
+  is stated in `dates.rule`: a card in the board's LAST column when it has two or more (a one-column board has nothing
+  finished). Server date (UTC), said so. Created and moved counts are rows that exist (`moved` from the activity log, deleted
+  cards excluded); each field figure says how many cards it covers. No velocity or productivity number: that would be a
+  completeness metric dressed as a measurement. A member's by-person breakdown of a person field is for members only.
+- **The wave-4 gap, closed.** `people` (the board's usernames) and person-field values were served to anybody who could
+  open a PUBLIC board. `Ctx.for_user` gives a stranger no names: the board read, the card list, a single card, the
+  comments' people list and the dashboard all go through it. Members (owner, editor, anyone invited, viewers included)
+  are unchanged. `board_dict` without a ctx now names nobody, so a new caller fails closed.

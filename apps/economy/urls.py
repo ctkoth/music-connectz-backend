@@ -263,6 +263,7 @@ from .beatz import (
 from .sonday import SondayBoardViewSet, SondayCardViewSet, SondayMetaView
 from .sonday_fields import SondayCommentDetailView, SondayCommentsView, SondayFieldDetailView, SondayFieldsView
 from .sonday_auto import SondayAutomationDetailView, SondayAutomationsView
+from .sonday_forms import SondayDashboardView, SondayFormDetailView, SondayFormFillView, SondayFormsView
 
 urlpatterns = [
     path("wallet/", WalletView.as_view(), name="economy-wallet"),
@@ -911,6 +912,10 @@ urlpatterns = [
     path("sonday/<int:id>/automations/<int:rid>/", SondayAutomationDetailView.as_view(), name="economy-sonday-automation"),
     path("sonday/<int:id>/fields/", SondayFieldsView.as_view(), name="economy-sonday-fields"),
     path("sonday/<int:id>/fields/<int:fid>/", SondayFieldDetailView.as_view(), name="economy-sonday-field"),
+    path("sonday/<int:id>/forms/", SondayFormsView.as_view(), name="economy-sonday-forms"),
+    path("sonday/<int:id>/forms/<int:fid>/", SondayFormDetailView.as_view(), name="economy-sonday-form"),
+    path("sonday/<int:id>/dashboard/", SondayDashboardView.as_view(), name="economy-sonday-dashboard"),
+    path("sonday/forms/<str:token>/", SondayFormFillView.as_view(), name="economy-sonday-form-fill"),
     path("sonday/cards/<int:id>/comments/", SondayCommentsView.as_view(), name="economy-sonday-comments"),
     path("sonday/cards/<int:id>/comments/<int:cid>/", SondayCommentDetailView.as_view(), name="economy-sonday-comment"),
     path("sonday/meta/", SondayMetaView.as_view({"get": "retrieve"}), name="economy-sonday-meta"),

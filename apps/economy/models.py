@@ -8351,6 +8351,44 @@ class SondayComment(models.Model):
         return f"{self.card.title} · {self.user_id}"
 
 
+class SondayForm(models.Model):
+    """A form on a board: whoever has the link answers it and a card lands in a column (`sonday_forms.py`).
+
+    The questions are a closed list of targets on the card (its title, description, due date or one
+    of the board's own non-person fields), never free-form code. The token is the whole address,
+    so rotating it is how a link that got around is switched off.
+    """
+
+    board = models.ForeignKey(SondayBoard, on_delete=models.CASCADE, related_name="forms")
+    title = models.CharField(max_length=120)
+    intro = models.CharField(max_length=500, blank=True, default="")
+    column = models.ForeignKey(SondayColumn, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    questions = models.JSONField(default=list)          # [{"target": "title"|"description"|"due_date"|"field:<id>", "label", "required"}]
+    token = models.CharField(max_length=32, unique=True)
+    enabled = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+    def __str__(self):
+        return f"{self.board.name} · {self.title}"
+
+
+class SondayFormEntry(models.Model):
+    """One answer sent through a form: who, when, and the card it made. It is what the daily caps count."""
+
+    form = models.ForeignKey(SondayForm, on_delete=models.CASCADE, related_name="entries")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sonday_form_entries")
+    card = models.ForeignKey(SondayCard, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [models.Index(fields=["form", "user", "created_at"]), models.Index(fields=["form", "created_at"])]
+
+
 class SondayAutomation(models.Model):
     """A board rule: WHEN something happens to a card, DO one thing (`sonday_auto.py`).
 
