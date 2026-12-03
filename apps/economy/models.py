@@ -8229,6 +8229,8 @@ class SondayCard(models.Model):
     color = models.CharField(max_length=20, null=True, blank=True)  # e.g., "red", "blue"
     start_date = models.DateField(null=True, blank=True)  # the timeline's left end; never after due_date
     due_date = models.DateField(null=True, blank=True)
+    # The board's custom fields: {"<SondayField id>": value}. A person is stored as a user id.
+    field_values = models.JSONField(default=dict, blank=True)
 
     # Cross-pollination: link to external resource
     linked_app_key = models.CharField(max_length=50, null=True, blank=True)
@@ -8308,6 +8310,45 @@ class SondayActivity(models.Model):
     def __str__(self):
         return f"{self.card.title} → {self.action}"
 
+
+
+class SondayField(models.Model):
+    """A column of the board's own: text, number, pick-one, a person, yes/no or a date.
+
+    The kind is fixed once made, because changing it would reinterpret every value already
+    stored. The values live on the card (`SondayCard.field_values`), keyed by this id.
+    """
+
+    board = models.ForeignKey(SondayBoard, on_delete=models.CASCADE, related_name="custom_fields")
+    label = models.CharField(max_length=60)
+    kind = models.CharField(max_length=10)       # text | number | select | person | checkbox | date
+    options = models.JSONField(default=list, blank=True)     # the choices of a pick-one
+    position = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        indexes = [models.Index(fields=["board", "position"])]
+
+    def __str__(self):
+        return f"{self.board.name} · {self.label}"
+
+
+class SondayComment(models.Model):
+    """A note on a card, which may @mention people on the board. Goes with its author."""
+
+    card = models.ForeignKey(SondayCard, on_delete=models.CASCADE, related_name="comments")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sonday_comments")
+    text = models.TextField()
+    mentions = models.JSONField(default=list, blank=True)    # ids of the people who were told
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        indexes = [models.Index(fields=["card", "created_at"])]
+
+    def __str__(self):
+        return f"{self.card.title} · {self.user_id}"
 
 
 class SondayAutomation(models.Model):

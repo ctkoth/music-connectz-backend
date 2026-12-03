@@ -52,6 +52,7 @@ def _rows():
     from .lilith_taskz import tier_limits as lilith
     from .releasez import PER_MONTH
     from .sonday import BOARDS as SONDAY
+    from .sonday_fields import FIELDS as SONDAY_FIELDS
     from .catalog import AI_MODELS, ai_models_for
     from .models import AI_ENERGY_PER_PROMPT, ENERGY_FLOOR_PER_HOUR, PROMPT_ALLOWANCE
     wav = lambda t: {0: "MP3 only", 16: "16-bit WAV", 24: "24-bit WAV"}.get(C.MASTERING[t]["wav_bits"], "MP3 only")
@@ -109,6 +110,7 @@ def _rows():
         ("Organise", "lilith_routines", "Lilith routines", "lilith", "", lambda t: lilith(t)["routines"], "", "lilith.routines"),
         ("Organise", "lilith_tasks", "Lilith open tasks", "lilith", "", lambda t: lilith(t)["active_tasks"], "", "lilith.active_tasks"),
         ("Organise", "sonday_boards", "Sonday boards", "sonday", "", lambda t: SONDAY.get(t), "", "sonday.BOARDS"),
+        ("Organise", "sonday_fields", "Custom fields on a Sonday board (its owner's plan)", "sonday", "sonday-fields", lambda t: SONDAY_FIELDS.get(t), "", "sonday_fields.FIELDS"),
         ("Organise", "parcel", "Parcel Primate campaigns a week", "parcel", "", _from(C.PARCEL_PER_WEEK), "", "PARCEL_PER_WEEK"),
         ("Organise", "parcel_templates", "Parcel Primate saved templates", "parcel", "parcel-templates", _lim("parcel_templates"), "", "tier_limits:parcel_templates"),
         ("Code", "occ_projects", "OCC projects", "occ", "", _from(C.OCC_PROJECTS), "", "OCC_PROJECTS"),

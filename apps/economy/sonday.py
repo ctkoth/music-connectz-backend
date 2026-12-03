@@ -150,9 +150,14 @@ def open_in(card):
     return None
 
 
-def card_dict(card, activities=None):
+def card_dict(card, activities=None, ctx=None, comments_n=None):
+    from . import sonday_fields as sf
     acts = activities if activities is not None else list(card.activities.all()[:ACTIVITY_SHOWN])
+    ctx = ctx or sf.Ctx(card.board)
+    if comments_n is None:
+        comments_n = card.comments.count()
     return {
+        "values": sf.values_out(card.field_values, ctx), "comments_n": comments_n,
         "id": card.id, "board": card.board_id, "column": card.column_id,
         "title": card.title, "description": card.description,
         "position": card.position, "color": card.color or "",
@@ -188,8 +193,16 @@ def board_dict(board, role, full=True):
                  .prefetch_related(Prefetch(
                      "activities",
                      queryset=SondayActivity.objects.select_related("user").order_by("-created_at"))))
+        from . import sonday_fields as sf
+        ctx = sf.Ctx(board)
+        cards = list(cards)
+        counts = sf.comment_counts([c.id for c in cards])
         out["columns"] = [column_dict(c) for c in board.columns.all()]
-        out["cards"] = [card_dict(c, list(c.activities.all())) for c in cards]
+        out["cards"] = [card_dict(c, list(c.activities.all()), ctx, counts.get(c.id, 0)) for c in cards]
+        out["fields"] = [sf.field_dict(f) for f in ctx.fields]
+        out["field_quota"] = sf.field_quota(board)
+        out["field_summary"] = sf.summary(ctx, cards)
+        out["people"] = sorted(ctx.names.values(), key=str.lower)
     return out
 
 
@@ -480,7 +493,10 @@ class SondayCardViewSet(ViewSet):
                  .prefetch_related(Prefetch(
                      "activities",
                      queryset=SondayActivity.objects.select_related("user").order_by("-created_at"))))
-        return Response([card_dict(c, list(c.activities.all())) for c in cards])
+        from . import sonday_fields as sf
+        cards = list(cards)
+        ctx, counts = sf.Ctx(board), sf.comment_counts([c.id for c in cards])
+        return Response([card_dict(c, list(c.activities.all()), ctx, counts.get(c.id, 0)) for c in cards])
 
     def create(self, request):
         board, role = _board(request.data.get("board_id"), request.user)
@@ -501,7 +517,14 @@ class SondayCardViewSet(ViewSet):
                 return _deny("Column not found")
         else:
             column = board.columns.order_by("position").first()
-        card = SondayCard.objects.create(board=board, column=column, created_by=request.user, **fields)
+        values = {}
+        if "values" in request.data:
+            from . import sonday_fields as sf
+            values, err = sf.clean_values(sf.Ctx(board), request.data.get("values"), {})
+            if err:
+                return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+        card = SondayCard.objects.create(board=board, column=column, created_by=request.user,
+                                         field_values=values, **fields)
         _log(card, request.user, SondayActivity.ACTION_CREATED, to=column.key if column else None)
         from .sonday_auto import on_event
         on_event(card, "created")
@@ -523,6 +546,12 @@ class SondayCardViewSet(ViewSet):
         fields, err = _clean_card_fields(request.data, membership_for(request.user).tier, card)
         if err:
             return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+        if "values" in request.data:
+            from . import sonday_fields as sf
+            new, err = sf.clean_values(sf.Ctx(card.board), request.data.get("values"), card.field_values)
+            if err:
+                return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+            fields["field_values"] = new
         for k, v in fields.items():
             setattr(card, k, v)
         if fields:

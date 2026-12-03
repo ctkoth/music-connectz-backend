@@ -3984,3 +3984,25 @@ board, move it, colour it, or set its due date N days out.
   in `render.yaml`) and whenever the board is opened. Calendar day is the server's (UTC), said on screen. The create is in its own
   `atomic()` so the duplicate is an answer, not a broken transaction.
 - Spends and earns nothing (a test fails if it names a spend primitive); at most `MAX_PER_BOARD` (25) rules, the engine's bound, not a tier.
+
+## Sonday wave 4: a board's own fields, and notes that can @mention — closed kinds, the owner's plan, one sentence for "can't be reached"
+
+`sonday_fields.py`, `SondayField` + `SondayComment` + `SondayCard.field_values` (migration 0268, additive),
+`GET/POST /sonday/<id>/fields/`, `PATCH/DELETE .../fields/<fid>/`, `GET/POST /sonday/cards/<id>/comments/`,
+`DELETE .../comments/<cid>/`. The board read carries `fields`, `field_quota`, `field_summary` and `people`; a card carries
+`values` and `comments_n` (one batched count, and the board read costs the same for one card or many — pinned).
+
+- **Six kinds, closed** (text, number, pick-one, person, yes/no, date), checked against THIS board: an option from the list, a person
+  ON the board, a finite number under 10^12, a real date. The kind is fixed once made — changing it would reinterpret every stored value.
+- **How many is the board OWNER's plan** (`FIELDS`: Free 3, Premium 6, StatZ 12, a LadderZ row). An editor on a StatZ member's
+  board does not lift a Free owner's ceiling, and over the ceiling every field stays; only a new one is refused.
+- **A value the field no longer accepts is not served, never remapped** (a person who left, an option taken away). The stored value
+  stays until somebody edits it. Deleting a field prunes its values, so an old id can never be read as a new field's.
+- **The summary is the server's arithmetic and says how many cards it covers** ("2 of 3 cards · total 12.5"), so a total of three
+  numbers is not read as the board's.
+- **A mention reaches only people ON the board, and everybody who can't be reached gets the SAME sentence** — not on the board and
+  blocked read identically, so a note can't be used to learn who is a member or who has blocked you. At most `MAX_MENTIONS` (10) are
+  told per note; the author is never told. An email address is not a mention (`(?<![\w.])@`).
+- **Notes go with their author** (CASCADE) rather than leaving a name-less thread; editors and owners write, viewers read, the author or
+  the board's owner deletes. There is no edit: a note that changed after somebody was told about it is a different note. Spends and
+  earns nothing (a test fails if the module names a spend primitive).
