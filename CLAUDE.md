@@ -3964,3 +3964,23 @@ on `sonday/meta/`).
   under "No date". A due date alone is one day. A start alone is an open bar.
 - **Unparseable dates are a 400**, including ones that only look like dates (2026-13-40). Before this, `parse_date` raised on those
   and the error surfaced as a 500.
+
+## Sonday wave 3: automations — a rule acts for its author, and a rule never sets off a rule
+
+`sonday_auto.py`, `SondayAutomation` + `SondayAutomationRun` (migration 0267, additive), `GET/POST /sonday/<id>/automations/`,
+`PATCH/DELETE .../<rid>/`. WHEN a card is added, moves into a column, is due today or is overdue, DO one thing: tell someone on the
+board, move it, colour it, or set its due date N days out.
+
+- **Closed lists, checked against THIS board** (`clean_rule`): a column of the board, a person on it, a colour from `COLORS`, 0-365 days.
+  No typed rules. A move-into-the-column-it-just-landed rule is refused.
+- **Automations are StatZ's (Corey's rule)**, for whoever the rule acts for: its author. Without StatZ (or the sample) it RESTS — kept,
+  listed with the reason, and it runs again when StatZ is back. Pausing and deleting are free; restarting needs StatZ and makes the
+  restarter the author. `statz_trial` feature + driver `sonday_automations`.
+- **Never a chain.** `on_event` compares every rule with the column the PERSON moved the card to (`origin`), not the column the previous
+  rule left it in; what a rule does is logged with its id and fires nothing. Found by a test: re-reading the card after rule 1 made rule 2
+  match and loop.
+- **A notification reaches only people on the board**, checked when made and when fired.
+- **Date rules fire once per card per due date** (`SondayAutomationRun`, unique); swept by the hourly cron (`run_sonday_automations`,
+  in `render.yaml`) and whenever the board is opened. Calendar day is the server's (UTC), said on screen. The create is in its own
+  `atomic()` so the duplicate is an answer, not a broken transaction.
+- Spends and earns nothing (a test fails if it names a spend primitive); at most `MAX_PER_BOARD` (25) rules, the engine's bound, not a tier.

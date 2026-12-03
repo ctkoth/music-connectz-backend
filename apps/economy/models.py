@@ -8309,6 +8309,47 @@ class SondayActivity(models.Model):
         return f"{self.card.title} → {self.action}"
 
 
+
+class SondayAutomation(models.Model):
+    """A board rule: WHEN something happens to a card, DO one thing (`sonday_auto.py`).
+
+    Trigger and action are closed lists, never text a member types. It runs only while
+    the member who made it has StatZ (or the sample); otherwise it rests and says so.
+    """
+
+    board = models.ForeignKey(SondayBoard, on_delete=models.CASCADE, related_name="automations")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                   null=True, related_name="sonday_automations")
+    trigger = models.CharField(max_length=16)          # moved_to | created | due_today | overdue
+    trigger_column = models.ForeignKey(SondayColumn, on_delete=models.CASCADE, null=True, blank=True,
+                                       related_name="+")
+    action = models.CharField(max_length=16)           # notify | move_to | set_color | due_in
+    action_column = models.ForeignKey(SondayColumn, on_delete=models.CASCADE, null=True, blank=True,
+                                      related_name="+")
+    action_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True,
+                                    blank=True, related_name="+")   # notify: null = everyone on the board
+    action_value = models.CharField(max_length=20, blank=True, default="")  # a colour, or days
+    enabled = models.BooleanField(default=True)
+    runs = models.PositiveIntegerField(default=0)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        indexes = [models.Index(fields=["board", "trigger"])]
+
+
+class SondayAutomationRun(models.Model):
+    """One date rule fired for one card on one due date — so it fires once, not every hour."""
+
+    automation = models.ForeignKey(SondayAutomation, on_delete=models.CASCADE, related_name="date_runs")
+    card = models.ForeignKey(SondayCard, on_delete=models.CASCADE, related_name="+")
+    key = models.CharField(max_length=20)               # the due date it fired for
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("automation", "card", "key")]
+
 # ---- Sentence ConnectZ ----
 class SentenceWork(models.Model):
     """One piece Sentence ConnectZ wrote, kept exactly as written.

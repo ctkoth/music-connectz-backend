@@ -261,6 +261,7 @@ from .beatz import (
     BeatEarningsView, ProducerBeatsView,
 )
 from .sonday import SondayBoardViewSet, SondayCardViewSet, SondayMetaView
+from .sonday_auto import SondayAutomationDetailView, SondayAutomationsView
 
 urlpatterns = [
     path("wallet/", WalletView.as_view(), name="economy-wallet"),
@@ -905,6 +906,8 @@ urlpatterns = [
     path("sonday/<int:id>/add_column/", SondayBoardViewSet.as_view({"post": "add_column"}), name="economy-sonday-add-column"),
     path("sonday/<int:id>/invite_user/", SondayBoardViewSet.as_view({"post": "invite_user"}), name="economy-sonday-invite-user"),
     path("sonday/<int:id>/permissions/", SondayBoardViewSet.as_view({"get": "permissions"}), name="economy-sonday-permissions"),
+    path("sonday/<int:id>/automations/", SondayAutomationsView.as_view(), name="economy-sonday-automations"),
+    path("sonday/<int:id>/automations/<int:rid>/", SondayAutomationDetailView.as_view(), name="economy-sonday-automation"),
     path("sonday/meta/", SondayMetaView.as_view({"get": "retrieve"}), name="economy-sonday-meta"),
     path("sonday/<int:id>/columns/<int:column_id>/", SondayBoardViewSet.as_view({"patch": "column", "delete": "column"}), name="economy-sonday-column"),
     path("sonday/<int:id>/members/<int:user_id>/", SondayBoardViewSet.as_view({"delete": "remove_user"}), name="economy-sonday-remove-user"),

@@ -291,6 +291,8 @@ class SondayBoardViewSet(ViewSet):
         board, role = _board(id, request.user)
         if not role:
             return _deny()
+        from .sonday_auto import sweep_dates
+        sweep_dates(board)      # a date rule fires on open as well as on the hourly sweep
         return Response(board_dict(board, role))
 
     def partial_update(self, request, id=None):
@@ -501,6 +503,9 @@ class SondayCardViewSet(ViewSet):
             column = board.columns.order_by("position").first()
         card = SondayCard.objects.create(board=board, column=column, created_by=request.user, **fields)
         _log(card, request.user, SondayActivity.ACTION_CREATED, to=column.key if column else None)
+        from .sonday_auto import on_event
+        on_event(card, "created")
+        card.refresh_from_db()
         return Response(card_dict(card), status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, id=None):
@@ -557,4 +562,8 @@ class SondayCardViewSet(ViewSet):
         card.position = position
         card.save(update_fields=["column", "position", "updated_at"])
         _log(card, request.user, SondayActivity.ACTION_MOVED, frm=from_col, to=column.key)
+        if from_col != column.key:
+            from .sonday_auto import on_event
+            on_event(card, "moved_to")
+            card.refresh_from_db()
         return Response(card_dict(card))
