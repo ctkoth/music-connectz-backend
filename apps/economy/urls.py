@@ -234,6 +234,7 @@ from .views import (
     InstrumentLeaderboardView,
 )
 from .habits import HabitCreateView, HabitCompleteView
+from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
 from .bodiez_autotrim import BodieZAutoTrimStateView, BodieZSessionAutoTrimView
 from .cleandupes import CleanDupesView
@@ -735,6 +736,10 @@ urlpatterns = [
          name="economy-bodiez-set-order"),
     path("bodiez/lb-fix/", BodieZLbFixView.as_view(), name="economy-bodiez-lb-fix"),
     path("bodiez/progress/", BodieZProgressView.as_view(), name="economy-bodiez-progress"),
+    path("bodiez/lifts/", BodieZLiftsView.as_view(), name="economy-bodiez-lifts"),
+    path("bodiez/exercises/<int:exercise_id>/progress/", BodieZLiftProgressView.as_view(), name="economy-bodiez-lift-progress"),
+    path("bodiez/measurements/", BodieZMeasurementsView.as_view(), name="economy-bodiez-measurements"),
+    path("bodiez/measurements/<int:pk>/", BodieZMeasurementDetailView.as_view(), name="economy-bodiez-measurement"),
     path("bodiez/board/", BodieZBoardView.as_view(), name="economy-bodiez-board"),
     path("bodiez/access/", BodieZAccessView.as_view(), name="economy-bodiez-access"),
     path("bodiez/bodymap/", BodieZBodyMapView.as_view(), name="economy-bodiez-bodymap"),

@@ -7038,6 +7038,25 @@ class BodieZWeightLog(models.Model):
         return f"{self.user} — {self.weight_kg}kg"
 
 
+class BodieZMeasurement(models.Model):
+    """One tape measurement (bodiez_lifts.py): which part, in centimetres, when. Private to the member, never rated, never
+    compared with anybody, and never turned into a body-fat figure — it is a number a member checks against their own
+    last one. Deleting the account deletes them (CASCADE)."""
+    KINDS = (("waist", "Waist"), ("chest", "Chest"), ("hips", "Hips"), ("neck", "Neck"),
+             ("arm", "Upper arm"), ("forearm", "Forearm"), ("thigh", "Thigh"), ("calf", "Calf"))
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bodiez_measurements")
+    kind = models.CharField(max_length=8, choices=KINDS)
+    cm = models.DecimalField(max_digits=5, decimal_places=1)
+    logged_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-logged_at",)
+        indexes = [models.Index(fields=["user", "kind", "-logged_at"])]
+
+    def __str__(self):
+        return f"{self.user} — {self.kind} {self.cm}cm"
+
+
 # BodieZ's Recovery piece was the one line in the blueprint that had no code
 # behind it yet: "soreness, sleep quality, fatigue, rest days... readiness
 # before training." Every earlier BodieZ screen already answers "what did

@@ -3861,3 +3861,21 @@ on two counts: it was signed with the DEBUG key, and it targeted API 34. It no l
 newer and was fine; CI runs 3.11, where `urls.py` failed to import, so **CI was red on every push from Nov 30** and no test ran there.
 Fixed by moving the expression to its own line. CI stays on 3.11 on purpose: it is the floor that catches this. A red CI on main is a
 signal to read, not background noise.
+
+## BodieZ lift progress, an estimated max, and tape measurements (Dec 2026, against Jefit)
+
+`bodiez_lifts.py`. `GET bodiez/lifts/` lists the lifts a member has logged (one grouped query); `GET bodiez/exercises/<id>/progress/`
+is one lift over its FINISHED sessions (newest `MAX_SESSIONS` 200), per session: sets, reps, volume, the top set and an **estimated
+1-rep max** (Epley, weight × (1 + reps ÷ 30)), plus the bests. A one-arm lane is its own series (`?side=`); somebody else's custom
+exercise is a 404.
+
+- **The e1RM is an estimate and is labelled one** (`E1RM_RULE`, served): only from sets of 1 to 12 reps (`E1RM_MAX_REPS`), never from a
+  bodyweight set, None when no set qualifies. It sits beside the heaviest set actually lifted, never in place of it. It is arithmetic
+  on logged sets, so it measures what was lifted, and it is not used by Brolic, a badge, a record or anything that pays.
+- **Measurements** (`BodieZMeasurement`, migration 0261, additive): eight tape spots (waist, chest, hips, neck, upper arm, forearm,
+  thigh, calf), stored in cm (5-300, one decimal), shown in inches when the member's unit is lb (the frontend converts). Private to the
+  member, never rated or compared, **never turned into a body-fat figure or a weight** — the same line LookZMaxZ draws on body shape.
+  Deleting one is the member's; account deletion cascades. Progress photos were deliberately not built: a photo of a body is the
+  most sensitive thing this app could hold, and nothing about it is needed to see a waist get smaller. The privacy policy,
+  `delete-account.html` and `play/bodiez/data-safety.md` (frontend) name measurements.
+- Free; nothing is spent or earned. The plate calculator and the % table are the frontend's (`src/liftMath.js`), on the device.
