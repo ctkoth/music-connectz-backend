@@ -4038,3 +4038,38 @@ board, move it, colour it, or set its due date N days out.
   open a PUBLIC board. `Ctx.for_user` gives a stranger no names: the board read, the card list, a single card, the
   comments' people list and the dashboard all go through it. Members (owner, editor, anyone invited, viewers included)
   are unchanged. `board_dict` without a ctx now names nobody, so a new caller fails closed.
+
+## Parcel Primate wave 3: sequences — a welcome that goes to each new follower by itself, and only to people who chose to follow
+
+`parcel_sequences.py`, `ParcelSequence` + `ParcelSequenceRun` (migration 0270, additive), `GET/POST /parcel/sequences/`,
+`PATCH/DELETE .../<id>/`, `POST .../preview/`, `GET/POST .../stop/` (the recipient's link). Mailchimp's automations:
+WHEN somebody follows you, send step 1 (now or N days after), then up to two more.
+
+- **It acts for its owner, so it is StatZ's** (Corey's rule), `statz_trial` feature + driver `parcel_sequences`. Making one
+  and turning one on need StatZ or the sample; one made in a sample is kept and RESTS when it ends (state `resting`, with the
+  reason, and it runs again when StatZ is back). Pausing, editing and deleting are free at every tier.
+- **Only people who follow AFTER it is turned on.** `enabled_at` is the line, and turning it off and on moves the line, so
+  nobody who followed while it was off gets a stale welcome later. Following is the consent; nothing reaches back.
+- **Enrolment is derived from the follow table** (`enroll`), not from a signal, so no call site that makes a follow can forget
+  it. One run per person per sequence for life (unique), so unfollowing and following again does not restart the welcome.
+- **Every step is rechecked when it GOES** (`process`): still following, neither blocked, `may_contact` (the age wall), and not
+  more than `STALE_HOURS` (48) late. Otherwise the run stops with its reason (`unfollowed`, `blocked`, `age`, `lapsed`). A welcome
+  two weeks late is not a welcome, so a step is never sent late to catch up.
+- **At most once.** The step is claimed (the run moves on) BEFORE it is sent, by a conditional update, so two sweeps or a crash
+  can never send one twice. Cost: a step whose send then failed is lost rather than repeated. `sent` records the steps that
+  actually went and the screen counts those, never the ones planned. An email step to somebody who has not turned campaign email
+  on goes nowhere and is not counted.
+- **The person who gets it can stop it.** Every DM ends with a signed one-click stop link (GET shows a button and changes
+  nothing, POST stops this sequence for this person: scanners open links). Email carries the same List-Unsubscribe every
+  campaign email does and goes only to people with `campaign_email` on. Same sentence for a bad token, 400.
+- **Counts, never names.** `stats` is enrolled / active / done / stopped (by reason) / sent per step. Who is on it or stopped
+  it is not served. Links in a sequence are left as typed and not counted (a campaign's click counts hang off the campaign row;
+  a second table was not worth it for wave 3) and the note says so.
+- **It does not use the weekly campaign count** and spends nothing (a test fails if the module names a spend primitive): it can
+  only reach somebody who just chose to follow, and at most `MAX_STEPS` (3) messages each, once. The 12 sequences a member may
+  hold (`MAX_SEQUENCES`) is the engine's bound, not a tier number, and that is why there is no LadderZ count row; the StatZ row
+  comes from `statz_trial.FEATURES`.
+- **Editing the steps re-times whoever is waiting** (`_retime`): their next step is due at joined time + the new day; a person who
+  has nothing left is finished.
+- Runs hourly (`run_parcel_sequences` in `render.yaml`) and when the owner opens the screen, so a step goes up to an hour after
+  its time, and the note says so. Tested on SQLite and Postgres.

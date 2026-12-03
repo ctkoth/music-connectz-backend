@@ -129,6 +129,8 @@ from .messages_view import MessagesView
 from .logz import FeaturesView, LogZExportView, LogZView
 from .observationz import ObservationConsentView, ObservationZView
 from .social_verify import SocialReviewQueueView, SocialVerifyView
+from .parcel_sequences import (ParcelSequenceDetailView, ParcelSequencePreviewView, ParcelSequencesView,
+                               ParcelSequenceStopView)
 from .parcel import (ParcelCampaignDetailView, ParcelCampaignView, ParcelClickView, ParcelEmailPrefView,
                      ParcelPreviewView, ParcelTemplateView, ParcelUnsubscribeView)
 from .reach import ReachGatesView
@@ -863,6 +865,10 @@ urlpatterns = [
     path("parcel/unsubscribe/", ParcelUnsubscribeView.as_view(), name="economy-parcel-unsubscribe"),
     path("parcel/<int:pk>/", ParcelCampaignDetailView.as_view(), name="economy-parcel-detail"),
     path("parcel/preview/", ParcelPreviewView.as_view(), name="economy-parcel-preview"),
+    path("parcel/sequences/", ParcelSequencesView.as_view(), name="economy-parcel-sequences"),
+    path("parcel/sequences/preview/", ParcelSequencePreviewView.as_view(), name="economy-parcel-sequence-preview"),
+    path("parcel/sequences/stop/", ParcelSequenceStopView.as_view(), name="economy-parcel-sequence-stop"),
+    path("parcel/sequences/<int:pk>/", ParcelSequenceDetailView.as_view(), name="economy-parcel-sequence"),
     path("parcel/templates/", ParcelTemplateView.as_view(), name="economy-parcel-templates"),
     path("parcel/c/<str:token>/", ParcelClickView.as_view(), name="economy-parcel-click"),
     path("cleanconnectz/dupes/", CleanDupesView.as_view(), name="economy-clean-dupes"),

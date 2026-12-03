@@ -112,6 +112,9 @@ FEATURES = [
     # Sonday rules that move cards, colour them, set dates and send reminders for the member — an
     # automation, so StatZ's. A rule made during a sample is kept and rests when it ends.
     {"key": "sonday_automations", "label": "Sonday automations: rules that move cards and send reminders for you", "tab": "sonday", "target": "sonday-automations"},
+    # Parcel Primate sequences: a welcome and follow-ups that go to each new follower by themselves — an
+    # automation, so StatZ's. One made during a sample is kept and rests when it ends.
+    {"key": "parcel_sequences", "label": "Parcel Primate sequences: a welcome and follow-ups sent to each new follower for you", "tab": "parcel", "target": "parcel-sequences"},
 ]
 
 # THE AUDIT: every place StatZ is the difference, and whether the daily sample covers it.
@@ -150,6 +153,7 @@ DRIVERS = [
     {"key": "challenge_auto_accept", "sampled": True, "modules": ["callouts"]},
     {"key": "lilith_auto", "sampled": True, "modules": ["lilith_auto"]},
     {"key": "sonday_automations", "sampled": True, "modules": ["sonday_auto"]},
+    {"key": "parcel_sequences", "sampled": True, "modules": ["parcel_sequences"]},
     {"key": "instrumental_mix", "sampled": False, "modules": ["instrumentalz"],
      "why_not": "A kept set of levels is a saved preference on a stored piece — a sample that left one behind would be a permanent grant wearing a timer."},
     {"key": "mix_presets", "sampled": False, "modules": [],

@@ -6638,6 +6638,43 @@ class ParcelClick(models.Model):
         unique_together = (("link", "recipient", "via"),)
 
 
+class ParcelSequence(models.Model):
+    """Parcel Primate wave 3: a short series of messages that goes to each NEW follower by itself — a welcome now,
+    a follow-up a few days later. It acts for its owner, so it is StatZ's (it rests, kept, without StatZ)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="parcel_sequences")
+    name = models.CharField(max_length=60)
+    trigger = models.CharField(max_length=16, default="new_follower")
+    # [{"day": 0, "subject": "...", "body": "..."}] — `day` counts from the day the person followed.
+    steps = models.JSONField(default=list, blank=True)
+    channels = models.JSONField(default=list, blank=True)       # "message" | "email"
+    enabled = models.BooleanField(default=False)
+    # Only people who followed AFTER this are enrolled: turning a sequence on never reaches back to old followers.
+    enabled_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class ParcelSequenceRun(models.Model):
+    """One person on one sequence. Once per person for life (unique), so unfollowing and following again does not
+    start the welcome over."""
+    sequence = models.ForeignKey(ParcelSequence, on_delete=models.CASCADE, related_name="runs")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    joined_at = models.DateTimeField()                         # when they followed: the clock every step counts from
+    step = models.PositiveSmallIntegerField(default=0)         # the next step to go
+    next_at = models.DateTimeField(null=True, blank=True)
+    state = models.CharField(max_length=8, default="active")   # active | done | stopped
+    stop_reason = models.CharField(max_length=10, blank=True, default="")   # unfollowed | blocked | age | lapsed | asked
+    sent = models.JSONField(default=list, blank=True)          # step indexes that actually went
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (("sequence", "recipient"),)
+        indexes = [models.Index(fields=["state", "next_at"])]
+
+
 class BodieZExerciseManager(models.Manager):
     def visible(self, user):
         """The library plus this member's own custom exercises — the only
