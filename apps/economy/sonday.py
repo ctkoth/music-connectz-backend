@@ -64,6 +64,18 @@ COLORS = {"", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pin
 _APP_KEY = re.compile(r"^[a-z0-9_]{1,50}$")
 ACTIVITY_SHOWN = 10
 
+# One set of cards, four ways to look at it. The views are the screen's; the
+# server's part is that a card carries both ends of its span, and that a card
+# with no date is said to have none rather than placed on a day it never had.
+VIEWS = [
+    {"key": "board", "label": "Board", "what": "Cards in columns, moved by hand."},
+    {"key": "table", "label": "Table", "what": "Every card as a row: sort and filter by column, colour or date."},
+    {"key": "timeline", "label": "Timeline", "what": "Each card as a bar from its start to its due date."},
+    {"key": "calendar", "label": "Calendar", "what": "Each card on its due date, by month."},
+]
+VIEWS_NOTE = ("A card with no dates is listed under \"No date\" on the timeline and calendar, "
+              "never placed on a day. A card with only a due date is a single day.")
+
 OWNER, EDITOR, VIEWER = SondayPermission.ROLE_OWNER, SondayPermission.ROLE_EDITOR, SondayPermission.ROLE_VIEWER
 
 
@@ -144,6 +156,7 @@ def card_dict(card, activities=None):
         "id": card.id, "board": card.board_id, "column": card.column_id,
         "title": card.title, "description": card.description,
         "position": card.position, "color": card.color or "",
+        "start_date": card.start_date.isoformat() if card.start_date else None,
         "due_date": card.due_date.isoformat() if card.due_date else None,
         "linked_app_key": card.linked_app_key, "linked_target": card.linked_target,
         "open_in": open_in(card),
@@ -180,7 +193,7 @@ def board_dict(board, role, full=True):
     return out
 
 
-def _clean_card_fields(data, tier):
+def _clean_card_fields(data, tier, card=None):
     """The editable card fields, cleaned, or (None, error)."""
     out = {}
     if "title" in data:
@@ -199,15 +212,26 @@ def _clean_card_fields(data, tier):
         if color not in COLORS:
             return None, f"color must be one of: {', '.join(sorted(c for c in COLORS if c))}"
         out["color"] = color or None
-    if "due_date" in data:
-        raw = data.get("due_date")
+    for key in ("start_date", "due_date"):
+        if key not in data:
+            continue
+        raw = data.get(key)
         if raw in (None, ""):
-            out["due_date"] = None
-        else:
+            out[key] = None
+            continue
+        try:
             d = parse_date(str(raw))
-            if not d:
-                return None, "due_date must be YYYY-MM-DD."
-            out["due_date"] = d
+        except ValueError:
+            d = None
+        if not d:
+            return None, f"{key} must be YYYY-MM-DD."
+        out[key] = d
+    # A span that ends before it starts is not a span: refused, never swapped,
+    # because swapping would put a date on the card the member did not type.
+    start = out["start_date"] if "start_date" in out else getattr(card, "start_date", None)
+    due = out["due_date"] if "due_date" in out else getattr(card, "due_date", None)
+    if start and due and start > due:
+        return None, "The start date is after the due date."
     if "linked_app_key" in data:
         app = str(data.get("linked_app_key") or "").strip().lower()
         if app and not _APP_KEY.match(app):
@@ -430,6 +454,8 @@ class SondayMetaView(ViewSet):
             "quota": quota_for(request.user),
             "default_columns": [label for _, label in DEFAULT_COLUMNS],
             "colors": sorted(c for c in COLORS if c),
+            "views": VIEWS,
+            "views_note": VIEWS_NOTE,
         })
 
 
@@ -489,7 +515,7 @@ class SondayCardViewSet(ViewSet):
             return _deny("Card not found")
         if not can_edit(role):
             return _deny("No write access", status.HTTP_403_FORBIDDEN)
-        fields, err = _clean_card_fields(request.data, membership_for(request.user).tier)
+        fields, err = _clean_card_fields(request.data, membership_for(request.user).tier, card)
         if err:
             return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
         for k, v in fields.items():

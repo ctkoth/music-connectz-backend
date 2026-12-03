@@ -3950,3 +3950,17 @@ docstring has the rules; the short form:
 - **The verdict is a two-proportion test at 95%, after `AB_MIN_EACH` (30) people each** (`ab_verdict`): "too few to tell",
   "no clear difference" or "Subject X is ahead". Never a winner from a gap chance would make, and nothing is sent to the
   winner automatically. `AB_NOTE` says all of this before the box is ticked.
+
+## Sonday wave 2: a card carries both ends of its span, and an undated card is never given a day
+
+`SondayCard.start_date` (migration 0266, additive, a DateField). The Table, Timeline and Calendar views are the frontend's. The
+server holds the dates, refuses a span that ends before it starts, and serves the four views with their rule (`VIEWS`, `VIEWS_NOTE`
+on `sonday/meta/`).
+
+- **A start after the due date is refused, never swapped.** Swapping would put a date on the card that the member did not type.
+  A PATCH that names only one end is checked against the stored other end (`_clean_card_fields(..., card)`), so moving the due date
+  before an existing start is refused too. Clearing the start frees the due date.
+- **No date is a state, not a default.** A card with neither date has no place on a timeline or calendar, and the screens list it
+  under "No date". A due date alone is one day. A start alone is an open bar.
+- **Unparseable dates are a 400**, including ones that only look like dates (2026-13-40). Before this, `parse_date` raised on those
+  and the error surfaced as a 500.

@@ -8227,6 +8227,7 @@ class SondayCard(models.Model):
     description = models.TextField(blank=True, default="")
     position = models.IntegerField(default=9999)  # order within column
     color = models.CharField(max_length=20, null=True, blank=True)  # e.g., "red", "blue"
+    start_date = models.DateField(null=True, blank=True)  # the timeline's left end; never after due_date
     due_date = models.DateField(null=True, blank=True)
 
     # Cross-pollination: link to external resource
