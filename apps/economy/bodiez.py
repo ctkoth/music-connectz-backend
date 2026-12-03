@@ -320,7 +320,7 @@ def _routine_dict(r):
     return {"id": r.id, "title": r.title, "description": r.description,
             "exercises": r.exercises, "bucket": r.bucket, "day_tag": r.day_tag,
             "custom_day_id": r.custom_day_id,
-            "goal": r.goal, "source": r.source,
+            "goal": r.goal, "source": r.source, "published": r.published_at is not None,
             "scheduled_for": r.scheduled_for.isoformat() if r.scheduled_for else None,
             "updated_at": r.updated_at.isoformat()}
 

@@ -234,6 +234,7 @@ from .views import (
     InstrumentLeaderboardView,
 )
 from .habits import HabitCreateView, HabitCompleteView
+from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
 from .bodiez_autotrim import BodieZAutoTrimStateView, BodieZSessionAutoTrimView
@@ -738,6 +739,9 @@ urlpatterns = [
     path("bodiez/progress/", BodieZProgressView.as_view(), name="economy-bodiez-progress"),
     path("bodiez/lifts/", BodieZLiftsView.as_view(), name="economy-bodiez-lifts"),
     path("bodiez/exercises/<int:exercise_id>/progress/", BodieZLiftProgressView.as_view(), name="economy-bodiez-lift-progress"),
+    path("bodiez/routines/shared/", BodieZSharedRoutinesView.as_view(), name="economy-bodiez-shared-routines"),
+    path("bodiez/routines/shared/<int:pk>/copy/", BodieZSharedCopyView.as_view(), name="economy-bodiez-shared-copy"),
+    path("bodiez/routines/<int:pk>/publish/", BodieZRoutinePublishView.as_view(), name="economy-bodiez-routine-publish"),
     path("bodiez/measurements/", BodieZMeasurementsView.as_view(), name="economy-bodiez-measurements"),
     path("bodiez/measurements/<int:pk>/", BodieZMeasurementDetailView.as_view(), name="economy-bodiez-measurement"),
     path("bodiez/board/", BodieZBoardView.as_view(), name="economy-bodiez-board"),

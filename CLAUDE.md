@@ -3896,3 +3896,22 @@ POST, on a past or edited workout (`clean_set_rows`, which returns a 6-tuple now
 - **Drop sets and sets to failure are working sets.** They are labels for the member and the AI read (`_set_text` says them).
 - **A mislabelled set can only take a set OUT of a measurement, never put a weight in one** — the safe direction for a label anybody
   can set. `test_bodiez_set_kinds`.
+
+## Shared routines: publish one, browse and copy others' (Jefit's community routines)
+
+`bodiez_shared.py`, migration 0263 (additive: `BodieZRoutine.published_at`, `copied_from`, source label `shared`). **Not the share
+CODE** (`bodiez.BodieZRoutineShareView`, a signed 30-day code one person pastes into ImportWorkouts) — that stays. This is the list:
+`POST/DELETE bodiez/routines/<id>/publish/` (GET serves `SHARE_NOTE`, which the screen confirms before publishing),
+`GET bodiez/routines/shared/?q=&muscle=&goal=&sort=popular|new`, `POST bodiez/routines/shared/<id>/copy/`.
+
+- **What is shown is said first**: handle, title, note, lifts with sets and reps. **Never weights** — a weight is a fact about the
+  author's body, not a plan for anyone else — and never the author's own custom lifts (counted as `left_out`, named on screen).
+  A superset whose partner did not come across loses its label (`valid_groups`).
+- **Same age group, blocks both ways** (`may_contact`'s wall: a known minor sees minors' routines, everyone else adults'). The list
+  reads the newest `SCAN` (500) published routines and filters in Python, because "is a minor" is `profile_is_minor`, not a column.
+- **"Copied by N" is derived** (distinct OTHER members whose routine's `copied_from` points here) and ranks the list; it pays
+  nothing, so a second account moving it buys nothing. Every row carries `report: routine:<id>` for the moderation queue, because
+  a title and a note are text a stranger reads.
+- A copy is the copier's own routine, private until they publish it; taking the original down or deleting it leaves every copy.
+- **Found on the way:** the share-code redeem (`BodieZRoutineRedeemView`) copies the author's `weight_kg` rows as they are. Left
+  alone: a code is handed to one person on purpose (a coach to a student), unlike a public list. Free; nothing is spent.

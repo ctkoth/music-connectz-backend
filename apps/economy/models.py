@@ -6876,8 +6876,14 @@ class BodieZRoutine(models.Model):
         ("coach", "Coach-built"),
         ("session", "From a workout"),
         ("trial", "From the trial"),
+        ("shared", "Copied from a member"),
     )
     source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="member")
+    # Shared routines (bodiez_shared.py): when set, other members in the same age group can see and copy it. Opt-in per
+    # routine, cleared by un-sharing. `copied_from` is where a copy came from; the copy count is DERIVED from it (distinct
+    # members), never stored, so it cannot drift. SET_NULL: un-sharing or deleting the original leaves every copy whole.
+    published_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    copied_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="copies")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
