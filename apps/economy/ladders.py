@@ -110,6 +110,7 @@ def _rows():
         ("Organise", "lilith_tasks", "Lilith open tasks", "lilith", "", lambda t: lilith(t)["active_tasks"], "", "lilith.active_tasks"),
         ("Organise", "sonday_boards", "Sonday boards", "sonday", "", lambda t: SONDAY.get(t), "", "sonday.BOARDS"),
         ("Organise", "parcel", "Parcel Primate campaigns a week", "parcel", "", _from(C.PARCEL_PER_WEEK), "", "PARCEL_PER_WEEK"),
+        ("Organise", "parcel_templates", "Parcel Primate saved templates", "parcel", "parcel-templates", _lim("parcel_templates"), "", "tier_limits:parcel_templates"),
         ("Code", "occ_projects", "OCC projects", "occ", "", _from(C.OCC_PROJECTS), "", "OCC_PROJECTS"),
         ("Code", "occ_files", "Files in an OCC project", "occ", "", _from(C.OCC_PROJECT_FILES), "", "OCC_PROJECT_FILES"),
     ]

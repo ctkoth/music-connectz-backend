@@ -3915,3 +3915,23 @@ CODE** (`bodiez.BodieZRoutineShareView`, a signed 30-day code one person pastes 
 - A copy is the copier's own routine, private until they publish it; taking the original down or deleting it leaves every copy.
 - **Found on the way:** the share-code redeem (`BodieZRoutineRedeemView`) copies the author's `weight_kg` rows as they are. Left
   alone: a code is handed to one person on purpose (a coach to a student), unlike a public list. Free; nothing is spent.
+
+## Parcel Primate wave 1 (against Mailchimp): drafts, schedules, templates, preview, clicks by people
+
+`parcel.py`, migration 0264 (additive; existing campaigns get `status="sent"`, `sent_at=created_at`). The module
+docstring has the rules; the short form:
+
+- **A draft holds nothing; a scheduled send holds its place** in the week (`quota_for` counts sends by `sent_at` plus
+  everything waiting), so nobody can schedule past their week and find out when it silently does not go. Moving a
+  scheduled send needs no second place.
+- **Scheduled sends go out at the hourly cron** (`send_scheduled_parcels`, added to the cron's startCommand) **or when
+  the sender opens Parcel Primate after the time** (`send_due(user)` on GET). A conditional update claims each row, so
+  the two can never send one twice. A send that throws goes back to the drafts with `fail_note` and a notification.
+  Up to an hour late, and the screen says so before the button.
+- **Results are people who clicked, never opens.** Links in DMs and emails go through `parcel/c/<signed lid.uid.via>/`:
+  one `ParcelClick` per person, link and door, then a redirect to the URL the campaign stored (signed and pointing at a
+  row, so not an open redirect). Links in the public post are left as typed. The sender sees counts only. Email
+  scanners can inflate email clicks, which the served `clicks_note` says. The privacy policy names this.
+- **Templates are `TIER_LIMITS["parcel_templates"]` (3 / 6 / 12, LadderZ row)**; saving over a name is always allowed.
+- **The preview is built by `dm_text` / `email_text`, the functions the send uses.** Links in scheduled sends point at
+  `API_PUBLIC_URL` (the cron has no request). Tested on SQLite and Postgres (`test_parcel_wave1`).

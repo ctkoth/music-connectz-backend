@@ -6585,9 +6585,52 @@ class ParcelCampaign(models.Model):
     emailed = models.PositiveIntegerField(default=0)
     post = models.ForeignKey("Post", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Wave 1: a campaign can wait. A draft counts against nothing; a scheduled one holds its place in the week it was
+    # scheduled; `sent_at` is when it actually went (the weekly count reads it). Rows from before this were all sent.
+    STATUSES = ("draft", "scheduled", "sending", "sent")
+    status = models.CharField(max_length=10, default="sent", db_index=True)
+    send_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    sent_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    fail_note = models.CharField(max_length=200, blank=True, default="")
 
     class Meta:
         ordering = ("-created_at",)
+
+
+class ParcelTemplate(models.Model):
+    """A saved subject + body to start a campaign from. How many is the tier's (`parcel_templates`)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="parcel_templates")
+    name = models.CharField(max_length=60)
+    subject = models.CharField(max_length=160, blank=True, default="")
+    body = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+        unique_together = (("user", "name"),)
+
+
+class ParcelLink(models.Model):
+    """One link in a sent campaign's body. A click goes through it so the sender can see how many PEOPLE clicked."""
+    campaign = models.ForeignKey(ParcelCampaign, on_delete=models.CASCADE, related_name="links")
+    idx = models.PositiveSmallIntegerField()
+    url = models.URLField(max_length=2000)
+
+    class Meta:
+        ordering = ("idx",)
+        unique_together = (("campaign", "idx"),)
+
+
+class ParcelClick(models.Model):
+    """A recipient opened a campaign link. Once per person per link per door; the sender only ever sees counts."""
+    link = models.ForeignKey(ParcelLink, on_delete=models.CASCADE, related_name="clicks")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    via = models.CharField(max_length=7)      # "message" | "email"
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (("link", "recipient", "via"),)
 
 
 class BodieZExerciseManager(models.Manager):

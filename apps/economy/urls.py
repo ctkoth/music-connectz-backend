@@ -129,7 +129,8 @@ from .messages_view import MessagesView
 from .logz import FeaturesView, LogZExportView, LogZView
 from .observationz import ObservationConsentView, ObservationZView
 from .social_verify import SocialReviewQueueView, SocialVerifyView
-from .parcel import ParcelCampaignView, ParcelEmailPrefView, ParcelUnsubscribeView
+from .parcel import (ParcelCampaignDetailView, ParcelCampaignView, ParcelClickView, ParcelEmailPrefView,
+                     ParcelPreviewView, ParcelTemplateView, ParcelUnsubscribeView)
 from .reach import ReachGatesView
 from .autotopup import AutoTopUpView, AutoTopUpCancelView
 from .identity import IdentityView
@@ -857,6 +858,10 @@ urlpatterns = [
     path("parcel/", ParcelCampaignView.as_view(), name="economy-parcel"),
     path("parcel/email-pref/", ParcelEmailPrefView.as_view(), name="economy-parcel-email-pref"),
     path("parcel/unsubscribe/", ParcelUnsubscribeView.as_view(), name="economy-parcel-unsubscribe"),
+    path("parcel/<int:pk>/", ParcelCampaignDetailView.as_view(), name="economy-parcel-detail"),
+    path("parcel/preview/", ParcelPreviewView.as_view(), name="economy-parcel-preview"),
+    path("parcel/templates/", ParcelTemplateView.as_view(), name="economy-parcel-templates"),
+    path("parcel/c/<str:token>/", ParcelClickView.as_view(), name="economy-parcel-click"),
     path("cleanconnectz/dupes/", CleanDupesView.as_view(), name="economy-clean-dupes"),
     path("dawz/pro/", DawProView.as_view(), name="economy-daw-pro"),
     path("autotopup/", AutoTopUpView.as_view(), name="economy-autotopup"),
