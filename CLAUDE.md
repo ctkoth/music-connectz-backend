@@ -4073,3 +4073,31 @@ WHEN somebody follows you, send step 1 (now or N days after), then up to two mor
   has nothing left is finished.
 - Runs hourly (`run_parcel_sequences` in `render.yaml`) and when the owner opens the screen, so a step goes up to an hour after
   its time, and the note says so. Tested on SQLite and Postgres.
+
+## Parcel Primate wave 4: merge fields that are facts the reader already shows, and groups that can only be narrower than "followers"
+
+`parcel.py` (`merge`, `merge_problem`, `ParcelGroup` / `ParcelGroupMember`, migration 0271 additive), `GET/POST /parcel/groups/`,
+`GET/PATCH/DELETE /parcel/groups/<id>/`, `GET /parcel/followers/?q=`. The campaign GET carries `groups`, `group_limit`,
+`groups_note`, `merge_fields` and `merge_note`, and each group is also a key in `audiences` and `reach` (`group:<id>`).
+
+- **Three fields, all of them things the reader already shows**: `{username}`, `{following_since}` (month and year, off the
+  `Follow` row, or the run's `joined_at` in a sequence) and `{sender}`. No first name, no place: those sit behind a member's own
+  visibility settings, and a sender who follows them has not been given leave to print them in a message under their own name.
+  Adding a field is a change to `MERGE_FIELDS`, and the question to answer first is "does every reader already show this to
+  everyone?".
+- **Filled in per reader at send time** in the DM, its notification, the email subject and the email body, in campaigns AND
+  sequences. The preview is filled in with a real reader of that audience (`sample_reader`) and says which, so it is the send;
+  with nobody to show, or in a sequence (whoever follows next is not here yet), it uses the stand-in "sam" and says it is an example.
+- **A public post has no single reader**, so `{username}` / `{following_since}` in a campaign that includes the post are refused
+  with the reason (`merge_problem`). `{sender}` is fine there and is filled in.
+- **An unknown field-shaped word (`{first_name}`) refuses a send or a schedule, and a sequence save**, instead of reaching
+  thousands of people with its braces on. A draft may hold it. Braces that are not a lowercase word (`{A, B}`, `{1}`) are never touched.
+- **A link with a field in it is not counted**: it differs for every reader, so there is nothing to count.
+- **A group is a list the sender picks by hand, only from current followers** (a non-follower and a blocked person read the same
+  in `refused`). It is reached only while the person still follows and no block stands (`_group_ids`), so it can only be narrower
+  than "followers" and consent is never widened. `held` and `reachable` are both served so a shrunken group says so. The member is
+  not told; the sender's label is theirs alone, and it cascades with either account.
+- **Another member's group is "not yours"** (404, and an invalid audience on a send), never "forbidden".
+- **How many groups is the plan's** (`TIER_LIMITS["parcel_groups"]`: 3 / 6 / 12, owner unlimited; LadderZ row). Over the count every
+  group stays; only a new one is refused. A group holds at most `MAX_GROUP_MEMBERS` (500), the engine's bound, said in `refused`.
+- Spends and earns nothing (`SpendsNothingTests`). `ParcelCampaign.audience` is `varchar(16)`; `group:` plus nine digits fits.

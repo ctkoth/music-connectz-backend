@@ -44,7 +44,8 @@ from .models import (
     Follow, Message, Notification, ParcelSequence, ParcelSequenceRun, blocked_user_ids, membership_for, may_contact,
 )
 from .parcel import (
-    MAX_BODY, _PAGE, _base, _email_ready, _send_emails, _wants_email, dm_text, email_text, unsubscribe_url,
+    MAX_BODY, _PAGE, _base, _email_ready, _send_emails, _wants_email, dm_text, email_text, merge,
+    merge_problem, unsubscribe_url,
 )
 
 MAX_SEQUENCES = 12          # the engine's bound, not a tier number
@@ -109,6 +110,9 @@ def clean_steps(raw, tier):
         body = str(s.get("body", "")).strip()[:MAX_BODY]
         if not subject:
             return None, f"Step {i} needs a subject."
+        problem = merge_problem(subject, "", body, [])
+        if problem:
+            return None, f"Step {i}: {problem}"
         cap = over_char_limit(body, tier)
         if cap:
             return None, f"Step {i} is over your {cap:,}-character limit — upgrade in MembershipZ for more room."
@@ -153,8 +157,12 @@ def stop_url(request, run):
     return f"{_base(request)}/api/economy/parcel/sequences/stop/?t={signing.dumps({'r': run.id}, salt=_STOP_SALT)}"
 
 
-def dm_for(step, stop):
-    return f"{dm_text(step['subject'], step['body'])}\n\n— Stop these messages: {stop}"
+def dm_for(step, stop, owner=None, reader=None, since=None):
+    """The DM text. With an owner and a reader the step's fields are filled in for that person."""
+    subject, body = step["subject"], step["body"]
+    if owner is not None:
+        subject, body = merge(subject, owner, reader, since), merge(body, owner, reader, since)
+    return f"{dm_text(subject, body)}\n\n— Stop these messages: {stop}"
 
 
 def _send_step(seq, run, step):
@@ -162,12 +170,15 @@ def _send_step(seq, run, step):
     owner, r = seq.user, run.recipient
     went = False
     if "message" in seq.channels:
-        Message.objects.create(sender=owner, recipient=r, body=dm_for(step, stop_url(None, run)))
-        Notification.objects.create(user=r, actor=owner, kind="message", text=f"📣 {step['subject']}"[:280])
+        Message.objects.create(sender=owner, recipient=r,
+                               body=dm_for(step, stop_url(None, run), owner, r, run.joined_at))
+        Notification.objects.create(user=r, actor=owner, kind="message",
+                                    text=f"📣 {merge(step['subject'], owner, r, run.joined_at)}"[:280])
         went = True
     if "email" in seq.channels and _email_ready():
         if _wants_email(r):
-            went = bool(_send_emails(None, owner, step["subject"], step["body"], [r], base=_base(None))) or went
+            went = bool(_send_emails(None, owner, step["subject"], step["body"], [r], base=_base(None),
+                                     since={r.id: run.joined_at})) or went
     return went
 
 
@@ -382,16 +393,20 @@ class ParcelSequencePreviewView(APIView):
         if err:
             return _bad(err)
         channels = _channels(d.get("channels") or ["message"])
+        # Whoever follows next is not here yet, so the fields are shown filled in for a stand-in, and it says so.
+        from types import SimpleNamespace
+        reader, since = SimpleNamespace(username="sam"), timezone.now()
         out = []
         for i, s in enumerate(steps):
             row = {"step": i + 1, "day": s["day"]}
+            subject, body = merge(s["subject"], me, reader, since), merge(s["body"], me, reader, since)
             if "message" in channels:
-                row["message"] = dm_for(s, "(a one-click stop link, unique to each reader)")
+                row["message"] = dm_for(s, "(a one-click stop link, unique to each reader)", me, reader, since)
             if "email" in channels:
-                row["email"] = {"subject": s["subject"],
-                                "text": email_text(me, s["subject"], s["body"], "(a one-click stop link, unique to each reader)")}
+                row["email"] = {"subject": subject,
+                                "text": email_text(me, subject, body, "(a one-click stop link, unique to each reader)")}
             out.append(row)
-        return Response({"steps": out})
+        return Response({"steps": out, "reader": {"username": reader.username, "example": True}})
 
 
 class ParcelSequenceStopView(APIView):

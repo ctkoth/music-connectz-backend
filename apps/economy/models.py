@@ -6616,6 +6616,28 @@ class ParcelTemplate(models.Model):
         unique_together = (("user", "name"),)
 
 
+class ParcelGroup(models.Model):
+    """A sender's own hand-picked list of followers — a label only they see. It is an audience, never a way round
+    consent: a member is reached through it only while they still follow the owner and no block stands. How many
+    is the tier's (`parcel_groups`)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="parcel_groups")
+    name = models.CharField(max_length=40)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name",)
+        unique_together = (("user", "name"),)
+
+
+class ParcelGroupMember(models.Model):
+    group = models.ForeignKey(ParcelGroup, on_delete=models.CASCADE, related_name="members")
+    member = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (("group", "member"),)
+
+
 class ParcelLink(models.Model):
     """One link in a sent campaign's body. A click goes through it so the sender can see how many PEOPLE clicked."""
     campaign = models.ForeignKey(ParcelCampaign, on_delete=models.CASCADE, related_name="links")

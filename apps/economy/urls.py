@@ -132,6 +132,7 @@ from .social_verify import SocialReviewQueueView, SocialVerifyView
 from .parcel_sequences import (ParcelSequenceDetailView, ParcelSequencePreviewView, ParcelSequencesView,
                                ParcelSequenceStopView)
 from .parcel import (ParcelCampaignDetailView, ParcelCampaignView, ParcelClickView, ParcelEmailPrefView,
+                     ParcelFollowersView, ParcelGroupDetailView, ParcelGroupView,
                      ParcelPreviewView, ParcelTemplateView, ParcelUnsubscribeView)
 from .reach import ReachGatesView
 from .autotopup import AutoTopUpView, AutoTopUpCancelView
@@ -865,6 +866,9 @@ urlpatterns = [
     path("parcel/unsubscribe/", ParcelUnsubscribeView.as_view(), name="economy-parcel-unsubscribe"),
     path("parcel/<int:pk>/", ParcelCampaignDetailView.as_view(), name="economy-parcel-detail"),
     path("parcel/preview/", ParcelPreviewView.as_view(), name="economy-parcel-preview"),
+    path("parcel/groups/", ParcelGroupView.as_view(), name="economy-parcel-groups"),
+    path("parcel/groups/<int:pk>/", ParcelGroupDetailView.as_view(), name="economy-parcel-group"),
+    path("parcel/followers/", ParcelFollowersView.as_view(), name="economy-parcel-followers"),
     path("parcel/sequences/", ParcelSequencesView.as_view(), name="economy-parcel-sequences"),
     path("parcel/sequences/preview/", ParcelSequencePreviewView.as_view(), name="economy-parcel-sequence-preview"),
     path("parcel/sequences/stop/", ParcelSequenceStopView.as_view(), name="economy-parcel-sequence-stop"),

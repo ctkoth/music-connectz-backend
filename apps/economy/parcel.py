@@ -66,6 +66,24 @@ WAVE 2 — segments and an A/B subject line:
   called ahead only when each went to at least `AB_MIN_EACH` people and the difference clears a two-proportion test
   at 95% (`ab_verdict`). Otherwise it says "too few to tell" or "no clear difference", which is what those numbers
   are. Nothing is sent to the "winner" automatically.
+
+WAVE 4 — merge fields and groups of followers:
+
+* **A merge field is a fact the reader already shows.** `{username}` (their @handle), `{following_since}` (the month
+  they followed you) and `{sender}` (your handle). Nothing else is offered, on purpose: a first name or a location is
+  something a member shows under a visibility setting, and a sender who follows them has not been given leave to put
+  it in a message with their name on. A field is filled in per reader at send time by `merge`, in DMs, emails and
+  sequences, and the preview fills it in with a real reader so it is the send.
+* **A public post has no single reader**, so a field that names one (`{username}`, `{following_since}`) cannot go
+  in a campaign that includes the post — refused with the reason, never filled in with something made up.
+  `{sender}` is fine there.
+* **A field this does not know is refused at send, not sent as typed.** `{first_name}` reaching five thousand people
+  with its braces on is the one mistake a merge field exists to prevent; a draft may hold it, a send may not.
+* **A group is a list the sender picks by hand** (`ParcelGroup`, the tier's count: 3 / 6 / 12). It is a label only
+  they see and the person is not told. It is an AUDIENCE and never a way round consent: only a current follower can
+  be put in one, and a person is reached through it only while they still follow and no block stands, so it can
+  only ever be narrower than "followers". Held and reachable are both shown, so a group that quietly shrank says so.
+  Over the tier's count every group stays; only a new one is refused.
 """
 import hashlib
 import math
@@ -76,7 +94,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import signing
 from django.core.mail import EmailMessage, get_connection
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -88,8 +106,8 @@ from rest_framework.views import APIView
 
 from .catalog import PARCEL_PER_WEEK, TIER_LIMITS, over_char_limit
 from .models import (
-    CollabParticipant, Follow, Message, Notification, ParcelCampaign, ParcelClick, ParcelLink, ParcelTemplate, Post,
-    SocialComment, UserPreferences, blocked_user_ids, membership_for,
+    CollabParticipant, Follow, Message, Notification, ParcelCampaign, ParcelClick, ParcelGroup, ParcelGroupMember,
+    ParcelLink, ParcelTemplate, Post, SocialComment, UserPreferences, blocked_user_ids, membership_for,
 )
 
 User = get_user_model()
@@ -127,6 +145,22 @@ CLICKS_NOTE = ("Results count PEOPLE who clicked a link in your DM or email — 
                "image, and we don't put one in anybody's mail.")
 URL_RE = re.compile(r"https?://[^\s<>\"'()\[\]]+[^\s<>\"'()\[\].,;:!?]")
 _VIA = {"m": "message", "e": "email"}
+
+MAX_GROUP_MEMBERS = 500      # the engine's bound on one list, not a tier number
+MAX_GROUP_NAME = 40
+FIELD_RE = re.compile(r"\{([a-z_]+)\}")
+MERGE_FIELDS = {
+    # key: (what it becomes, names one reader?)
+    "username": ("The reader's @handle, as it is on their public profile.", True),
+    "following_since": ("The month they started following you, e.g. March 2026.", True),
+    "sender": ("Your own @handle.", False),
+}
+MERGE_NOTE = ("Fields are filled in for each reader when it goes out, in DMs and emails. Only these three are offered: "
+              "a name or a place is something a member shows under their own settings, so it isn't ours to hand a "
+              "sender. A public post has no single reader, so only {sender} works there.")
+GROUPS_NOTE = ("A group is a list you pick by hand from your followers. Only you see it and nobody is told they're "
+               "in one. It only ever reaches people who still follow you and haven't blocked either way, so it can "
+               "be smaller than the list you built, and the screen says by how much.")
 
 
 def _email_ready():
@@ -179,10 +213,34 @@ def _segments(user, only=None):
     return {k: v - drop for k, v in out.items()}
 
 
+def _group_of(user, audience):
+    """The sender's own group named by "group:<id>", or None. Another member's group is never found."""
+    if not str(audience).startswith("group:"):
+        return None
+    try:
+        gid = int(str(audience).split(":", 1)[1])
+    except ValueError:
+        return None
+    return ParcelGroup.objects.filter(id=gid, user=user).first()
+
+
+def valid_audience(user, audience):
+    return audience in AUDIENCES or _group_of(user, audience) is not None
+
+
+def _group_ids(user, group, followers=None):
+    """Who a group reaches NOW: its members who still follow the owner, less anybody blocked either way."""
+    held = set(ParcelGroupMember.objects.filter(group=group).values_list("member_id", flat=True))
+    if followers is None:
+        followers = set(Follow.objects.filter(following=user).values_list("follower_id", flat=True))
+    return (held & followers) - blocked_user_ids(user) - {user.id}
+
+
 def _audience_ids(user, audience):
-    if audience not in AUDIENCES:
-        return set()
-    return _segments(user, [audience])[audience]
+    if audience in AUDIENCES:
+        return _segments(user, [audience])[audience]
+    g = _group_of(user, audience)
+    return _group_ids(user, g) if g else set()
 
 
 def variant_of(campaign_id, uid):
@@ -256,6 +314,49 @@ def unsubscribe_url(request, user):
     return f"{_base(request)}/api/economy/parcel/unsubscribe/?t={unsubscribe_token(user)}"
 
 
+# ---- Merge fields -----------------------------------------------------------------------------------------------
+
+def merge(text, sender, recipient=None, since=None):
+    """`text` with each known field filled in. Fields that name a reader stay as typed when there is no reader
+    (the public post), and a field this doesn't know is never touched."""
+    def sub(m):
+        k = m.group(1)
+        if k == "sender":
+            return sender.username
+        if recipient is not None and k == "username":
+            return recipient.username
+        if recipient is not None and k == "following_since":
+            return since.strftime("%B %Y") if since else "some time ago"
+        return m.group(0)
+    return FIELD_RE.sub(sub, text or "")
+
+
+def merge_problem(subject, subject_b, body, channels):
+    """A sentence for what stops a SEND, or None. Drafts are allowed to hold anything."""
+    names = set(FIELD_RE.findall(" ".join((subject or "", subject_b or "", body or ""))))
+    unknown = sorted(n for n in names if n not in MERGE_FIELDS)
+    if unknown:
+        return (f"{{{unknown[0]}}} isn't a field. The fields are "
+                + ", ".join("{" + k + "}" for k in MERGE_FIELDS) + " — fix it or take the braces out.")
+    personal = sorted(n for n in names if MERGE_FIELDS[n][1])
+    if personal and "post" in (channels or []):
+        return (f"{{{personal[0]}}} names one reader, and a public post has none. Untick the post to send it as DMs "
+                "and emails, or take the field out.")
+    return None
+
+
+def sample_reader(user, audience):
+    """A real reader of this audience to show the preview with, else a stand-in. Returns (reader, since, is_example)."""
+    ids = sorted(_audience_ids(user, audience))[:1] if valid_audience(user, audience) else []
+    if ids:
+        r = User.objects.filter(id=ids[0]).first()
+        if r is not None:
+            f = Follow.objects.filter(follower=r, following=user).first()
+            return r, (f.created_at if f else None), False
+    from types import SimpleNamespace
+    return SimpleNamespace(username="sam"), timezone.now(), True
+
+
 # ---- The text each door sends: one place, so the preview is the send -------------------------------------------
 
 def dm_text(subject, body):
@@ -274,6 +375,8 @@ def links_in(body):
     out = []
     for m in URL_RE.finditer(body or ""):
         u = m.group(0)
+        if "{" in u:        # a link with a field in it is different for every reader, so there is nothing to count
+            continue
         if u not in out and len(u) <= 2000:
             out.append(u)
         if len(out) >= MAX_LINKS:
@@ -304,12 +407,14 @@ def deliver(c, request=None):
     me = c.sender
     base = _base(request)
     recipients = _audience_users(me, c.audience)
+    since = dict(Follow.objects.filter(following=me, follower_id__in=[r.id for r in recipients])
+                 .values_list("follower_id", "created_at"))
     channels = [x for x in CHANNELS if x in (c.channels or [])]
     out = {"recipients": len(recipients), "posted": 0, "messaged": 0, "emailed": 0, "email_ready": _email_ready()}
     rows = [ParcelLink.objects.create(campaign=c, idx=i, url=u) for i, u in enumerate(links_in(c.body))]
 
     if "post" in channels:
-        c.post = Post.objects.create(author=me, title=c.subject, description=c.body,
+        c.post = Post.objects.create(author=me, title=merge(c.subject, me), description=merge(c.body, me),
                                      media_type="campaign", visibility="public")
         out["posted"] = 1
         out["post"] = {"id": c.post.id, "url": f"/p/{c.post.id}"}
@@ -323,11 +428,14 @@ def deliver(c, request=None):
 
     if "message" in channels and recipients:
         Message.objects.bulk_create([
-            Message(sender=me, recipient=r, body=tracked(dm_text(subj(r.id), c.body), rows, r.id, "message", base))
+            Message(sender=me, recipient=r, body=tracked(
+                dm_text(merge(subj(r.id), me, r, since.get(r.id)), merge(c.body, me, r, since.get(r.id))),
+                rows, r.id, "message", base))
             for r in recipients])
         # One insert for every notification rather than one per recipient.
         Notification.objects.bulk_create([
-            Notification(user=r, actor=me, kind="message", text=f"📣 {subj(r.id)}"[:280]) for r in recipients
+            Notification(user=r, actor=me, kind="message",
+                         text=f"📣 {merge(subj(r.id), me, r, since.get(r.id))}"[:280]) for r in recipients
         ])
         out["messaged"] = len(recipients)
 
@@ -337,7 +445,7 @@ def deliver(c, request=None):
         if not _email_ready():
             out["email_note"] = "Email isn't switched on for the platform yet. Your post and DMs still went out."
         elif targets:
-            out["emailed"] = _send_emails(request, me, subj, c.body, targets, rows, base)
+            out["emailed"] = _send_emails(request, me, subj, c.body, targets, rows, base, since)
 
     c.recipients, c.messaged, c.emailed = len(recipients), out["messaged"], out["emailed"]
     c.status, c.sent_at, c.fail_note = "sent", timezone.now(), ""
@@ -345,7 +453,7 @@ def deliver(c, request=None):
     return out
 
 
-def _send_emails(request, sender, subject, body, targets, rows=(), base=None):
+def _send_emails(request, sender, subject, body, targets, rows=(), base=None, since=None):
     """`subject` is the subject line, or a function of the recipient's id when the campaign has an A/B subject."""
     subject_for = subject if callable(subject) else (lambda uid: subject)
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None)
@@ -356,8 +464,9 @@ def _send_emails(request, sender, subject, body, targets, rows=(), base=None):
         msgs = []
         for r in targets:
             unsub = unsubscribe_url(request, r)
-            s = subject_for(r.id)
-            text = tracked(email_text(sender, s, body, unsub), rows, r.id, "email", base)
+            at = (since or {}).get(r.id)
+            s = merge(subject_for(r.id), sender, r, at)
+            text = tracked(email_text(sender, s, merge(body, sender, r, at), unsub), rows, r.id, "email", base)
             msgs.append(EmailMessage(subject=s, body=text, from_email=from_email, to=[r.email],
                                      headers={"List-Unsubscribe": f"<{unsub}>",
                                               "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}))
@@ -482,6 +591,10 @@ class ParcelCampaignView(APIView):
         reach = {a: {"people": audiences[a],
                      "email": _email_count(sorted(segs[a])[:MAX_RECIPIENTS])}
                  for a in AUDIENCES}
+        groups = groups_payload(me, followers=segs["followers"])
+        for g in groups:
+            audiences[g["key"]] = g["reachable"]
+            reach[g["key"]] = {"people": g["reachable"], "email": g["email"]}
         history = list(ParcelCampaign.objects.filter(sender=me, status="sent").order_by("-sent_at")[:20])
         res = results_for(history)
         waiting = ParcelCampaign.objects.filter(sender=me, status__in=("scheduled", "sending")).order_by("send_at")
@@ -494,6 +607,11 @@ class ParcelCampaignView(APIView):
             "reach": reach,
             "audience_info": [{"key": a, "label": AUDIENCE_INFO[a][0], "what": AUDIENCE_INFO[a][1]} for a in AUDIENCES],
             "ab_note": AB_NOTE,
+            "groups": groups,
+            "group_limit": group_limit(me),
+            "groups_note": GROUPS_NOTE,
+            "merge_fields": merge_fields_info(),
+            "merge_note": MERGE_NOTE,
             "email_ready": _email_ready(),
             "max_recipients": MAX_RECIPIENTS,
             "quota": quota_for(me),
@@ -523,8 +641,8 @@ class ParcelCampaignView(APIView):
             if row is None:
                 return Response({"detail": "That campaign isn't a draft or scheduled send of yours any more."},
                                 status=status.HTTP_404_NOT_FOUND)
-        if audience not in AUDIENCES:
-            return _bad(f"audience must be one of {list(AUDIENCES)}")
+        if not valid_audience(me, audience):
+            return _bad(f"audience must be one of {list(AUDIENCES)}, or one of your groups")
 
         if action == "draft":
             if not (subject or body):
@@ -545,6 +663,9 @@ class ParcelCampaignView(APIView):
         if subject_b and not ({"message", "email"} & set(channels)):
             return _bad("An A/B subject splits the DMs and emails — the post has one title. Add DM or email, or "
                         "clear subject B.")
+        problem = merge_problem(subject, subject_b, body, channels)
+        if problem:
+            return _bad(problem)
         tier = membership_for(me).tier
         cap = over_char_limit(body, tier)
         if cap:
@@ -632,21 +753,28 @@ class ParcelPreviewView(APIView):
         subject = subject or "(no subject yet)"
         subject_b = _subject_b(request.data or {}, subject)
         cap = over_char_limit(body, membership_for(me).tier)
+        reader, since, example = sample_reader(me, audience)
+        fill = lambda t: merge(t, me, reader, since)  # noqa: E731
         out = {"channels": channels, "links": links_in(body),
                "char_limit": cap or None,
-               "people": min(len(_audience_ids(me, audience)), MAX_RECIPIENTS) if audience in AUDIENCES else 0}
+               "people": min(len(_audience_ids(me, audience)), MAX_RECIPIENTS) if valid_audience(me, audience) else 0,
+               "reader": {"username": reader.username, "example": example}}
+        problem = merge_problem(subject, subject_b, body, channels)
+        if problem:
+            out["problem"] = problem
         if "post" in channels:
-            out["post"] = {"title": subject, "description": body}
+            out["post"] = {"title": merge(subject, me), "description": merge(body, me)}
         if "message" in channels:
-            out["message"] = dm_text(subject, body)
+            out["message"] = dm_text(fill(subject), fill(body))
             if subject_b:
-                out["message_b"] = dm_text(subject_b, body)
+                out["message_b"] = dm_text(fill(subject_b), fill(body))
         if "email" in channels:
-            out["email"] = {"subject": subject,
-                            "text": email_text(me, subject, body, "(a one-click stop link, unique to each reader)")}
+            out["email"] = {"subject": fill(subject),
+                            "text": email_text(me, fill(subject), fill(body), "(a one-click stop link, unique to each reader)")}
             if subject_b:
-                out["email_b"] = {"subject": subject_b,
-                                  "text": email_text(me, subject_b, body, "(a one-click stop link, unique to each reader)")}
+                out["email_b"] = {"subject": fill(subject_b),
+                                  "text": email_text(me, fill(subject_b), fill(body),
+                                                     "(a one-click stop link, unique to each reader)")}
         if subject_b:
             out["ab"] = {"subject_b": subject_b, "note": AB_NOTE}
         if out["links"]:
@@ -693,6 +821,167 @@ class ParcelTemplateView(APIView):
     def delete(self, request):
         ParcelTemplate.objects.filter(user=request.user, id=request.query_params.get("id") or 0).delete()
         return Response(self._payload(request.user))
+
+
+def group_limit(user):
+    return TIER_LIMITS.get(membership_for(user).tier, TIER_LIMITS["free"]).get("parcel_groups")
+
+
+def merge_fields_info():
+    return [{"key": k, "token": "{" + k + "}", "what": v[0], "names_a_reader": v[1]} for k, v in MERGE_FIELDS.items()]
+
+
+def groups_payload(user, followers=None):
+    """Every group of the sender's, with how many it HOLDS and how many it reaches now (still following, no block)."""
+    groups = list(ParcelGroup.objects.filter(user=user))
+    if not groups:
+        return []
+    if followers is None:
+        followers = set(Follow.objects.filter(following=user).values_list("follower_id", flat=True))
+    drop = blocked_user_ids(user) | {user.id}
+    held = {}
+    for gid, mid in ParcelGroupMember.objects.filter(group__in=groups).values_list("group_id", "member_id"):
+        held.setdefault(gid, set()).add(mid)
+    out = []
+    for g in groups:
+        h = held.get(g.id, set())
+        reach = (h & followers) - drop
+        out.append({"id": g.id, "key": f"group:{g.id}", "name": g.name, "held": len(h), "reachable": len(reach),
+                    "email": _email_count(sorted(reach)[:MAX_RECIPIENTS]) if reach else 0})
+    return out
+
+
+def _group_dict(user, g):
+    followers = set(Follow.objects.filter(following=user).values_list("follower_id", flat=True))
+    drop = blocked_user_ids(user) | {user.id}
+    rows = list(ParcelGroupMember.objects.filter(group=g).select_related("member").order_by("member__username"))
+    members = [{"username": r.member.username, "reachable": r.member_id in followers and r.member_id not in drop}
+               for r in rows]
+    return {"id": g.id, "key": f"group:{g.id}", "name": g.name, "held": len(members),
+            "reachable": sum(1 for m in members if m["reachable"]), "members": members}
+
+
+def _names(raw):
+    out = []
+    for x in raw if isinstance(raw, (list, tuple)) else []:
+        x = str(x).strip().lstrip("@")[:150]
+        if x and x.lower() not in [y.lower() for y in out]:
+            out.append(x)
+    return out[:1000]    # a bound on one request's work; what a group may HOLD is MAX_GROUP_MEMBERS, said when hit
+
+
+class ParcelFollowersView(APIView):
+    """GET ?q= — your own followers, to pick from for a group. Only followers are ever offered, so a group can never
+    be built from somebody who has not chosen to follow you."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        me = request.user
+        q = str(request.query_params.get("q", "")).strip().lstrip("@")[:40]
+        ids = set(Follow.objects.filter(following=me).values_list("follower_id", flat=True)) - blocked_user_ids(me)
+        qs = User.objects.filter(id__in=ids)
+        if q:
+            qs = qs.filter(username__icontains=q)
+        return Response({"followers": list(qs.order_by("username").values_list("username", flat=True)[:20]),
+                         "total": len(ids)})
+
+
+class ParcelGroupView(APIView):
+    """GET your groups and the plan's count; POST {name, add: [usernames]} makes one."""
+    permission_classes = [IsAuthenticated]
+
+    def _payload(self, user, **extra):
+        return {"groups": groups_payload(user), "group_limit": group_limit(user), "groups_note": GROUPS_NOTE,
+                "max_members": MAX_GROUP_MEMBERS, **extra}
+
+    def get(self, request):
+        return Response(self._payload(request.user))
+
+    def post(self, request):
+        me, d = request.user, request.data or {}
+        name = str(d.get("name", "")).strip()[:MAX_GROUP_NAME]
+        if not name:
+            return _bad("Give the group a name.")
+        if ParcelGroup.objects.filter(user=me, name=name).exists():
+            return _bad("You already have a group with that name.")
+        limit = group_limit(me)
+        if limit is not None and ParcelGroup.objects.filter(user=me).count() >= limit:
+            return Response({"detail": f"Your plan keeps {limit} group{'s' if limit != 1 else ''}. Delete one, or upgrade "
+                                       "in MembershipZ for more — every group you have stays.",
+                             "group_limit": limit}, status=status.HTTP_403_FORBIDDEN)
+        g = ParcelGroup.objects.create(user=me, name=name)
+        refused = _add_members(me, g, _names(d.get("add")))
+        return Response(self._payload(me, group=_group_dict(me, g), refused=refused), status=status.HTTP_201_CREATED)
+
+
+def _add_members(user, group, names):
+    """Add followers by username. Returns the names that could not be added; a non-follower and a blocked person
+    read the same."""
+    if not names:
+        return []
+    followers = set(Follow.objects.filter(following=user).values_list("follower_id", flat=True)) - blocked_user_ids(user)
+    q = Q()
+    for n in names:
+        q |= Q(username__iexact=n)
+    found = {u.username.lower(): u for u in User.objects.filter(id__in=followers).filter(q)}
+    have = ParcelGroupMember.objects.filter(group=group).count()
+    refused = []
+    for n in names:
+        u = found.get(n.lower())
+        if u is None:
+            refused.append(n)
+            continue
+        if ParcelGroupMember.objects.filter(group=group, member=u).exists():
+            continue
+        if have >= MAX_GROUP_MEMBERS:
+            refused.append(n)
+            continue
+        ParcelGroupMember.objects.create(group=group, member=u)
+        have += 1
+    return refused
+
+
+class ParcelGroupDetailView(APIView):
+    """GET one group with its members; PATCH {name?, add?: [...], remove?: [...]}; DELETE it."""
+    permission_classes = [IsAuthenticated]
+
+    def _row(self, request, pk):
+        return ParcelGroup.objects.filter(id=pk, user=request.user).first()
+
+    def get(self, request, pk):
+        g = self._row(request, pk)
+        if g is None:
+            return Response({"detail": "That isn't one of your groups."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"group": _group_dict(request.user, g), "max_members": MAX_GROUP_MEMBERS})
+
+    def patch(self, request, pk):
+        me, d = request.user, request.data or {}
+        g = self._row(request, pk)
+        if g is None:
+            return Response({"detail": "That isn't one of your groups."}, status=status.HTTP_404_NOT_FOUND)
+        if "name" in d:
+            name = str(d.get("name", "")).strip()[:MAX_GROUP_NAME]
+            if not name:
+                return _bad("Give the group a name.")
+            if ParcelGroup.objects.filter(user=me, name=name).exclude(id=g.id).exists():
+                return _bad("You already have a group with that name.")
+            g.name = name
+            g.save(update_fields=["name"])
+        gone = _names(d.get("remove"))
+        if gone:
+            for r in ParcelGroupMember.objects.filter(group=g).select_related("member"):
+                if r.member.username.lower() in {n.lower() for n in gone}:
+                    r.delete()
+        refused = _add_members(me, g, _names(d.get("add")))
+        return Response({"group": _group_dict(me, g), "refused": refused, "groups": groups_payload(me),
+                         "max_members": MAX_GROUP_MEMBERS})
+
+    def delete(self, request, pk):
+        g = self._row(request, pk)
+        if g is None:
+            return Response({"detail": "That isn't one of your groups."}, status=status.HTTP_404_NOT_FOUND)
+        g.delete()
+        return Response({"groups": groups_payload(request.user), "group_limit": group_limit(request.user)})
 
 
 class ParcelClickView(APIView):
