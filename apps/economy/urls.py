@@ -7,7 +7,7 @@ from .media import MediaFileView
 from .uploadcheck import UploadCheckView
 from .uploadrestore import UploadRestoreView
 from .questz import QuestBoardView, QuestClaimView
-from .journalz import (JournalCostView, JournalEntryView, JournalExportView,
+from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
 from .embedplays import EmbedPlayView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
@@ -622,6 +622,8 @@ urlpatterns = [
     # On This Day and the formatted export — Premium, through the standard gate.
     path("journalz/lookback/", JournalLookbackView.as_view(), name="economy-journalz-lookback"),
     path("journalz/export/", JournalExportView.as_view(), name="economy-journalz-export"),
+    path("journalz/journals/", JournalsView.as_view(), name="economy-journalz-journals"),
+    path("journalz/journals/<int:pk>/", JournalDetailView.as_view(), name="economy-journalz-journal"),
     path("journalz/<int:pk>/", JournalEntryView.as_view(), name="economy-journalz-entry"),
     path("journalz/<int:pk>/share/", JournalShareView.as_view(), name="economy-journalz-share"),
     # QuestZ — the Energy on-ramp for members who have no reach yet.

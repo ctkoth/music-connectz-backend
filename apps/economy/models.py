@@ -11,6 +11,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower
 from django.dispatch import receiver
 from django.utils import timezone
 
@@ -6068,6 +6069,27 @@ JOURNAL_MAX_PEOPLE = 30
 JOURNAL_MAX_ITEMS = 10
 
 
+class Journal(models.Model):
+    """A named journal beside the member's main one (`journals`: Free 3, Premium 6, StatZ 12).
+
+    The MAIN journal is not a row: an entry with no `journal` is in it, which is why existing entries needed
+    no backfill and why deleting a journal can put its entries back there rather than destroy them. A journal
+    is a way to FILE entries and says nothing about who may read them: visibility stays per entry, private by
+    default, so making a journal can never widen anything.
+    """
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="journals")
+    name = models.CharField(max_length=40)
+    color = models.CharField(max_length=10, default="cyan")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [models.UniqueConstraint(Lower("name"), "owner", name="uniq_journal_name_per_owner")]
+
+    def __str__(self):
+        return f"{self.name} <{self.owner}>"
+
+
 class JournalEntry(models.Model):
     """One day, written down. Private by default — see the module note above."""
 
@@ -6120,6 +6142,11 @@ class JournalEntry(models.Model):
     # and the post is the copy, never the other way round.
     shared_post = models.ForeignKey("Post", on_delete=models.SET_NULL, null=True,
                                     blank=True, related_name="journal_entries")
+    # Which journal it is filed in; None is the main journal. SET_NULL, so deleting a journal files its entries
+    # back in the main one instead of deleting a member's words.
+    journal = models.ForeignKey("Journal", on_delete=models.SET_NULL, null=True, blank=True, related_name="entries")
+    # The member's own mark that they want to find this one again. Not a rating: nothing reads it but the filter.
+    starred = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
 

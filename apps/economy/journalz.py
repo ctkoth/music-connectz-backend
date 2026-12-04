@@ -39,6 +39,7 @@ promise made structural rather than remembered.
 """
 from datetime import date, timedelta
 
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import status
@@ -48,7 +49,7 @@ from rest_framework.views import APIView
 
 from django.contrib.auth import get_user_model
 
-from .catalog import journal_limits_for, over_char_limit
+from .catalog import TIER_LIMITS, higher_tiers_keep, journal_limits_for, over_char_limit
 from .features import can_use, gate_detail
 from .instruments import profile_for_app
 from .models import (
@@ -57,6 +58,7 @@ from .models import (
     JOURNAL_MAX_TAGS,
     JOURNAL_MOODS,
     JOURNAL_MOOD_KEYS,
+    Journal,
     JournalEntry,
     JournalMention,
     blocked_user_ids,
@@ -78,6 +80,71 @@ PAGE = 200
 # reward before anything is written, and imported by questz.py so the number
 # lives in exactly one place.
 QUEST_ID = "journal-1"
+
+# ---- several journals ------------------------------------------------------
+#
+# A journal is a way to FILE entries. It says nothing about who may read them: visibility stays on the
+# entry, private by default, so making a journal can never widen anything. The main journal is not a row
+# (an entry with no journal is in it), so every entry written before this existed is already filed, and
+# deleting a journal puts its entries back in the main one rather than deleting a member's words.
+MAIN_NAME = "Main journal"
+NAME_MAX = 40
+COLORS = ("cyan", "pink", "gold", "green", "violet", "orange")
+JOURNALS_NOTE = (
+    "A journal is a shelf, not a lock: who can read an entry is still decided on the entry, and a new entry is "
+    "private whichever journal it goes in. Deleting a journal moves its entries back to your main journal."
+)
+
+
+def journal_cap(user, tier=None):
+    """How many journals beside the main one this member may have. None is unlimited."""
+    tier = tier or membership_for(user).tier
+    return TIER_LIMITS.get(tier, TIER_LIMITS["free"]).get("journals")
+
+
+def journal_dict(j, n):
+    return {"id": j.id, "name": j.name, "color": j.color, "entries": n}
+
+
+def journals_payload(user):
+    """The member's journals with how many entries each holds, the main journal's count, and the plan's room.
+
+    Counts come from two queries however many journals there are, and are tallies of rows that exist.
+    """
+    tier = membership_for(user).tier
+    cap = journal_cap(user, tier)
+    rows = list(Journal.objects.filter(owner=user))
+    counts = dict(JournalEntry.objects.filter(author=user, journal__isnull=False)
+                  .values_list("journal_id").annotate(n=Count("id")))
+    mine = JournalEntry.objects.filter(author=user)
+    return {
+        "journals": [journal_dict(j, counts.get(j.id, 0)) for j in rows],
+        "main": {"name": MAIN_NAME, "entries": mine.filter(journal__isnull=True).count()},
+        "starred": mine.filter(starred=True).count(),
+        "limit": cap, "used": len(rows),
+        "next_tiers": higher_tiers_keep(lambda t: TIER_LIMITS.get(t, {}).get("journals"), tier, "keeps",
+                                        " journals"),
+        "colors": list(COLORS),
+        "note": JOURNALS_NOTE,
+    }
+
+
+def clean_journal_name(raw):
+    name = " ".join(str(raw or "").split())[:NAME_MAX]
+    return name
+
+
+def resolve_journal(user, raw):
+    """(journal, error) for the `journal` key on an entry: blank / "main" is the main journal, an id must be the member's own."""
+    if raw is None or raw == "" or str(raw).lower() == "main":
+        return None, None
+    try:
+        j = Journal.objects.filter(pk=int(raw), owner=user).first()
+    except (TypeError, ValueError):
+        j = None
+    if j is None:
+        return None, "That journal isn't one of yours."
+    return j, None
 
 
 # ---- sanitizing -----------------------------------------------------------
@@ -351,6 +418,11 @@ def entry_dict(e, user, share_cost=None, with_destinations=True, mentions=_UNSET
         "media": media,
         "visibility": e.visibility,
         "private": e.is_private,
+        # Where the author filed it and whether they starred it are the author's own housekeeping, never
+        # shown to somebody an entry was shared with.
+        "journal": ({"id": e.journal.id, "name": e.journal.name, "color": e.journal.color}
+                    if (mine and e.journal_id) else None),
+        "starred": bool(e.starred) if mine else False,
         "shared_post_id": e.shared_post_id,
         # How many of the tagged people have actually been told. On a private
         # entry this is zero and stays zero, which is the point.
@@ -487,8 +559,21 @@ class JournalZView(APIView):
                   .exclude(author_id__in=blocked_user_ids(request.user)))
         else:
             qs = JournalEntry.objects.filter(author=request.user)
-        qs = qs.select_related("author")
+        qs = qs.select_related("author", "journal")
 
+        # Which shelf, and the member's own stars. Junk is refused rather than ignored: "show me journal x"
+        # answered with everything would read as if x held everything.
+        jraw = (q.get("journal") or "").strip().lower()
+        if jraw and view != "tagged":
+            if jraw == "main":
+                qs = qs.filter(journal__isnull=True)
+            elif jraw.isdigit():
+                qs = qs.filter(journal_id=int(jraw))
+            else:
+                return Response({"detail": "journal must be \"main\" or one of your journal ids."},
+                                status=status.HTTP_400_BAD_REQUEST)
+        if (q.get("starred") or "").lower() in ("1", "true", "yes") and view != "tagged":
+            qs = qs.filter(starred=True)
         if q.get("day"):
             qs = qs.filter(day=parse_day(q.get("day")))
         if q.get("from"):
@@ -550,6 +635,7 @@ class JournalZView(APIView):
             "tags": [{"tag": t, "count": n} for t, n in
                      sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))[:40]],
             "moods": [{"key": k, "label": v} for k, v in JOURNAL_MOODS],
+            **({} if view == "tagged" else {"shelves": journals_payload(request.user)}),
             "streak_note": "Days you turned up. It doesn't say anything about the "
                            "writing, and nothing here scores it.",
         })
@@ -595,9 +681,13 @@ class JournalZView(APIView):
         vis = str(d.get("visibility", JournalEntry.VIS_PRIVATE)).lower()
         if vis not in dict(JournalEntry.VIS_CHOICES):
             vis = JournalEntry.VIS_PRIVATE
+        shelf, bad = resolve_journal(user, d.get("journal"))
+        if bad:
+            return Response({"detail": bad}, status=status.HTTP_400_BAD_REQUEST)
 
         e = JournalEntry.objects.create(
-            author=user, day=day, title=title, body=body,
+            author=user, day=day, title=title, body=body, journal=shelf,
+            starred=_flag(d.get("starred")),
             mood=str(d.get("mood", ""))[:12] if d.get("mood") in JOURNAL_MOOD_KEYS else "",
             weather=str(d.get("weather", ""))[:40],
             tags=tags, people=people, items=items,
@@ -649,6 +739,16 @@ class JournalZView(APIView):
         lim = _limits(user)
         dropped = {"tags": [], "people": [], "attachments": 0}
         fields = []
+        # Checked before anything is touched, so a refused shelf leaves the rest of the edit unsaved too.
+        if "journal" in d:
+            shelf, bad = resolve_journal(user, d.get("journal"))
+            if bad:
+                return Response({"detail": bad}, status=status.HTTP_400_BAD_REQUEST)
+            e.journal = shelf
+            fields.append("journal")
+        if "starred" in d:
+            e.starred = _flag(d.get("starred"))
+            fields.append("starred")
         if "title" in d:
             e.title = str(d.get("title", "")).strip()[:160]
             fields.append("title")
@@ -728,6 +828,13 @@ class JournalZView(APIView):
         return told
 
 
+def _flag(v):
+    """A yes/no that is only yes for a real yes: "false" and "0" are strings and strings are truthy."""
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "yes", "on")
+    return bool(v)
+
+
 def _coord(v):
     try:
         return None if v in (None, "") else float(v)
@@ -746,7 +853,7 @@ class JournalEntryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def _get_entry(self, request, pk):
-        e = JournalEntry.objects.filter(pk=pk).select_related("author").first()
+        e = JournalEntry.objects.filter(pk=pk).select_related("author", "journal").first()
         if not e:
             return None
         if e.author_id == request.user.id:
@@ -892,7 +999,7 @@ class JournalLookbackView(APIView):
         day = parse_day(request.query_params.get("day") or str(timezone.localdate()))
         rows = [e for e in JournalEntry.objects.filter(
             author=request.user, day__month=day.month, day__day=day.day)
-            .select_related("author") if e.day != day]
+            .select_related("author", "journal") if e.day != day]
         told = mention_counts(rows)
         return Response({
             "day": f"{day.month:02d}-{day.day:02d}",
@@ -918,7 +1025,7 @@ class JournalLookbackView(APIView):
 
 
 class JournalExportView(APIView):
-    """GET /api/economy/journalz/export/?format=md|json — the whole journal out.
+    """GET /api/economy/journalz/export/?file=md|json — the whole journal out (optionally `journal=` and `starred=1`).
 
     Premium, same gate treatment. The line this walks: a member's own words are
     never held hostage — every entry is readable and searchable in the app at
@@ -946,9 +1053,21 @@ class JournalExportView(APIView):
                                             "entry at any tier — this is the formatted "
                                             "journal, not access to your own words."},
                             status=status.HTTP_403_FORBIDDEN)
-        fmt = (request.query_params.get("format") or "md").lower()
-        entries = list(JournalEntry.objects.filter(author=request.user)
-                       .select_related("author").order_by("day", "created_at"))
+        # `file`, not `format`: DRF reads ?format= itself and answers 404 to a renderer it does not have, so
+        # ?format=md never reached this view — the Export button had never worked for the members it is for.
+        fmt = (request.query_params.get("file") or request.query_params.get("format") or "md").lower()
+        qs = JournalEntry.objects.filter(author=request.user)
+        jraw = (request.query_params.get("journal") or "").strip().lower()
+        if jraw == "main":
+            qs = qs.filter(journal__isnull=True)
+        elif jraw.isdigit():
+            qs = qs.filter(journal_id=int(jraw))
+        elif jraw:
+            return Response({"detail": "journal must be \"main\" or one of your journal ids."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if (request.query_params.get("starred") or "").lower() in ("1", "true", "yes"):
+            qs = qs.filter(starred=True)
+        entries = list(qs.select_related("author", "journal").order_by("day", "created_at"))
         if fmt == "json":
             told = mention_counts(entries)
             return Response({
@@ -968,8 +1087,10 @@ class JournalExportView(APIView):
 def _markdown(user, entries):
     out = [f"# JournalZ — {user.username}", ""]
     for e in entries:
-        out.append(f"## {e.day}" + (f" — {e.title}" if e.title else ""))
+        out.append(f"## {e.day}" + (f" — {e.title}" if e.title else "") + (" ⭐" if e.starred else ""))
         meta = []
+        if e.journal_id:
+            meta.append(f"📔 {e.journal.name}")
         if e.mood:
             meta.append(MOOD_LABEL.get(e.mood, e.mood))
         if e.weather:
@@ -993,3 +1114,88 @@ def _markdown(user, entries):
                 out.append(f"- [{label}]({it['url']})")
         out.append("")
     return "\n".join(out)
+
+
+class JournalsView(APIView):
+    """GET the member's journals; POST makes one ({name, color}) or changes one ({id, name?, color?}).
+
+    Free at every tier up to the plan's count (`journals`: Free 3, Premium 6, StatZ 12). Over the count
+    every journal a member already has stays and stays editable; only a NEW one is refused, and the
+    refusal says what the tiers above hold, read from the same number the gate reads.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(journals_payload(request.user))
+
+    def post(self, request):
+        d = request.data
+        user = request.user
+        color = str(d.get("color") or "").lower()
+        if color and color not in COLORS:
+            return Response({"detail": "Pick one of the colours offered."}, status=status.HTTP_400_BAD_REQUEST)
+        existing = None
+        if d.get("id") is not None:
+            existing = Journal.objects.filter(pk=d.get("id") if str(d.get("id")).isdigit() else 0, owner=user).first()
+            if existing is None:
+                return Response({"detail": "That journal isn't one of yours."}, status=status.HTTP_404_NOT_FOUND)
+        if existing is None or "name" in d:
+            name = clean_journal_name(d.get("name"))
+            if not name:
+                return Response({"detail": "A journal needs a name."}, status=status.HTTP_400_BAD_REQUEST)
+            if name.lower() == MAIN_NAME.lower():
+                return Response({"detail": f"“{MAIN_NAME}” is the one every entry starts in — pick another name."},
+                                status=status.HTTP_400_BAD_REQUEST)
+        else:
+            name = existing.name
+        clash = Journal.objects.filter(owner=user, name__iexact=name)
+        if existing is not None:
+            clash = clash.exclude(pk=existing.pk)
+        if clash.exists():
+            return Response({"detail": f"You already have a journal called “{name}”."}, status=status.HTTP_400_BAD_REQUEST)
+        if existing is None:
+            cap = journal_cap(user)
+            have = Journal.objects.filter(owner=user).count()
+            if cap is not None and have >= cap:
+                more = higher_tiers_keep(lambda t: TIER_LIMITS.get(t, {}).get("journals"),
+                                         membership_for(user).tier, "keeps", " journals")
+                return Response({
+                    "detail": f"Your plan keeps {cap} journals beside your main one"
+                              + (f". {more}." if more else ".")
+                              + " Every journal you have stays; this only stops a new one.",
+                    "limit": cap, "used": have, "required_tier": "premium",
+                }, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                with transaction.atomic():
+                    j = Journal.objects.create(owner=user, name=name, color=color or COLORS[have % len(COLORS)])
+            except IntegrityError:
+                return Response({"detail": f"You already have a journal called “{name}”."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({**journals_payload(user), "journal": journal_dict(j, 0)}, status=status.HTTP_201_CREATED)
+        try:
+            with transaction.atomic():
+                existing.name = name
+                if color:
+                    existing.color = color
+                existing.save(update_fields=["name", "color"])
+        except IntegrityError:
+            return Response({"detail": f"You already have a journal called “{name}”."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(journals_payload(user))
+
+
+class JournalDetailView(APIView):
+    """DELETE a journal. Its entries are NOT deleted: they go back to the main journal."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        j = Journal.objects.filter(pk=pk, owner=request.user).first()
+        if not j:
+            return Response({"detail": "That journal isn't one of yours."}, status=status.HTTP_404_NOT_FOUND)
+        n = JournalEntry.objects.filter(journal=j).count()
+        name = j.name
+        j.delete()   # SET_NULL: the entries stay, in the main journal
+        return Response({**journals_payload(request.user), "deleted": True, "moved": n,
+                         "note": (f"“{name}” is gone. Its {n} entr{'y' if n == 1 else 'ies'} "
+                                  f"{'is' if n == 1 else 'are'} in your main journal now." if n
+                                  else f"“{name}” is gone. It was empty.")})
