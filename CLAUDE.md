@@ -4190,3 +4190,20 @@ and find the take in the history. `vocalcoach` now puts that door FIRST in `expo
 writer's. It is the history's own door, not a second one: free, the member ticks what goes in, one of the day's submissions, and its note says
 before the press whether the recording goes with it (a take is playable by link only when it was kept). A reference listen and a radar read still
 record nothing, so they have no take to post and get no door — a post of somebody else's performance, scored under the member's name, is not built.
+
+## "Not me": a past take can be left out of the member's own scores (`TakeScore.not_mine`)
+
+Corey: past scores can be marked not-me so they don't affect his score. `whose is this file?` (the reference listen) covers a take BEFORE it is scored;
+this covers one already in the history, and the fresh result too. It is a **declaration** — nothing can tell whose voice is on a file — and it is reversible.
+
+- **One flag, one default manager.** `TakeScore.objects` is `_MyTakes` and skips `not_mine=True`, so the history, total, personal best, trend, coach-best row,
+  skill blend, month card, badges and Lilith's verified actions all leave the take out together, without a filter in each query somebody could forget.
+  `TakeScore.everything` is the unfiltered manager, used only by the way back (`TakeMineView`, `left_out`) and by cascades (which use the base manager anyway).
+  A left-out take is a 404 to share, post, promo and download, because those look it up through `objects`.
+- **Nothing is deleted** (`migration 0273`, additive). `POST /api/<key>/take/<id>/mine/ {mine: bool}`; a junk answer is a 400 (a first draft read "maybe" as
+  "not mine"). Progress serves `left_out` and `left_out_note`; every row's `exports` and a fresh result's carry the `not_mine` door with `NOT_MINE_NOTE`.
+- **What it does NOT undo, and says so before the press:** XP, 🍥 and ⚡ already paid for the take stay paid (clawing them back would be a second ledger
+  for a declaration); posts already made from it stay. Its public card **stays up but stops naming the member** (`ScoreShare.user` is cleared, and restored on
+  put-back) rather than being deleted, because a post's read card is read from the share by token.
+- **Cost:** a member could mark a bad take "not me". That is the same trust as "Whose is this file?" and as every declared-human claim here, and it only ever
+  removes a take from THEIR measurements — it can never raise a score. Spends and earns nothing (a test fails if the code names a spend primitive).
