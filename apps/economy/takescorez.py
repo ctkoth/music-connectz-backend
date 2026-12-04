@@ -1052,9 +1052,10 @@ def share_take(take):
             row.payload = {**have, **add}
             row.save(update_fields=["payload"])
         return take.share_token
-    token = mint_score_share(take.app_key, share_payload(take), user=take.user, genre=take.genre)
+    # A left-out take's card names nobody, whenever it is minted (set_mine keeps it that way).
+    token = mint_score_share(take.app_key, share_payload(take), user=None if take.not_mine else take.user, genre=take.genre)
     if token:
-        TakeScore.objects.filter(pk=take.pk).update(share_token=token)
+        TakeScore.everything.filter(pk=take.pk).update(share_token=token)   # `objects` would skip a left-out take
         take.share_token = token
     return token
 
@@ -1578,6 +1579,11 @@ class TakeMineView(APIView):
                          "detail": "Counting in your scores again." if mine else "Left out of your scores. Nothing was deleted."})
 
 
+NOT_MINE_POST_LINE = "A read of somebody else's track — scored by the AI coach. Not my own performance."
+NOT_MINE_POST_NOTE = ("You put this take down as not yours, so the post says it is a read of somebody else's track and "
+                      "the card names no performer. It still can't touch your scores — posting measures nothing of yours.")
+
+
 class TakePostView(APIView):
     """/api/<key>/take/<id>/post/ — one of YOUR takes as a PostZ post.
 
@@ -1595,7 +1601,10 @@ class TakePostView(APIView):
     app_key = "singz"
 
     def _take(self, request, pk):
-        return (TakeScore.objects.filter(pk=pk, user=request.user, app_key=self.app_key)
+        # `everything`, not `objects`: a take the member put down as "not me" is out of every MEASUREMENT of them,
+        # but it is still a read they paid for and may want to show somebody (the singer it is about). Posting it
+        # measures nothing of theirs — it is labelled as a read of somebody else's work.
+        return (TakeScore.everything.filter(pk=pk, user=request.user, app_key=self.app_key)
                 .select_related("upload").first())
 
     def get(self, request, pk):
@@ -1611,6 +1620,7 @@ class TakePostView(APIView):
             "file": f, "cost": None,
             "submissions": {"used": submissions_used_today(request.user), "cap": submission_cap_for(request.user)},
             "note": post_take_door(take)["note"],
+            "not_mine": bool(take.not_mine), "not_mine_note": NOT_MINE_POST_NOTE if take.not_mine else "",
         })
 
     def post(self, request, pk):
@@ -1630,6 +1640,9 @@ class TakePostView(APIView):
                    "description": _read_text(take, label) if inc_feedback else
                    " · ".join(x for x in (take.genre, take.style) if x),
                    "genre": take.genre or "", "visibility": vis}
+        if take.not_mine:
+            # Said IN the post, so nobody reads somebody else's performance as the member's own.
+            payload["description"] = (NOT_MINE_POST_LINE + "\n\n" + payload["description"]).strip()
         carded = inc_score and inc_feedback
         if carded:
             token = share_take(take)

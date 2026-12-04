@@ -75,10 +75,42 @@ class NotMineTests(TestCase):
         self.friend.refresh_from_db()
         self.assertFalse(self.friend.not_mine)
 
-    def test_a_left_out_take_cannot_be_shared_or_posted_as_yours(self):
+    def test_a_left_out_take_is_not_shareable_as_yours_but_can_be_posted_as_a_read_of_somebody_elses(self):
+        """The share-as-mine door stays shut (the card would name the member). POSTING is open, labelled: the member
+        paid for the read, and showing it to the person it is about is the reason somebody scores a friend's take."""
         self.c.post(self.url(self.friend.pk), {"mine": False}, format="json")
         self.assertEqual(self.c.post(f"/api/singz/take/{self.friend.pk}/share/").status_code, 404)
-        self.assertEqual(self.c.get(f"/api/singz/take/{self.friend.pk}/post/").status_code, 404)
+        info = self.c.get(f"/api/singz/take/{self.friend.pk}/post/")
+        self.assertEqual(info.status_code, 200)
+        self.assertTrue(info.data["not_mine"])
+        self.assertIn("somebody else's track", info.data["not_mine_note"])
+        r = self.c.post(f"/api/singz/take/{self.friend.pk}/post/", {"recording": False}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        from .models import Post
+        post = Post.objects.get(pk=r.data["post_id"])
+        self.assertIn("A read of somebody else's track", post.description)
+        self.assertIn("Not my own performance", post.description)
+        # The card on that post names no performer, and the take is still out of every measurement.
+        self.assertEqual((post.score or {}).get("coached_by", ""), "")
+        self.assertEqual(self._progress()["total_takes"], 2)
+
+    def test_a_left_out_take_is_still_only_postable_by_its_own_member(self):
+        token = T.share_take(self.friend)
+        self.c.post(self.url(self.friend.pk), {"mine": False}, format="json")
+        other = APIClient()
+        other.force_authenticate(member("someoneelse"))
+        self.assertEqual(other.get(f"/api/singz/take/{self.friend.pk}/post/").status_code, 404)
+        self.assertTrue(token)
+        r = other.post("/api/economy/postz/", {"title": "x", "coach_token": token, "score_visibility": ""}, format="json")
+        self.assertEqual(r.status_code, 400)           # somebody else's detached card is not theirs to attach
+
+    def test_posting_with_the_detached_read_card_works_for_the_member(self):
+        token = T.share_take(self.friend)
+        self.c.post(self.url(self.friend.pk), {"mine": False}, format="json")
+        r = self.c.post("/api/economy/postz/", {"title": "A read", "coach_token": token, "score_visibility": ""}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        from .models import Post
+        self.assertEqual(Post.objects.get(pk=r.data["id"]).score.get("coached_by", ""), "")
 
     def test_the_public_card_stops_naming_the_member_and_names_them_again_when_put_back(self):
         token = T.share_take(self.friend)

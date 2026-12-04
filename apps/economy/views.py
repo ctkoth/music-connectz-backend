@@ -1,6 +1,6 @@
-from datetime import timedelta
-
+import logging
 import re
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.utils import timezone
@@ -55,6 +55,8 @@ from .models import Habit, Wallet
 # The one list of provider names, so the funnel cannot come to disagree
 # with the sign-in buttons about which providers exist.
 from apps.accounts.oauth import provider_requirements
+
+logger = logging.getLogger(__name__)
 
 User = get_user_model()
 VALID_TIERS = {t[0] for t in TIER_CHOICES}
@@ -1630,10 +1632,23 @@ class UploadsView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        u = Upload.objects.create(
-            user=request.user, file=f, name=f.name[:255], size_bytes=f.size,
-            content_type=getattr(f, "content_type", "")[:120],
-        )
+        try:
+            u = Upload.objects.create(
+                user=request.user, file=f, name=f.name[:255], size_bytes=f.size,
+                content_type=getattr(f, "content_type", "")[:120],
+            )
+        except Exception:
+            # A storage backend that RAISES (a full or unmounted disk, a bucket that refuses the write) used to
+            # escape as a bare 500 — "Something went wrong on our side" on the post button, with nothing logged
+            # and nothing said about the file. It is the same failure as a write that lands nowhere, so it gets the
+            # same honest answer, and the cause goes to the log where it can be found.
+            logger.exception("upload: storage refused the write for user %s (%s bytes)", request.user.pk, f.size)
+            return Response(
+                {"detail": "That file didn't save on our side, so nothing was kept or charged. "
+                           "Please try again — if it keeps happening it is ours to fix, not yours.",
+                 **_storage_summary(request.user, m.tier)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         # Say 201 only for a file that is actually in storage. A write that lands
         # nowhere (a disk that was never attached, a full volume, a bucket that
         # took the call and kept nothing) used to answer 201 anyway, and the

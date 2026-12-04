@@ -236,5 +236,7 @@ class CoachResultCardTests(TestCase):
                                                       "difficulty": "builder", "reference": "1"},
                                 format="multipart")
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertFalse(resp.data.get("exports"))
+        # No writer door and no "Post it" of a take (there is no take of theirs) — only the read of somebody
+        # else's track, which says what it is.
+        self.assertEqual([d["key"] for d in resp.data.get("exports") or []], ["post_read"])
         self.assertIsNone(resp.data.get("take_score_id"))

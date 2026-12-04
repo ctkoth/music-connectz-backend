@@ -296,6 +296,14 @@ def share_for(user, token):
         return None, NEEDS_TOKEN
     row = ScoreShare.objects.filter(token=t, user_id=user.id).first()
     if row is None:
+        # A take the member put down as "not me" has its card detached from their handle (`set_mine`), so the
+        # row names nobody. It is still THEIR read — the coach was run on their account and they paid for it —
+        # and it stays postable, as a read of somebody else's work (the card names no performer). Ownership is
+        # proved from their own take row, never from the token alone.
+        from .models import TakeScore
+        if TakeScore.everything.filter(user=user, share_token=t, not_mine=True).exists():
+            row = ScoreShare.objects.filter(token=t, user__isnull=True).first()
+    if row is None:
         return None, NOT_YOURS
     payload = row.payload if isinstance(row.payload, dict) else {}
     if not _is_int(payload.get("score")) or row.app_key.lower() not in INSTRUMENTS:

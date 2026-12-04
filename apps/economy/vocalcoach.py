@@ -1872,7 +1872,12 @@ class SingZCoachView(APIView):
         charged = _bill(request.user,
                         note=f"{profile_for_app(self.app_key)['label']} Radar read — AI",
                         count_daily=True)
+        from . import readpost
+        read_door = readpost.door(request.user, self.app_key, payload,
+                                  {"kind": "post", "post_id": post.id, "title": post.title,
+                                   "author": post.author.username})
         return Response({**payload, "cost_cents": charged, "energy_cost": energy_cost,
+                         "exports": [read_door] if read_door else [],
                          "reference": True, "radar": True, "saved": False,
                          "take_score_id": None, "share_url": "", "saved_to_post": False,
                          "source": "post", "post_id": post.id, "post_title": post.title,
@@ -1909,7 +1914,12 @@ class SingZCoachView(APIView):
         charged = _bill(request.user,
                         note=f"{profile_for_app(self.app_key)['label']} Reference listen — AI",
                         count_daily=True)
+        from . import readpost
+        src = ({"kind": "link", "url": link.get("url"), "label": link.get("title")} if link
+               else {"kind": "file", "label": (getattr(f, "name", "") or "").rsplit(".", 1)[0]})
+        read_door = readpost.door(request.user, self.app_key, payload, src)
         return Response({**payload, "cost_cents": charged, "reference": True,
+                         "exports": [read_door] if read_door else [],
                          "saved": False, "take_score_id": None, "share_url": ""})
 
     def _take_from_post(self, request):

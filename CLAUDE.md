@@ -4240,3 +4240,46 @@ arithmetic over the member's own lines, no score and no advice, and it spends an
 - **Cost, said on screen:** limits have no history, so past months are measured against today's limit — change a limit and what was carried recomputes.
 - **The limit endpoint grew a flag, not a behaviour**: `PUT budgetz/limit/ {category, amount?, rollover?}`. `rollover` alone toggles the flag and needs a limit to exist; an
   amount alone leaves rollover as it was; junk (`"maybe"`) is a 400 rather than a guess; a body with neither is a 400 (it used to clear the limit silently).
+
+## JournalZ wave 1: several journals, and stars
+
+`Journal` + `JournalEntry.journal` / `.starred` (migration 0276, additive), `GET/POST /journalz/journals/`, `DELETE /journalz/journals/<id>/`,
+`?journal=main|<id>` and `?starred=1` on the list and the export, and `shelves` on the list read.
+
+- **A journal is a shelf, not a lock.** Visibility stays on the entry, private by default, so making a journal can never widen anything. Filing
+  and starring are the author's housekeeping: `entry_dict` serves `journal` and `starred` only to the author, never to somebody an entry was
+  shared with.
+- **The main journal is not a row.** An entry with no journal is in it, so no entry needed a backfill, and `journal` is `SET_NULL`: deleting a
+  journal files its entries back in the main one and says how many moved. Nothing a member wrote is deleted by tidying shelves.
+- **How many is the plan's** (`TIER_LIMITS["journals"]`: Free 3, Premium 6, StatZ 12, beside the main one; a LadderZ row). Over the count every
+  journal stays and stays editable; only a NEW one is refused, with what the tiers above hold read from the same number the gate reads.
+- **A shelf that is not yours is a 400 before anything is written**, including on an edit, so the rest of that edit does not save either. A junk
+  `?journal=` is a 400 rather than "everything", which would read as if it held everything. Names are cleaned, unique per member
+  (case-insensitive, a DB constraint as well as a check) and never "Main journal".
+- **Stars are not a rating.** Nothing reads a star but the filter, the export (a ⭐ and the journal's name) and the account export, which now
+  carries both columns (it is a data right: an export that dropped the filing would hand back a flatter diary than was written).
+- **Found on the way: the journal Export had never worked.** The button sent `?format=md`; DRF reads `?format=` itself and answers 404 to a renderer
+  it does not have, so the view never ran. The parameter is `file` now (the Parcel and BudgetZ exports already learned this); `?format=md` is pinned
+  as a 404 in a test so nobody "fixes" it back.
+
+## A read of somebody else's track can be posted, and a "not me" take still can
+
+A member scored a video of a singer on Reddit to show the singer, marked the take "not me" so it would not touch their scores — and then could not
+post it: "Post it" answered "Not found." and "Post with the coach's read" failed. Both were this file's own rules working against the reason the member did it.
+
+- **A left-out take is postable** (`TakePostView` reads `TakeScore.everything`; `coachshare.share_for` accepts the card that `set_mine` detached from the
+  member's handle, proved from their own take row, never from the token alone). It posts as **a read of somebody else's track**: the description opens
+  with `NOT_MINE_POST_LINE`, the card names no performer, and the door's note says so before the press. Posting measures nothing of theirs — the take
+  is still out of every score. Sharing it AS THE MEMBER'S (`share/`) stays shut, because that card would name them.
+- **`share_take` writes through `everything`.** `objects` skips a left-out take, so `.update(share_token=…)` silently saved nothing and the next call
+  minted a second card; a left-out take's card is minted with no user.
+- **A reference listen, a Radar read and a linked video get "Post this read"** (`readpost.py`). They are still recorded as nothing of the member's, so
+  the door carries a SIGNED SNAPSHOT (score, verdict, what it does well, where it came from) bound to the member and the coach, good for a day, and the
+  post is built from that token alone — a request cannot carry a score the coach did not give. The GET previews the exact text; the POST goes through
+  `postz.create_post` like every post (one of the day's submissions).
+- **What it deliberately does not do:** carry the other person's recording, or tag them. A stranger's work next to a number is allowed; notifying them
+  about it on a member's behalf is not ours to do. A PostZ source is named and a YouTube source linked (rebuilt from its id), nothing more.
+- **The upload's storage `raise` is a 503 now.** `UploadsView.post` answered only a write that landed nowhere; a backend that RAISED (full or unmounted
+  disk, a bucket refusing the write) escaped as a bare 500 — "Something went wrong on our side" on the post button, nothing logged. It is the same
+  honest 503 ("nothing was kept or charged") and the cause is logged. **That was the likely cause of the 500 in the screenshot, not a reproduced one:**
+  the failing step had no "your file is uploaded" suffix, so it was the upload; production logs would say what the storage actually raised.
