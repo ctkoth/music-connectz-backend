@@ -1743,7 +1743,15 @@ class SingZCoachView(APIView):
             from .crosspost import coach_price
             _writer = takescorez.writer_door(_row, profile_for_app(self.app_key)["label"],
                                              price=coach_price(request.user))
-            out["exports"] = [_writer] if _writer else []
+            # "Post it" leads: the member just got a score and the next thing they want is to put it
+            # somewhere. It is the history's own door (free, the member ticks what goes in), so the
+            # fresh result and the history row cannot disagree about what posting does.
+            _doors = []
+            if _row.overall is not None:
+                _doors.append(takescorez.post_take_door(_row))
+            if _writer:
+                _doors.append(_writer)
+            out["exports"] = _doors
         if _share and _row is not None:
             # Remember the link ON the take, so sharing it later from the history
             # hands back this same card instead of minting a second one.

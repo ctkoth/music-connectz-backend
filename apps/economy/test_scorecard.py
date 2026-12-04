@@ -220,8 +220,11 @@ class CoachResultCardTests(TestCase):
                                 format="multipart")
         self.assertEqual(resp.status_code, 200, resp.content)
         doors = resp.data["exports"]
-        self.assertEqual([d["key"] for d in doors], ["sentencez"])
-        door = doors[0]
+        # "Post it" leads (free, same door the history row carries), then the writer.
+        self.assertEqual([d["key"] for d in doors], ["post_take", "sentencez"])
+        self.assertEqual(doors[0]["id"], resp.data["take_score_id"])
+        self.assertIsNone(doors[0]["cost"])
+        door = doors[1]
         self.assertEqual(door["carry"]["take_id"], resp.data["take_score_id"])
         self.assertEqual(door["cost"]["resource"], "promptz")            # on the door, before the press
         self.assertIn("Score the AI coach gave this take: 7.3/10", door["carry"]["facts"])

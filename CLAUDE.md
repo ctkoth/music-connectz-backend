@@ -4181,3 +4181,12 @@ link is StatZ's, as before.
 - **A day a month doesn't have is that month's last day** (the 31st in April is the 30th); weekly rules fall on a weekday (0 Monday).
   Deleting a rule keeps every line it made. At most `MAX_RULES` (50) rules, the engine's bound — not a tier number, so no LadderZ row.
 - Spends and earns nothing (`FreeTests` fails if the module names a spend primitive). Tested on SQLite and Postgres.
+
+## A fresh coach result offers "Post it" first, the same door the history row has
+
+Before this the result's `exports` carried only the writer's door, and "Post it — score & feedback" (`takescorez.post_take_door`, kind
+`post_take`) lived only on the history row — so a member who had just scored a take and wanted to put it somewhere had to leave the result
+and find the take in the history. `vocalcoach` now puts that door FIRST in `exports` when the take was scored (`overall` is not None), then the
+writer's. It is the history's own door, not a second one: free, the member ticks what goes in, one of the day's submissions, and its note says
+before the press whether the recording goes with it (a take is playable by link only when it was kept). A reference listen and a radar read still
+record nothing, so they have no take to post and get no door — a post of somebody else's performance, scored under the member's name, is not built.
