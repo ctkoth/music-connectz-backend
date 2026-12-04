@@ -4126,3 +4126,32 @@ and `GET /api/economy/parcel/export/?file=csv|json&days=…` (answers `{filename
   untracked campaign leaves the click cells blank rather than 0. Nobody's username or address is in either file.
 - **The file parameter is `file`, not `format`.** DRF reads `?format=` itself and answers 404 to a renderer it does not have (csv).
 - Each row carries `open_in` back to the composer (cross-pollination); the screen lands on `parcel-compose`.
+
+## BudgetZ wave 1: fix a line, bring a bank's file in by hand, take it all out, and see this month against last
+
+`budgetz.py`, no migration (everything rides the existing `BudgetLine`). `PATCH budgetz/line/<id>/`, `POST budgetz/import/`,
+`GET budgetz/export/?file=csv|json&month=YYYY-MM|all`, `GET budgetz/compare/?month=`, and `q` / `category` / `kind` on the
+main GET. Free at every tier and spends nothing (a test fails if the module names a spend primitive); only the Stripe bank
+link is StatZ's, as before.
+
+- **A line you typed is yours to change in full; a line that ARRIVED keeps its amount, date and direction.** Bank, CSV and
+  Music ConnectZ lines can be re-filed (category) and re-noted, nothing else (400 with `ARRIVED_NOTE`). A total that no longer
+  matches the bank is not a budget, and the bank sync used to file every line under "Other" with no way to fix it. A move into a
+  month already at `MAX_LINES_PER_MONTH` is refused.
+- **CSV import always previews first** (`dry` defaults true; only `dry: false` adds). The preview names how many were read, how
+  many are new, how many are already in, the money in and out, the first eight lines as parsed, and which way the signs were read
+  (`negative_is_expense`, one switch). A bank that writes spending as positive numbers is caught before 400 lines are filed
+  backwards. Rows it could not read are counted and named (`rejected`, first 20) — never dropped quietly.
+- **A re-import never doubles, and two real $4 coffees stay two.** `ext_id` is a hash of date, signed amount and note plus the
+  row's count within the file. Cost, said on screen: a line you delete comes back if the same file is imported again, the same
+  as a bank line.
+- **Dates**: ISO is read as ISO; anything else as US month/day/year (shown in the preview so a wrong guess is visible). Years
+  outside 1990..next year are refused. Columns are found by name (date; amount, or debit and credit; description; category), so
+  there is no mapping screen. A header row is required. 500 KB and 2000 rows per import, said when exceeded.
+- **Export is the import's own columns**, so a file leaves and comes back. A cell that starts like a formula is made a literal
+  through `takescorez._csv_safe` (a note is text from a bank). Stored text is NOT altered on import, only on the way out. The
+  parameter is `file`, not `format` (DRF answers 404 to `?format=csv`).
+- **Compare is subtraction, and `prev` is None when last month has nothing in it** — a comparison against an empty month is not a
+  comparison. Categories are ordered by the size of the move, either direction. The note says higher is not good or bad.
+- **Search narrows the lines, never the totals.** In / out / left are the month's whatever is being looked for; the response says
+  how many lines matched out of how many.
