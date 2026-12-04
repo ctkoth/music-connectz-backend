@@ -1112,7 +1112,7 @@ def _report(user, days_raw=None, now=None):
         "note": REPORT_NOTE, "cost": REPORT_COST,
         "exports": [{"format": "csv", "label": "Spreadsheet (.csv)"}, {"format": "json", "label": "Data (.json)"}],
         "export_note": f"One row per sent campaign in this window, up to {EXPORT_CAP}. Counts only: no names, no "
-                       "addresses. Free.",
+                       "addresses.",
     }
     if days is not None:
         out["unit"], out["buckets"] = _buckets(rows, days, now)
