@@ -988,6 +988,38 @@ def left_out(user, app_key, limit=50):
              "left_out_at": r.not_mine_at.isoformat() if r.not_mine_at else None} for r in rows]
 
 
+OTHER_WORK_LABEL = "Other's work"
+OTHER_WORK_NOTE = ("Somebody else's performance, put down as \"not me\". It is here so you can open it again, but it never counts "
+                   "in your history, best score, progress, ratings or badges.")
+# The doors that still make sense for somebody else's work: take the read somewhere, post it as a read of THEIR track, keep
+# a copy. Share-as-mine, the promo writers and the lyric fixers are about the member's own performance, so they are not offered.
+OTHER_WORK_DOORS = {"postz", "messagez", "journalz", "post_take", "download", "viewz"}
+
+
+def other_takes(user, app_key, price=None, limit=50):
+    """The takes the member put down as "not me", as full history rows labelled `other: true` — so a read of somebody
+    else's work can be opened again (score, every part, the coach's read, the doors) without ever touching a measurement.
+    They are NOT in `takes`, the total, the personal best, the trend or any rating: those read `TakeScore.objects`."""
+    label = profile_for_app(app_key)["label"]
+    out = []
+    qs = (TakeScore.everything.filter(user=user, app_key=app_key, not_mine=True)
+          .select_related("upload").order_by("-created_at")[:limit])
+    for t in qs:
+        row = take_row(t, label, price, None, None, None)
+        row["other"] = True
+        row["other_label"] = OTHER_WORK_LABEL
+        row["other_note"] = OTHER_WORK_NOTE
+        row["pb"] = False
+        row["range_check"] = None
+        row["lessons"] = None
+        row["exports"] = [e for e in row["exports"] if (e.get("key") in OTHER_WORK_DOORS or e.get("kind") in OTHER_WORK_DOORS)]
+        row["exports"].append({"key": "mine_again", "kind": "mine_again", "label": "It's mine \u2014 count it again",
+                               "tab": app_key, "target": "", "id": t.pk, "carry": {}, "cost": None,
+                               "note": "Free. It goes back into your history, best score, progress and ratings."})
+        out.append(row)
+    return out
+
+
 def post_take_door(take):
     """"Post it": the take as a PostZ post that plays, with its score and the coach's feedback.
 
@@ -1446,6 +1478,8 @@ def _progress(user, app_key, limit):
         },
         "takes": [take_row(t, prof["label"], price, best, lessons_ctx, usual) for t in takes],
         "left_out": left_out(user, app_key), "left_out_note": LEFT_OUT_NOTE,
+        # The same takes as full, openable rows labelled other's work (never counted in anything above).
+        "other_takes": other_takes(user, app_key, price),
         # The platforms a take's post or caption can be hashtagged for, served with the take list.
         "hashtag_platforms": hashtag_platform_list(),
         # The number a "beat it tomorrow" nudge points at: the member's best overall on this
@@ -1674,7 +1708,8 @@ class TakeDownloadView(APIView):
     app_key = "singz"
 
     def get(self, request, pk):
-        take = TakeScore.objects.filter(pk=pk, user=request.user, app_key=self.app_key).first()
+        # `everything`: a read of somebody else's work (put down as "not me") is still the member's own file to keep.
+        take = TakeScore.everything.filter(pk=pk, user=request.user, app_key=self.app_key).first()
         if not take:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         label = profile_for_app(self.app_key)["label"]

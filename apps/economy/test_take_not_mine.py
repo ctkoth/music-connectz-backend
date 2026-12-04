@@ -136,3 +136,41 @@ class NotMineTests(TestCase):
         src = inspect.getsource(T.set_mine) + inspect.getsource(T.TakeMineView)
         for word in ("spend_spinaz", "award_spinaz", "award_energy", "charge_ai_usage", "_bill"):
             self.assertNotIn(word, src)
+
+
+class OtherWorkOpensAgainTests(TestCase):
+    """A read of somebody else's work stays openable — labelled, with its doors — and never counts."""
+    def setUp(self):
+        self.u = member("otherwork")
+        self.c = APIClient()
+        self.c.force_authenticate(self.u)
+        self.mine = scored(self.u, pitch=6, tone=6)
+        self.friend = scored(self.u, pitch=10, tone=10)
+        TakeScore.objects.filter(pk=self.friend.pk).update(read={"verdict": "Big voice.", "strengths": ["Tone"], "fixes": ["Breath"], "exact": 9.6})
+        self.c.post(f"/api/singz/take/{self.friend.pk}/mine/", {"mine": False}, format="json")
+
+    def test_it_is_served_as_a_full_labelled_row_and_not_in_the_history(self):
+        p = self.c.get("/api/singz/progress/?takes=all").data
+        self.assertEqual([t["id"] for t in p["takes"]], [self.mine.pk])          # history is only the member's own
+        self.assertEqual(p["total_takes"], 1)
+        self.assertEqual(p["personal_best"], 6)                                   # the friend's 10 is not their best
+        row = p["other_takes"][0]
+        self.assertEqual(row["id"], self.friend.pk)
+        self.assertTrue(row["other"])
+        self.assertEqual(row["other_label"], "Other's work")
+        self.assertEqual(row["read"]["verdict"], "Big voice.")
+        self.assertFalse(row["pb"])
+
+    def test_the_doors_are_the_ones_that_make_sense_for_somebody_elses_work(self):
+        row = self.c.get("/api/singz/progress/").data["other_takes"][0]
+        keys = {(e.get("key"), e.get("kind")) for e in row["exports"]}
+        flat = {x for pair in keys for x in pair}
+        for bad in ("share", "promo", "not_mine"):
+            self.assertNotIn(bad, flat)
+        self.assertIn("post_take", flat)
+        self.assertIn("mine_again", flat)
+
+    def test_it_can_be_downloaded_and_posted(self):
+        self.assertEqual(self.c.get(f"/api/singz/take/{self.friend.pk}/download/").status_code, 200)
+        r = self.c.post(f"/api/singz/take/{self.friend.pk}/post/", {"recording": False}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)

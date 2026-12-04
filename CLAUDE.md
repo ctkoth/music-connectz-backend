@@ -4283,3 +4283,13 @@ post it: "Post it" answered "Not found." and "Post with the coach's read" failed
   disk, a bucket refusing the write) escaped as a bare 500 — "Something went wrong on our side" on the post button, nothing logged. It is the same
   honest 503 ("nothing was kept or charged") and the cause is logged. **That was the likely cause of the 500 in the screenshot, not a reproduced one:**
   the failing step had no "your file is uploaded" suffix, so it was the upload; production logs would say what the storage actually raised.
+
+## Other's work: a "not me" take is served as a full, labelled row — and still counts for nothing
+
+Corey: show other people's scores in the history so they can be opened again, labelled "other's work", and don't affect the score.
+`takescorez.other_takes` returns the member's left-out takes as `take_row`s with `other: true`, `other_label` ("Other's work") and
+`other_note`, as `other_takes` on progress. They are never in `takes`, `total_takes`, `personal_best`, the trend or any rating — those
+read `TakeScore.objects`, which skips `not_mine`. `pb` and `range_check` are forced off. Only `OTHER_WORK_DOORS` (draft a post, message,
+journal, post it, download, link results) are served, plus a `mine_again` door; share-as-mine, the promo writers, the lyric fixers and the
+"is this you?" question are about the member's own performance and are not. The download of a take reads `everything`, so a read of somebody
+else's work can be kept as a file. `left_out` stays for older clients.
