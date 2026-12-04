@@ -4293,3 +4293,20 @@ read `TakeScore.objects`, which skips `not_mine`. `pb` and `range_check` are for
 journal, post it, download, link results) are served, plus a `mine_again` door; share-as-mine, the promo writers, the lyric fixers and the
 "is this you?" question are about the member's own performance and are not. The download of a take reads `everything`, so a read of somebody
 else's work can be kept as a file. `left_out` stays for older clients.
+
+## JournalZ wave 2: a calendar, counts, and a tag manager — and words written is not counted
+
+`journalz_insight.py`, no migration (it reads and rewrites rows that exist). `GET journalz/calendar/?month=YYYY-MM[&journal=]`,
+`GET journalz/stats/[?journal=]`, `GET journalz/tags/`, `POST journalz/tags/`. Free at every tier, own entries only, and a junk `month` or
+`journal` is a 400 rather than "this month" or "everything".
+
+- **A dot is a count, never a verdict.** The calendar gives `{day, count, starred}` and `prev` / `next` (the nearest other months that have
+  any entry, so history is walkable without paging through empty ones). Stats are tallies of what happened — entries, days kept, the mood the
+  member PICKED (an entry with no mood is `mood_unset`, not "OK"), tags typed, the current and **longest streak** (days turned up).
+- **Words written is deliberately not counted**, and a test fails if the module computes a body length: it is the cheapest number in a diary to
+  produce without writing anything worth reading, and a figure built on it teaches padding. Same line as "Nothing scores a journal entry".
+- **The tag manager is preview-first.** `POST` with `dry` absent or true only COUNTS (`entries`, `shared`, `merged`, plus a `summary` sentence);
+  `dry: false` applies. A rename never grows an entry's tag list (an entry that already has the target keeps one copy), so the tier's
+  tags-per-entry ceiling cannot be crossed by a merge. It does NOT set `edited_at`: a label changed, not the words, and an entry shared as a post
+  must not read "edited" for housekeeping. Delete removes the word only. Shared entries change too, and the preview says how many.
+- `GET journalz/tags/` is every tag, uncapped; the list view's own `tags` stays the top 40.
