@@ -8648,6 +8648,10 @@ class BudgetLimit(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_limits")
     category = models.CharField(max_length=40)
     monthly_cents = models.PositiveIntegerField()
+    # Rollover (BudgetZ wave 3): what is not used of this limit is added to next month's. `rollover_since` is the first of the month
+    # it was turned on in, so it starts from now and never reaches back into months the member did not ask about.
+    rollover = models.BooleanField(default=False)
+    rollover_since = models.DateField(null=True, blank=True)
 
     class Meta:
         unique_together = ("user", "category")

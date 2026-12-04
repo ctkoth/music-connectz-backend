@@ -45,7 +45,8 @@ import json
 import re
 
 from django.conf import settings
-from django.db.models import Sum
+from django.db.models import Count, Sum
+from django.db.models.functions import TruncMonth
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -88,6 +89,45 @@ def _cents(raw):
     return v if 0 < v <= MAX_CENTS else None
 
 
+def _today():
+    return dt.date.today()
+
+
+def _add_months(first, n):
+    """The first of the month n months from `first` (negative goes back)."""
+    i = first.year * 12 + (first.month - 1) + n
+    return dt.date(i // 12, i % 12 + 1, 1)
+
+
+ROLLOVER_MAX_MONTHS = 12
+ROLLOVER_NOTE = ("Carry unspent to next month: what you didn't use of this limit is added to next month's. Overspending is not "
+                 "taken off. It starts from the month you turn it on and never reaches back, past months are measured against "
+                 "today's limit, and it looks back at most 12 months.")
+
+
+def _carried(user, first, rows):
+    """What each rollover category carries INTO `first`: for every month from when it was turned on up to (not including) this one,
+    whatever was left of the limit, never below zero. A month with nothing spent carries the whole limit. Arithmetic over the
+    member's own lines, one query for all of them."""
+    live = [r for r in rows if r.rollover and r.rollover_since and r.rollover_since < first]
+    if not live:
+        return {}
+    start = max(min(r.rollover_since for r in live), _add_months(first, -ROLLOVER_MAX_MONTHS))
+    spent = {}
+    for row in (BudgetLine.objects.filter(user=user, kind="expense", category__in=[r.category for r in live], on__gte=start, on__lt=first)
+                .annotate(m=TruncMonth("on")).values("m", "category").annotate(total=Sum("amount_cents"))):
+        spent[(row["category"], row["m"].isoformat()[:7])] = row["total"]
+    out = {}
+    for r in live:
+        k = max(r.rollover_since, _add_months(first, -ROLLOVER_MAX_MONTHS))
+        total = 0
+        while k < first:
+            total += max(0, r.monthly_cents - spent.get((r.category, k.isoformat()[:7]), 0))
+            k = _add_months(k, 1)
+        out[r.category] = total
+    return out
+
+
 def summary(user, first):
     lo, hi = _bounds(first)
     lines = list(BudgetLine.objects.filter(user=user, on__gte=lo, on__lt=hi)[:MAX_LINES_PER_MONTH])
@@ -96,13 +136,22 @@ def summary(user, first):
     for l in lines:
         if l.kind == "expense":
             spent_by[l.category] = spent_by.get(l.category, 0) + l.amount_cents
-    limits = dict(BudgetLimit.objects.filter(user=user).values_list("category", "monthly_cents"))
+    lrows = list(BudgetLimit.objects.filter(user=user))
+    limits = {r.category: r.monthly_cents for r in lrows}
+    rolls = {r.category: r.rollover for r in lrows}
+    carried = _carried(user, first, lrows)
     names = list(dict.fromkeys(list(limits) + list(spent_by) + DEFAULT_CATEGORIES))
-    cats = [{"category": n, "limit_cents": limits.get(n), "spent_cents": spent_by.get(n, 0),
-             "over": limits.get(n) is not None and spent_by.get(n, 0) > limits[n]} for n in names]
+    cats = []
+    for n in names:
+        lim = limits.get(n)
+        avail = None if lim is None else lim + carried.get(n, 0)
+        cats.append({"category": n, "limit_cents": lim, "spent_cents": spent_by.get(n, 0),
+                     "rollover": bool(rolls.get(n)), "carried_cents": carried.get(n, 0) if rolls.get(n) else 0,
+                     "available_cents": avail,
+                     "over": avail is not None and spent_by.get(n, 0) > avail})
     spent = sum(spent_by.values())
     return {"month": first.strftime("%Y-%m"), "income_cents": income, "spent_cents": spent,
-            "left_cents": income - spent, "categories": cats,
+            "left_cents": income - spent, "categories": cats, "rollover_note": ROLLOVER_NOTE,
             "lines": [{"id": l.id, "kind": l.kind, "category": l.category, "amount_cents": l.amount_cents,
                        "on": l.on.isoformat(), "note": l.note, "source": l.source} for l in lines],
             "banks": [{"id": b.id, "label": b.label} for b in BudgetBank.objects.filter(user=user)],
@@ -446,21 +495,87 @@ class BudgetLineView(APIView):
 
 
 class BudgetLimitView(APIView):
-    """PUT {category, amount} — set a monthly limit; amount 0 or blank clears it."""
+    """PUT {category, amount?, rollover?} — set a monthly limit (amount 0 or blank clears it), and/or turn rollover on or off for it.
+
+    `rollover` alone changes only the flag and needs a limit to exist. Turning it on starts it from this month: it never reaches back."""
     permission_classes = [IsAuthenticated]
 
     def put(self, request):
-        cat = _cat((request.data or {}).get("category"))
-        raw = (request.data or {}).get("amount")
-        if raw in (None, "", 0, "0"):
-            BudgetLimit.objects.filter(user=request.user, category=cat).delete()
-        else:
-            cents = _cents(raw)
-            if cents is None:
-                return Response({"detail": "Enter an amount above zero, or leave it blank to clear."},
+        data = request.data or {}
+        cat = _cat(data.get("category"))
+        has_amount = "amount" in data
+        roll = data.get("rollover") if "rollover" in data else None
+        if isinstance(roll, str):
+            roll = {"1": True, "true": True, "yes": True, "0": False, "false": False, "no": False}.get(roll.strip().lower())
+        if "rollover" in data and not isinstance(roll, bool):
+            return Response({"detail": "Say whether to carry unspent over (rollover: true or false)."}, status=status.HTTP_400_BAD_REQUEST)
+        if has_amount:
+            raw = data.get("amount")
+            if raw in (None, "", 0, "0"):
+                BudgetLimit.objects.filter(user=request.user, category=cat).delete()
+            else:
+                cents = _cents(raw)
+                if cents is None:
+                    return Response({"detail": "Enter an amount above zero, or leave it blank to clear."},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                BudgetLimit.objects.update_or_create(user=request.user, category=cat, defaults={"monthly_cents": cents})
+        elif roll is None:
+            return Response({"detail": "Enter an amount above zero, or leave it blank to clear."}, status=status.HTTP_400_BAD_REQUEST)
+        if roll is not None:
+            row = BudgetLimit.objects.filter(user=request.user, category=cat).first()
+            if not row:
+                return Response({"detail": "Set a limit for this category first; rollover carries what is left of it."},
                                 status=status.HTTP_400_BAD_REQUEST)
-            BudgetLimit.objects.update_or_create(user=request.user, category=cat, defaults={"monthly_cents": cents})
+            if roll and not row.rollover:
+                row.rollover, row.rollover_since = True, _today().replace(day=1)
+            elif not roll:
+                row.rollover, row.rollover_since = False, None
+            row.save(update_fields=["rollover", "rollover_since"])
         return Response(summary(request.user, _month(request.query_params.get("month"))))
+
+
+TREND_CHOICES = (3, 6, 12)
+TRENDS_NOTE = ("Plain addition of the lines you entered or imported, month by month. More or less is not good or bad: a gig month and a "
+               "quiet month are different months. A month with nothing in it is not counted as spending nothing when averaging.")
+
+
+def trends(user, first, months):
+    """The last `months` months ending at `first`: each month's in / out / left, and every category's spending per month.
+    One grouped query. Arithmetic only: no score, no advice, and an average only over months that had any lines."""
+    months = months if months in TREND_CHOICES else 6
+    start = _add_months(first, -(months - 1))
+    end = _add_months(first, 1)
+    keys = [_add_months(start, i).isoformat()[:7] for i in range(months)]
+    cell = {}
+    for r in (BudgetLine.objects.filter(user=user, on__gte=start, on__lt=end).annotate(m=TruncMonth("on"))
+              .values("m", "kind", "category").annotate(total=Sum("amount_cents"), n=Count("id"))):
+        cell[(r["m"].isoformat()[:7], r["kind"], r["category"])] = (r["total"], r["n"])
+    per_month = []
+    for k in keys:
+        inc = sum(v[0] for (m, kind, _c), v in cell.items() if m == k and kind == "income")
+        out = sum(v[0] for (m, kind, _c), v in cell.items() if m == k and kind == "expense")
+        n = sum(v[1] for (m, _k, _c), v in cell.items() if m == k)
+        per_month.append({"month": k, "income_cents": inc, "spent_cents": out, "left_cents": inc - out, "lines_n": n})
+    active = sum(1 for m in per_month if m["lines_n"])
+    cats = sorted({c for (_m, kind, c) in cell if kind == "expense"})
+    rows = []
+    for c in cats:
+        by = [cell.get((k, "expense", c), (0, 0))[0] for k in keys]
+        rows.append({"category": c, "by_month": by, "total_cents": sum(by)})
+    rows.sort(key=lambda r: (-r["total_cents"], r["category"]))
+    return {"months": keys, "months_n": months, "choices": list(TREND_CHOICES), "totals": per_month,
+            "active_months": active, "categories": rows, "note": TRENDS_NOTE}
+
+
+class BudgetTrendsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            n = int(request.query_params.get("months") or 6)
+        except (TypeError, ValueError):
+            n = 6
+        return Response(trends(request.user, _month(request.query_params.get("month")), n))
 
 
 def _stripe():

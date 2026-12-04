@@ -10,7 +10,7 @@ from .questz import QuestBoardView, QuestClaimView
 from .journalz import (JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
 from .embedplays import EmbedPlayView
-from .budgetz import (BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
+from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
 from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
                             BudgetRuleView, BudgetRulesView)
@@ -556,6 +556,7 @@ urlpatterns = [
     path("budgetz/", BudgetView.as_view(), name="economy-budgetz"),
     path("budgetz/line/<int:pk>/", BudgetLineView.as_view(), name="economy-budgetz-line"),
     path("budgetz/compare/", BudgetCompareView.as_view(), name="economy-budgetz-compare"),
+    path("budgetz/trends/", BudgetTrendsView.as_view(), name="economy-budgetz-trends"),
     path("budgetz/export/", BudgetExportView.as_view(), name="economy-budgetz-export"),
     path("budgetz/import/", BudgetImportView.as_view(), name="economy-budgetz-import"),
     path("budgetz/rules/", BudgetRulesView.as_view(), name="economy-budgetz-rules"),

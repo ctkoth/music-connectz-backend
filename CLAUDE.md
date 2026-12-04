@@ -4224,3 +4224,19 @@ Corey: if a member posts a take in a different range, assume it is not them and 
   per-row query), so it can be answered later.
 - **The answers are the existing ones.** No = `POST take/<id>/mine/ {mine: false}` (Not me); Yes = `{mine: true}`, which also sets `TakeScore.range_ok` (migration 0274)
   so the same take is never asked twice. The question's `note` says it is a guess, not proof, and what each answer does.
+
+## BudgetZ wave 3: trends over months, and rollover on a category limit
+
+`budgetz.trends` / `GET budgetz/trends/?months=3|6|12&month=` and `BudgetLimit.rollover` + `rollover_since` (migration 0275, additive). Free at every tier,
+arithmetic over the member's own lines, no score and no advice, and it spends and earns nothing (a test fails if it names a spend primitive).
+
+- **Trends are plain addition, month by month**: each month's in / out / left and every category's spending per month, one grouped query however many lines
+  (pinned). Every month in the window is present, so a quiet month is a visible zero. An average is only over months that had lines (`active_months`): a month
+  with nothing entered is not a month of spending nothing. A junk window is six. The note says more or less is not good or bad.
+- **Rollover is the member's declaration per limit**, and it starts from the month it is turned on (`rollover_since`), never reaching back into months nobody asked
+  about. What is not used of the limit is added to next month's; **overspending is NOT taken off** (a bad month does not become a debt in the next one); a month with
+  nothing spent carries the whole limit; it looks back at most 12 months. `carried_cents` and `available_cents` are on every category row and `over` is measured against
+  what is AVAILABLE, so a category is not flagged over for spending money it had carried in.
+- **Cost, said on screen:** limits have no history, so past months are measured against today's limit — change a limit and what was carried recomputes.
+- **The limit endpoint grew a flag, not a behaviour**: `PUT budgetz/limit/ {category, amount?, rollover?}`. `rollover` alone toggles the flag and needs a limit to exist; an
+  amount alone leaves rollover as it was; junk (`"maybe"`) is a 400 rather than a guess; a body with neither is a 400 (it used to clear the limit silently).
