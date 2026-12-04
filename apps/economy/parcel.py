@@ -107,7 +107,7 @@ from rest_framework.views import APIView
 from .catalog import PARCEL_PER_WEEK, TIER_LIMITS, over_char_limit
 from .models import (
     CollabParticipant, Follow, Message, Notification, ParcelCampaign, ParcelClick, ParcelGroup, ParcelGroupMember,
-    ParcelLink, ParcelTemplate, Post, SocialComment, UserPreferences, blocked_user_ids, membership_for,
+    ParcelLink, ParcelSequence, ParcelTemplate, Post, SocialComment, UserPreferences, blocked_user_ids, membership_for,
 )
 
 User = get_user_model()
@@ -982,6 +982,216 @@ class ParcelGroupDetailView(APIView):
             return Response({"detail": "That isn't one of your groups."}, status=status.HTTP_404_NOT_FOUND)
         g.delete()
         return Response({"groups": groups_payload(request.user), "group_limit": group_limit(request.user)})
+
+
+# ---- Wave 5: reports and exports. Counts of people, never who; nothing here writes or spends. ----
+
+REPORT_DAYS = (7, 30, 90)
+REPORT_DEFAULT_DAYS = 30
+REPORT_CAMPAIGN_CAP = 50        # rows listed on the screen; the export carries every one in the window up to EXPORT_CAP
+EXPORT_CAP = 500
+BEST_MIN_REACHED = 30           # people a campaign must have reached before it may be named "best"
+REPORT_NOTE = ("These are counts of people, never who. A click is a person opening a link in your DM or email, once "
+               "each. There is no open rate (that needs a hidden tracking image) and links in the public post are "
+               "not counted. Dates are the server's (UTC).")
+BEST_NOTE = (f"Named only from campaigns that reached at least {BEST_MIN_REACHED} people and carried a link. It is "
+             "which one was clicked most, not which was best written: a link people want and a subject line people "
+             "like are different things, and one send is not a trend.")
+FOLLOW_NOTE = ("Gained is followers whose follow is dated in the window. Followers who left are not recorded, so "
+               "nothing here is a net figure, and a new follower is never credited to a campaign.")
+REPORT_COST = "Free — reading your results spends nothing and sends nothing."
+
+
+def _window(raw):
+    """(days or None for 'all', since datetime or None). Anything unreadable is the default."""
+    if str(raw or "").lower() == "all":
+        return None, None
+    try:
+        days = int(raw)
+    except (TypeError, ValueError):
+        days = REPORT_DEFAULT_DAYS
+    if days not in REPORT_DAYS:
+        days = REPORT_DEFAULT_DAYS
+    return days, timezone.now() - timedelta(days=days)
+
+
+def _reached(c):
+    """People the DMs and emails reached. A DM goes to the whole audience and an email only to some of it, so the
+    larger of the two is how many different people had a link put in front of them."""
+    return max(c.messaged or 0, c.emailed or 0)
+
+
+def _audience_names(user, campaigns):
+    names = {}
+    gids = {int(c.audience.split(":", 1)[1]) for c in campaigns
+            if c.audience.startswith("group:") and c.audience.split(":", 1)[1].isdigit()}
+    found = dict(ParcelGroup.objects.filter(user=user, id__in=gids).values_list("id", "name")) if gids else {}
+    for c in campaigns:
+        a = c.audience
+        if a in AUDIENCE_INFO:
+            names[a] = AUDIENCE_INFO[a][0]
+        elif a.startswith("group:"):
+            gid = int(a.split(":", 1)[1]) if a.split(":", 1)[1].isdigit() else 0
+            names[a] = f"Group: {found[gid]}" if gid in found else "A group (since deleted)"
+        else:
+            names[a] = a
+    return names
+
+
+def _row(c, res, names):
+    reached = _reached(c)
+    links = res.get("links", [])
+    tracked = bool(links) and reached > 0
+    clicked = res.get("people", 0)
+    doors = [d for d in CHANNELS if d in (c.channels or [])]
+    return {
+        "id": c.id, "subject": c.subject, "sent_at": c.sent_at, "audience": c.audience,
+        "audience_label": names.get(c.audience, c.audience), "doors": doors,
+        "reached": reached, "messaged": c.messaged, "emailed": c.emailed, "posted": bool(c.post_id),
+        "tracked": tracked, "clicked": clicked if tracked else 0,
+        # None, never 0: no link, or nobody reached, is an empty measurement and not a bad one.
+        "pct": round(100 * clicked / reached, 1) if tracked else None,
+        "links": [{"url": l["url"], "people": l["people"]} for l in links],
+        "ab": res.get("ab"),
+        "open_in": {"tab": "parcel", "target": "parcel-compose"},
+    }
+
+
+def _buckets(rows, days, now):
+    """Daily buckets for a week, weekly for longer; oldest first, every bucket present so a quiet week is a zero
+    you can see and not a gap."""
+    unit = "day" if days == 7 else "week"
+    step = 1 if unit == "day" else 7
+    n = 7 if unit == "day" else math.ceil(days / 7)
+    today = now.date()
+    out = [{"start": (today - timedelta(days=step * (n - 1 - i))).isoformat(),
+            "campaigns": 0, "reached": 0, "clicked": 0} for i in range(n)]
+    for r in rows:
+        age = (today - r["sent_at"].date()).days
+        i = n - 1 - age // step
+        if 0 <= i < n:
+            out[i]["campaigns"] += 1
+            out[i]["reached"] += r["reached"]
+            out[i]["clicked"] += r["clicked"]
+    return unit, out
+
+
+def _report(user, days_raw=None, now=None):
+    now = now or timezone.now()
+    days, since = _window(days_raw)
+    qs = ParcelCampaign.objects.filter(sender=user, status="sent")
+    if since is not None:
+        qs = qs.filter(sent_at__gte=since)
+    camps = list(qs.order_by("-sent_at")[:EXPORT_CAP])
+    res = results_for(camps)
+    names = _audience_names(user, camps)
+    rows = [_row(c, res.get(c.id, {}), names) for c in camps]
+    tracked = [r for r in rows if r["tracked"]]
+    t_reached = sum(r["reached"] for r in tracked)
+    t_clicked = sum(r["clicked"] for r in tracked)
+    distinct = (ParcelClick.objects.filter(link__campaign__in=camps).values("recipient_id").distinct().count()
+                if camps else 0)
+    best = None
+    eligible = [r for r in tracked if r["reached"] >= BEST_MIN_REACHED]
+    if eligible:
+        top = max(eligible, key=lambda r: (r["pct"], r["clicked"]))
+        best = {"id": top["id"], "subject": top["subject"], "pct": top["pct"], "clicked": top["clicked"],
+                "reached": top["reached"],
+                "line": f"“{top['subject']}” — {top['clicked']} of {top['reached']} people clicked ({top['pct']}%)."}
+    out = {
+        "days": days, "options": list(REPORT_DAYS), "all": days is None, "since": since,
+        "totals": {
+            "campaigns": len(rows), "with_links": len(tracked),
+            "messaged": sum(r["messaged"] for r in rows), "emailed": sum(r["emailed"] for r in rows),
+            "posted": sum(1 for r in rows if r["posted"]),
+            "reached": t_reached, "clicked": t_clicked, "distinct_clicked": distinct,
+            "pct": round(100 * t_clicked / t_reached, 1) if t_reached else None,
+        },
+        "best": best, "best_note": BEST_NOTE,
+        "campaigns": rows[:REPORT_CAMPAIGN_CAP], "more": max(0, len(rows) - REPORT_CAMPAIGN_CAP),
+        "note": REPORT_NOTE, "cost": REPORT_COST,
+        "exports": [{"format": "csv", "label": "Spreadsheet (.csv)"}, {"format": "json", "label": "Data (.json)"}],
+        "export_note": f"One row per sent campaign in this window, up to {EXPORT_CAP}. Counts only: no names, no "
+                       "addresses. Free.",
+    }
+    if days is not None:
+        out["unit"], out["buckets"] = _buckets(rows, days, now)
+        f = Follow.objects.filter(following=user, created_at__gte=since).count()
+    else:
+        f = None
+    out["followers"] = {"now": Follow.objects.filter(following=user).count(), "gained": f, "note": FOLLOW_NOTE}
+    from .parcel_sequences import stats_for  # lazy: that module imports this one
+    seqs = list(ParcelSequence.objects.filter(user=user))
+    st = stats_for(seqs)
+    out["sequences"] = {
+        "count": len(seqs), "on": sum(1 for s in seqs if s.enabled),
+        "enrolled": sum(v["enrolled"] for v in st.values()),
+        "sent": sum(sum(v["sent"].values()) for v in st.values()),
+        "note": "All time, not just this window: a sequence runs for as long as it is on.",
+    }
+    return out, rows
+
+
+def report_for(user, days_raw=None, now=None):
+    return _report(user, days_raw, now)[0]
+
+
+def export_rows(rows):
+    out = []
+    for r in rows:
+        out.append({
+            "id": r["id"], "sent_at": r["sent_at"].isoformat() if r["sent_at"] else "",
+            "subject": r["subject"], "audience": r["audience_label"], "doors": " + ".join(r["doors"]),
+            "reached": r["reached"], "messaged": r["messaged"], "emailed": r["emailed"],
+            "people_clicked": r["clicked"] if r["tracked"] else "",
+            "click_pct": "" if r["pct"] is None else r["pct"],
+            "links": " | ".join(f"{l['url']} ({l['people']})" for l in r["links"]),
+        })
+    return out
+
+
+class ParcelReportView(APIView):
+    """GET your results over a window: totals, a bucket per day or week, each campaign, the one clicked most (a fact,
+    not a score), followers gained and sequence counts. Free; counts of people and never who."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        send_due(user=request.user)
+        return Response(report_for(request.user, request.query_params.get("days")))
+
+
+class ParcelExportView(APIView):
+    """GET a file of the same campaigns: {filename, content_type, text}. The screen makes the file (a plain link
+    cannot carry the login header). Own campaigns only, counts only, and a cell that would run as a formula is made a
+    literal."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        import csv
+        import io
+        import json
+        from .takescorez import _csv_safe
+        # `file`, not `format`: DRF reads ?format= itself and answers 404 to any renderer it does not have (csv).
+        fmt = (request.query_params.get("file") or "csv").lower()
+        if fmt not in ("csv", "json"):
+            return _bad("Pick csv or json.")
+        rep, all_rows = _report(request.user, request.query_params.get("days"))
+        rows = export_rows(all_rows)
+        stamp = timezone.now().strftime("%Y-%m-%d")
+        span = "all" if rep["all"] else f"{rep['days']}d"
+        name = f"parcel-primate-{span}-{stamp}"
+        if fmt == "json":
+            return Response({"filename": f"{name}.json", "content_type": "application/json", "count": len(rows),
+                             "text": json.dumps(rows, indent=2, default=str)})
+        cols = ["id", "sent_at", "subject", "audience", "doors", "reached", "messaged", "emailed",
+                "people_clicked", "click_pct", "links"]
+        out = io.StringIO()
+        w = csv.DictWriter(out, fieldnames=cols)
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: _csv_safe(r.get(k, "")) for k in cols})
+        return Response({"filename": f"{name}.csv", "content_type": "text/csv", "count": len(rows),
+                         "text": out.getvalue()})
 
 
 class ParcelClickView(APIView):

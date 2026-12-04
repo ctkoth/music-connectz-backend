@@ -133,7 +133,7 @@ from .parcel_sequences import (ParcelSequenceDetailView, ParcelSequencePreviewVi
                                ParcelSequenceStopView)
 from .parcel import (ParcelCampaignDetailView, ParcelCampaignView, ParcelClickView, ParcelEmailPrefView,
                      ParcelFollowersView, ParcelGroupDetailView, ParcelGroupView,
-                     ParcelPreviewView, ParcelTemplateView, ParcelUnsubscribeView)
+                     ParcelExportView, ParcelPreviewView, ParcelReportView, ParcelTemplateView, ParcelUnsubscribeView)
 from .reach import ReachGatesView
 from .autotopup import AutoTopUpView, AutoTopUpCancelView
 from .identity import IdentityView
@@ -868,6 +868,8 @@ urlpatterns = [
     path("parcel/preview/", ParcelPreviewView.as_view(), name="economy-parcel-preview"),
     path("parcel/groups/", ParcelGroupView.as_view(), name="economy-parcel-groups"),
     path("parcel/groups/<int:pk>/", ParcelGroupDetailView.as_view(), name="economy-parcel-group"),
+    path("parcel/report/", ParcelReportView.as_view(), name="economy-parcel-report"),
+    path("parcel/export/", ParcelExportView.as_view(), name="economy-parcel-export"),
     path("parcel/followers/", ParcelFollowersView.as_view(), name="economy-parcel-followers"),
     path("parcel/sequences/", ParcelSequencesView.as_view(), name="economy-parcel-sequences"),
     path("parcel/sequences/preview/", ParcelSequencePreviewView.as_view(), name="economy-parcel-sequence-preview"),

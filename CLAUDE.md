@@ -4101,3 +4101,28 @@ WHEN somebody follows you, send step 1 (now or N days after), then up to two mor
 - **How many groups is the plan's** (`TIER_LIMITS["parcel_groups"]`: 3 / 6 / 12, owner unlimited; LadderZ row). Over the count every
   group stays; only a new one is refused. A group holds at most `MAX_GROUP_MEMBERS` (500), the engine's bound, said in `refused`.
 - Spends and earns nothing (`SpendsNothingTests`). `ParcelCampaign.audience` is `varchar(16)`; `group:` plus nine digits fits.
+
+## Parcel Primate wave 5: results over a window, and a file of them — counts of people, a "best" that is a fact, and no net follower claim
+
+`parcel.py` (`_report`, `report_for`, `ParcelReportView`, `ParcelExportView`), no migration: everything is derived from rows that
+already exist (`ParcelCampaign`, `ParcelLink`, `ParcelClick`, `Follow`, the sequence runs). `GET /api/economy/parcel/report/?days=7|30|90|all`
+and `GET /api/economy/parcel/export/?file=csv|json&days=…` (answers `{filename, content_type, text, count}`; the screen makes the file).
+
+- **The window is a closed list** (`REPORT_DAYS`); anything else is 30. A draft or scheduled campaign is not a result. Free, spends nothing
+  and writes nothing (`test_parcel_wave5` fails if the block names a spend primitive or a write).
+- **Counts of people, never who.** Totals, a bucket per day (a week) or per week (longer, every bucket present so a quiet week is a visible
+  zero), every campaign with its doors, reached, clicked and per-link counts. No open rate, same as `CLICKS_NOTE`.
+- **`pct` is None, never 0, when there is nothing to divide** — no tracked link, or nobody reached. A link nobody clicked is a real 0.0.
+  `reached` is the larger of messaged and emailed (a DM goes to the whole audience, an email to some of it), so it is how many different
+  people had a link put in front of them. The totals' rate sums only the campaigns that carried a link.
+- **"Best" names a fact, not a verdict** (`best`, `BEST_NOTE`): the highest click rate among campaigns that reached at least
+  `BEST_MIN_REACHED` (30) people and carried a link; None otherwise. It says in its own note that it is which was clicked most, not which
+  was best written, and that one send is not a trend. Cost: a small list of sends rarely names one.
+- **Followers gained is `Follow.created_at` in the window and nothing more.** Unfollows are hard deletes, so there is no net figure and the
+  served note says so; a follow is never credited to a campaign (no attribution exists to back it).
+- **Sequences are all-time counts** (`stats_for`), labelled as such: a sequence runs for as long as it is on, so a window would mislead.
+- **The export is not the screen's fifty.** The screen lists `REPORT_CAMPAIGN_CAP` (50) and says how many more; the file carries the window
+  up to `EXPORT_CAP` (500). Formula-safe cells through `takescorez._csv_safe`, the one implementation (a subject is member text). An
+  untracked campaign leaves the click cells blank rather than 0. Nobody's username or address is in either file.
+- **The file parameter is `file`, not `format`.** DRF reads `?format=` itself and answers 404 to a renderer it does not have (csv).
+- Each row carries `open_in` back to the composer (cross-pollination); the screen lands on `parcel-compose`.
