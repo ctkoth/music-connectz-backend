@@ -1754,6 +1754,12 @@ class SingZCoachView(APIView):
             # Said while it is fresh: the member knows right now whether the file was theirs.
             _doors.append(takescorez.not_mine_door(_row))
             out["exports"] = _doors
+            # "Is this you?": only when the range heard here is far from the member's usual. A question, never an
+            # exclusion; the take counts until they answer (takescorez.range_check).
+            try:
+                out["range_check"] = takescorez.range_check(request.user, self.app_key, _row)
+            except Exception:                                # pragma: no cover - never cost a paid take
+                out["range_check"] = None
         if _share and _row is not None:
             # Remember the link ON the take, so sharing it later from the history
             # hands back this same card instead of minting a second one.

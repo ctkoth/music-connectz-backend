@@ -40,7 +40,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from .instruments import WIT_KEYS, profile_for_app, scores_for
+from .instruments import VOCAL_RANGES, WIT_KEYS, profile_for_app, scores_for
 from .scorehelp import DESCRIBE, SCALE_HELP
 from .scorecard import BREATH_DOOR, FEELZ_LABEL, HOOK_LABEL, build as build_card, ladder
 from .models import CoachAgreement, InstrumentProfile, TakeScore
@@ -884,6 +884,75 @@ LEFT_OUT_NOTE = ("Takes you said weren't yours. They are not in your history, be
                  "Put one back and it counts again.")
 
 
+# "Is this you?": a suggestion with its reason, never an action. A take whose heard range sits far from the member's usual one
+# gets a question on the result and on its history row. Nothing is excluded on a guess: the take counts until the member says
+# otherwise, because a genuinely high day silently dropped from a history is worse than one extra tap.
+RANGE_ORDER = [k for k, _ in VOCAL_RANGES]
+RANGE_GAP = 2            # classes apart: neighbours are the coach's reading noise, two apart is a different voice
+USUAL_MIN_TAKES = 4      # takes with a heard range before there is a "usual" to compare against
+USUAL_SHARE = 0.6        # one class must carry this much of the recent takes to be called usual
+USUAL_WINDOW = 12
+RANGE_ASK_NOTE = ("A guess from how this take sounded, not proof. Yes keeps it counting and stops the question. No leaves it out "
+                  "of your history, best score, ratings and badges \u2014 nothing is deleted and you can put it back. Until you "
+                  "answer, it counts.")
+
+
+def _plain(label):
+    """"Tenor \U0001f3a4" -> "Tenor": the sentence reads better without the emoji."""
+    parts = str(label or "").split(" ")
+    return " ".join(p for p in parts if any(c.isalnum() for c in p)) or str(label or "")
+
+
+def usual_range(user, app_key, exclude_pk=None):
+    """The range this member usually sings in, or None when nothing can honestly be called usual.
+
+    Their own declared range wins (it is the member's word, kept apart from every measurement). Without one, it is the class
+    most of their recent takes were heard in, and only once there are enough of them and one class clearly leads."""
+    prof = profile_for_app(app_key)
+    valid = {k for k, _ in prof["ranges"]}
+    if not valid:
+        return None
+    row = profile_row(user, app_key)
+    declared = row.confirmed_range if row else ""
+    if declared in valid:
+        return {"range": declared, "basis": "declared", "n": 0, "of": 0}
+    qs = TakeScore.objects.filter(user=user, app_key=app_key).exclude(range_class="")
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    seen = [c for c in qs.order_by("-created_at").values_list("range_class", flat=True)[:USUAL_WINDOW] if c in valid]
+    if len(seen) < USUAL_MIN_TAKES:
+        return None
+    top = max(set(seen), key=seen.count)
+    if seen.count(top) / len(seen) < USUAL_SHARE:
+        return None
+    return {"range": top, "basis": "takes", "n": seen.count(top), "of": len(seen)}
+
+
+def range_question(app_key, usual, heard, take_id, *, low="", high=""):
+    """The question to ask, or None. Pure: both classes in, a sentence out."""
+    if not usual or heard not in RANGE_ORDER or usual["range"] not in RANGE_ORDER:
+        return None
+    if abs(RANGE_ORDER.index(heard) - RANGE_ORDER.index(usual["range"])) < RANGE_GAP:
+        return None
+    names = dict(profile_for_app(app_key)["ranges"])
+    h, u = _plain(names.get(heard, heard)), _plain(names.get(usual["range"], usual["range"]))
+    why = ("the range you declared" if usual["basis"] == "declared"
+           else f"{usual['n']} of your last {usual['of']} takes")
+    span = f" ({low}\u2013{high})" if low and high else ""
+    return {"id": take_id, "heard": heard, "usual": usual["range"], "basis": usual["basis"],
+            "question": f"This sounds like a different range from your usual: the coach heard {h}{span}, and your usual is {u} ({why}). Is this you?",
+            "note": RANGE_ASK_NOTE}
+
+
+def range_check(user, app_key, take, usual=None):
+    """The question for ONE take. Pass `usual` when asking for many (a list reads the baseline once, never per row)."""
+    if take.range_ok or take.not_mine or not take.range_class:
+        return None
+    if usual is None:
+        usual = usual_range(user, app_key, exclude_pk=take.pk)
+    return range_question(app_key, usual, take.range_class, take.pk, low=take.low_note, high=take.high_note)
+
+
 def not_mine_door(take):
     """"Not me": a declaration, like "Whose is this file?", for a take that is already in the history.
     Nothing can tell whose voice is on a file, so this is the member's word and is reversible."""
@@ -899,7 +968,10 @@ def set_mine(take, mine):
     from .models import ScoreShare
     take.not_mine = not mine
     take.not_mine_at = None if mine else timezone.now()
-    take.save(update_fields=["not_mine", "not_mine_at"])
+    # "Yes, it's me" also answers an "is this you?" question, so it is not asked again for this take.
+    if mine:
+        take.range_ok = True
+    take.save(update_fields=["not_mine", "not_mine_at", "range_ok"])
     if take.share_token:
         if mine:
             ScoreShare.objects.filter(token=take.share_token, user__isnull=True).update(user=take.user)
@@ -1077,12 +1149,13 @@ def _card_for_take(take, r):
                       strengths=r.get("strengths") or [], fixes=r.get("fixes") or [])
 
 
-def take_row(take, label, price=None, best=None, lessons_ctx=None):
+def take_row(take, label, price=None, best=None, lessons_ctx=None, usual=None):
     r = take.read or {}
     top, n, first = best if best else (None, 0, None)
     is_pb = bool(top is not None and n >= MIN_TAKES and take.overall == top and take.pk == first)
     from .logz_outcomes import file_of
-    return {"pb": is_pb, "file": file_of(take), "share_url": f"/s/{take.share_token}" if take.share_token else "",
+    ask = range_check(None, take.app_key, take, usual) if usual else None   # `usual` is passed, so no user lookup per row
+    return {"range_check": ask, "pb": is_pb, "file": file_of(take), "share_url": f"/s/{take.share_token}" if take.share_token else "",
             "id": take.pk, "overall": take.overall, "exact": r.get("exact"), "scores": take.scores,
             "weakest": take.weakest, "difficulty": take.difficulty, "genre": take.genre,
             "style": take.style, "target": take.target, "range_class": take.range_class,
@@ -1335,6 +1408,7 @@ def _progress(user, app_key, limit):
     best = personal_best(user, app_key)
     from . import takelessons
     lessons_ctx = takelessons.context(user, app_key)
+    usual = usual_range(user, app_key)           # the baseline, read once for the whole list
     return {
         "app_key": app_key, "label": prof["label"],
         "dimensions": [{"key": k, "label": v} for k, v in prof["scores"].items()],
@@ -1369,7 +1443,7 @@ def _progress(user, app_key, limit):
             "voice_health": voice_health(user, app_key),
             "goal_match": goal_match(user, app_key),
         },
-        "takes": [take_row(t, prof["label"], price, best, lessons_ctx) for t in takes],
+        "takes": [take_row(t, prof["label"], price, best, lessons_ctx, usual) for t in takes],
         "left_out": left_out(user, app_key), "left_out_note": LEFT_OUT_NOTE,
         # The platforms a take's post or caption can be hashtagged for, served with the take list.
         "hashtag_platforms": hashtag_platform_list(),

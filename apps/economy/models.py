@@ -7749,6 +7749,9 @@ class TakeScore(models.Model):
     # leaves the take out of everything that measures the member. The row is kept so it can be put back.
     not_mine = models.BooleanField(default=False, db_index=True)
     not_mine_at = models.DateTimeField(null=True, blank=True)
+    # The member answered "is this you?" for a take whose heard range was far from their usual: yes. Stops the question
+    # being asked again for this take. It is their word, and changes nothing else about the take.
+    range_ok = models.BooleanField(default=False)
 
     objects = _MyTakes()
     everything = models.Manager()

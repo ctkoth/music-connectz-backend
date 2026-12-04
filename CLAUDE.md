@@ -4207,3 +4207,20 @@ this covers one already in the history, and the fresh result too. It is a **decl
   put-back) rather than being deleted, because a post's read card is read from the share by token.
 - **Cost:** a member could mark a bad take "not me". That is the same trust as "Whose is this file?" and as every declared-human claim here, and it only ever
   removes a take from THEIR measurements — it can never raise a score. Spends and earns nothing (a test fails if the code names a spend primitive).
+
+## "Is this you?": a take in a far-off range asks, and never assumes (Corey: use intuition, and ask)
+
+Corey: if a member posts a take in a different range, assume it is not them and ask. The intuition is kept and the assumption is not — the same line as
+"Interests, brands and strengths": **a suggestion with its reason, never an action.** `takescorez.range_check` returns a question; nothing is excluded on a guess.
+
+- **There has to be a usual first** (`usual_range`): the range the member DECLARED (`InstrumentProfile.confirmed_range`, their word, kept apart from every
+  measurement), else the class most of their last `USUAL_WINDOW` (12) takes with a heard range were in — only once there are `USUAL_MIN_TAKES` (4) of them and one
+  class carries `USUAL_SHARE` (60%). With neither there is no baseline and no question. An instrument with no ranges (a drummer) never asks.
+- **Only a clear gap asks** (`RANGE_GAP`, two classes on `VOCAL_RANGES`' order). The coach's reading of a range is parsed from prose and neighbouring classes are its
+  noise; two apart is a different voice. Tune the number there, not at a call site.
+- **The take counts until the member answers.** Corey's words were "assume it's not them"; this does the ask and not the assumption, because a genuinely high day
+  silently dropped from a history on a guess the member never saw is worse than one extra tap while the result is on screen. Cost: someone who ignores the question
+  keeps the take counted. It is on the fresh result (`range_check`) and on the history row (served per take, the baseline read ONCE per list — a test fails on a
+  per-row query), so it can be answered later.
+- **The answers are the existing ones.** No = `POST take/<id>/mine/ {mine: false}` (Not me); Yes = `{mine: true}`, which also sets `TakeScore.range_ok` (migration 0274)
+  so the same take is never asked twice. The question's `note` says it is a guess, not proof, and what each answer does.
