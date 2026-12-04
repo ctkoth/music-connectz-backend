@@ -221,7 +221,7 @@ class CoachResultCardTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         doors = resp.data["exports"]
         # "Post it" leads (free, same door the history row carries), then the writer.
-        self.assertEqual([d["key"] for d in doors], ["post_take", "sentencez"])
+        self.assertEqual([d["key"] for d in doors], ["post_take", "sentencez", "not_mine"])
         self.assertEqual(doors[0]["id"], resp.data["take_score_id"])
         self.assertIsNone(doors[0]["cost"])
         door = doors[1]

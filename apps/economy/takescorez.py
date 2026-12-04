@@ -867,11 +867,53 @@ def exports_for(take, label, *, price=None):
         out.append({"key": "viewz", "label": "See how its link is doing", "tab": "viewz", "target": "viewz-links",
                     "carry": {}, "cost": None,
                     "note": "Free — how often the link was opened. Opens are counted; who opened a link is not recorded."})
+    out.append(not_mine_door(take))
     out.append({"key": "download", "label": "Download this take", "kind": "download", "tab": take.app_key,
                 "target": "", "id": take.pk, "carry": {}, "cost": None,
                 "note": "Free — the score, every dimension and the coach's read as a file "
                         "(text or JSON). The recording is its own download when it was kept."})
     return out
+
+
+NOT_MINE_NOTE = ("Says this isn't your own performance (a friend's file, someone else's video you scored for a feel). "
+                 "It stops counting in your history, progress, best score, ratings and badges, and it can't be posted or "
+                 "shared as yours. Free, and nothing is deleted: it waits under \"Left out of my scores\" and you can put it "
+                 "back. XP, \U0001f365 or \u26a1 already paid for it stay paid, and posts already made from it stay. Its "
+                 "public link, if there is one, stays up but stops naming you.")
+LEFT_OUT_NOTE = ("Takes you said weren't yours. They are not in your history, best score, progress, ratings or badges. "
+                 "Put one back and it counts again.")
+
+
+def not_mine_door(take):
+    """"Not me": a declaration, like "Whose is this file?", for a take that is already in the history.
+    Nothing can tell whose voice is on a file, so this is the member's word and is reversible."""
+    return {"key": "not_mine", "label": "Not me \u2014 leave it out of my scores", "kind": "not_mine",
+            "tab": take.app_key, "target": "", "id": take.pk, "carry": {}, "cost": None, "note": NOT_MINE_NOTE}
+
+
+def set_mine(take, mine):
+    """Flip one take in or out of the member's own measurements. The public card is detached from the member's
+    handle (so it no longer carries their name or referral) rather than deleted, because a post made from it
+    reads its card by token; putting the take back re-attaches it."""
+    from django.utils import timezone
+    from .models import ScoreShare
+    take.not_mine = not mine
+    take.not_mine_at = None if mine else timezone.now()
+    take.save(update_fields=["not_mine", "not_mine_at"])
+    if take.share_token:
+        if mine:
+            ScoreShare.objects.filter(token=take.share_token, user__isnull=True).update(user=take.user)
+        else:
+            ScoreShare.objects.filter(token=take.share_token, user=take.user).update(user=None)
+    return take
+
+
+def left_out(user, app_key, limit=50):
+    """The takes this member said were not theirs, newest first, for the way back."""
+    rows = TakeScore.everything.filter(user=user, app_key=app_key, not_mine=True).order_by("-not_mine_at", "-created_at")[:limit]
+    return [{"id": r.pk, "at": r.created_at.isoformat(), "overall": r.overall,
+             "exact": (r.read or {}).get("exact"), "genre": r.genre,
+             "left_out_at": r.not_mine_at.isoformat() if r.not_mine_at else None} for r in rows]
 
 
 def post_take_door(take):
@@ -1328,6 +1370,7 @@ def _progress(user, app_key, limit):
             "goal_match": goal_match(user, app_key),
         },
         "takes": [take_row(t, prof["label"], price, best, lessons_ctx) for t in takes],
+        "left_out": left_out(user, app_key), "left_out_note": LEFT_OUT_NOTE,
         # The platforms a take's post or caption can be hashtagged for, served with the take list.
         "hashtag_platforms": hashtag_platform_list(),
         # The number a "beat it tomorrow" nudge points at: the member's best overall on this
@@ -1434,6 +1477,31 @@ class TakePromoView(APIView):
         if resp.status_code == status.HTTP_201_CREATED:
             resp.data = {**resp.data, "share_url": f"/s/{token}", "link": url}
         return resp
+
+
+class TakeMineView(APIView):
+    """POST /api/<key>/take/<id>/mine/ {"mine": false|true} \u2014 say a take is not yours, or put it back.
+
+    Only the member's own rows, found through the unfiltered manager so a left-out take can be put back.
+    The whole effect is one flag: the default manager skips it, so every measurement leaves it out together."""
+    permission_classes = [IsAuthenticated]
+    app_key = "singz"
+
+    def post(self, request, pk):
+        take = TakeScore.everything.filter(pk=pk, user=request.user, app_key=self.app_key).first()
+        if not take:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        mine = request.data.get("mine")
+        if isinstance(mine, str):
+            # Only a clear yes or no. Anything else is refused: a junk word must never read as "not me".
+            word = mine.strip().lower()
+            mine = True if word in ("1", "true", "yes") else False if word in ("0", "false", "no") else None
+        if not isinstance(mine, bool):
+            return Response({"detail": "Say whether it is yours (mine: true or false)."}, status=status.HTTP_400_BAD_REQUEST)
+        set_mine(take, mine)
+        return Response({"id": take.pk, "mine": mine, "left_out": left_out(request.user, self.app_key),
+                         "left_out_note": LEFT_OUT_NOTE,
+                         "detail": "Counting in your scores again." if mine else "Left out of your scores. Nothing was deleted."})
 
 
 class TakePostView(APIView):

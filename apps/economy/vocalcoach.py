@@ -1751,6 +1751,8 @@ class SingZCoachView(APIView):
                 _doors.append(takescorez.post_take_door(_row))
             if _writer:
                 _doors.append(_writer)
+            # Said while it is fresh: the member knows right now whether the file was theirs.
+            _doors.append(takescorez.not_mine_door(_row))
             out["exports"] = _doors
         if _share and _row is not None:
             # Remember the link ON the take, so sharing it later from the history

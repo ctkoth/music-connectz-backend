@@ -7668,6 +7668,17 @@ class LilithSponsorship(models.Model):
 # It is also why `instruments._HISTORY_CAVEAT` had to say Consistency, Voice
 # Health and Goal Match "come from your history, not a single clip" and then
 # not serve them. That was the honest refusal. This is the fix.
+class _MyTakes(models.Manager):
+    """The takes a member says are THEIRS. This is the default manager on purpose: every reader of
+    a member's measurements (history, best score, progress, the skill blend, badges, Lilith's
+    verified actions, the month card) goes through `TakeScore.objects`, so leaving a take out of
+    them is one filter in one place instead of a `not_mine=False` in twenty queries somebody will
+    forget in the twenty-first. `TakeScore.everything` is the way back to a left-out take."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(not_mine=False)
+
+
 class TakeScore(models.Model):
     """One coached take, kept.
 
@@ -7733,6 +7744,14 @@ class TakeScore(models.Model):
     source = models.CharField(max_length=16, blank=True, default="")
     ref = models.CharField(max_length=64, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # "Not me": the member says this take is not their own performance (a friend's file, somebody's
+    # video they scored for a feel). A DECLARATION, like every "whose is this", reversible, and it
+    # leaves the take out of everything that measures the member. The row is kept so it can be put back.
+    not_mine = models.BooleanField(default=False, db_index=True)
+    not_mine_at = models.DateTimeField(null=True, blank=True)
+
+    objects = _MyTakes()
+    everything = models.Manager()
 
     class Meta:
         ordering = ("-created_at",)
