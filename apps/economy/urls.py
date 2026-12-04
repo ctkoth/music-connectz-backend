@@ -12,6 +12,8 @@ from .journalz import (JournalCostView, JournalEntryView, JournalExportView,
 from .embedplays import EmbedPlayView
 from .budgetz import (BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
+from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
+                            BudgetRuleView, BudgetRulesView)
 from .derivedroyalty import DerivedTermsView
 from .postz import (PostBoostView, PostCostView, PostDeleteView, PostOpenView, PostsView,
                     PostJoinView, PostShareView, SubmissionsView, PostProgressionView, DiscoveryFeedView, PostSaleView)
@@ -556,6 +558,12 @@ urlpatterns = [
     path("budgetz/compare/", BudgetCompareView.as_view(), name="economy-budgetz-compare"),
     path("budgetz/export/", BudgetExportView.as_view(), name="economy-budgetz-export"),
     path("budgetz/import/", BudgetImportView.as_view(), name="economy-budgetz-import"),
+    path("budgetz/rules/", BudgetRulesView.as_view(), name="economy-budgetz-rules"),
+    path("budgetz/rules/post-due/", BudgetPostDueView.as_view(), name="economy-budgetz-rules-postdue"),
+    path("budgetz/rules/auto/", BudgetAutoView.as_view(), name="economy-budgetz-rules-auto"),
+    path("budgetz/rules/<int:pk>/", BudgetRuleView.as_view(), name="economy-budgetz-rule"),
+    path("budgetz/rules/<int:pk>/post/", BudgetRuleActView.as_view(), name="economy-budgetz-rule-post"),
+    path("budgetz/rules/<int:pk>/skip/", BudgetRuleSkipView.as_view(), name="economy-budgetz-rule-skip"),
     path("budgetz/earnings/", EarningsImportView.as_view(), name="economy-budgetz-earnings"),
     path("budgetz/limit/", BudgetLimitView.as_view(), name="economy-budgetz-limit"),
     path("budgetz/bank/session/", BudgetBankSessionView.as_view(), name="economy-budgetz-session"),

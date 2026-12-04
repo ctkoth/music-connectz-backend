@@ -8644,6 +8644,47 @@ class BudgetBank(models.Model):
         unique_together = ("user", "stripe_account")
 
 
+class BudgetRule(models.Model):
+    """A bill or a pay that repeats (BudgetZ wave 2). It is a DECLARATION by the member — rent on the 1st, a retainer
+    every Friday — and it makes nothing by itself: a line exists only once the member posts it (or, on StatZ, switches
+    on auto-posting). `day` is the day of the month (1-31) for monthly and the weekday (0 Monday .. 6 Sunday) for weekly."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_rules")
+    kind = models.CharField(max_length=8, default="expense")       # income | expense
+    category = models.CharField(max_length=40, default="Bills")
+    amount_cents = models.PositiveIntegerField()
+    note = models.CharField(max_length=120, blank=True, default="")
+    cadence = models.CharField(max_length=8, default="monthly")    # monthly | weekly
+    day = models.PositiveSmallIntegerField(default=1)
+    starts = models.DateField()
+    ends = models.DateField(null=True, blank=True)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+
+class BudgetRulePost(models.Model):
+    """One occurrence of a rule that has been HANDLED — posted as a line, or skipped. It is the ledger that lets a member
+    delete a posted line and have it stay deleted (the line's own row is gone, this one is not), and keeps one occurrence
+    from ever being posted twice."""
+
+    rule = models.ForeignKey(BudgetRule, on_delete=models.CASCADE, related_name="handled")
+    on = models.DateField()
+    skipped = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("rule", "on")
+
+
+class BudgetPrefs(models.Model):
+    """BudgetZ settings: only `auto_post` so far — a StatZ member lets due rule lines post themselves."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_prefs")
+    auto_post = models.BooleanField(default=False)
+
+
 class AIPreset(models.Model):
     """A StatZ member's saved mix preset for a TYPE of music (a genre or a mood): nudges per part
     group, written by the AI coach from the type they named. Theirs to keep, rename and reuse."""

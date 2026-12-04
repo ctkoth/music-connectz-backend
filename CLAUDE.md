@@ -4155,3 +4155,29 @@ link is StatZ's, as before.
   comparison. Categories are ordered by the size of the move, either direction. The note says higher is not good or bad.
 - **Search narrows the lines, never the totals.** In / out / left are the month's whatever is being looked for; the response says
   how many lines matched out of how many.
+
+## BudgetZ wave 2: bills and pay that repeat — declared once, posted when due, and the tier buys not having to press
+
+`budgetz_rules.py`, migration 0272 (additive: `BudgetRule`, `BudgetRulePost`, `BudgetPrefs`). `GET/POST budgetz/rules/`,
+`PATCH/DELETE budgetz/rules/<id>/`, `POST budgetz/rules/<id>/post|skip/ {on}`, `POST budgetz/rules/post-due/ {month}`,
+`PUT budgetz/rules/auto/ {on}`. The module docstring has the rules; the short form:
+
+- **A rule is a declaration and makes nothing by itself.** "Rent, $900, monthly on the 1st." No rule is ever suggested from what a
+  member spent, and no amount is guessed; a bill nobody declared is not here. A line exists only when the member posts an occurrence
+  (one press, free) or, on StatZ, lets it post itself.
+- **What is still due is arithmetic**: the declared amounts of this month's occurrences that are neither posted nor skipped, and
+  `left_if_posted_cents` = the month's left with each posted at its declared amount. The note says "if each one is posted at its
+  amount". A rule's amount is never the real bill, so a posted line (source `rule`) is editable in full (`PATCH line` treats `rule` like
+  `manual`, not like an arrived bank line) and the rule is not changed by editing a line.
+- **Handled is remembered** (`BudgetRulePost`, unique by rule and date). A deleted posted line stays deleted and a skipped occurrence is
+  never posted; without it, auto-posting would bring back every line a member removed on the next open. Two presses at once post once
+  (the ledger row is the lock, inside the same transaction as the line). A full month refuses and leaves no ledger row.
+- **Only what is due is posted** — dated on or before the server's UTC today. A later occurrence is not money spent, so posting it
+  would make left read lower than it is. Auto never posts a future month.
+- **Auto-posting is StatZ's** (Corey's rule: what acts FOR a member). `can_link` (the real tier, not the sample — like the bank link,
+  so `statz_trial.DRIVERS` has nothing to name) gates turning it ON; turning it off is always allowed. It runs when the member opens
+  BudgetZ (a write on a read, swallowed so the screen can never fail on it). A lapse keeps the rules and the setting and rests, and
+  `auto_note` says so ("rests until you have StatZ again").
+- **A day a month doesn't have is that month's last day** (the 31st in April is the 30th); weekly rules fall on a weekday (0 Monday).
+  Deleting a rule keeps every line it made. At most `MAX_RULES` (50) rules, the engine's bound — not a tier number, so no LadderZ row.
+- Spends and earns nothing (`FreeTests` fails if the module names a spend primitive). Tested on SQLite and Postgres.

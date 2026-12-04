@@ -369,7 +369,10 @@ class BudgetView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        d = summary(request.user, _month(request.query_params.get("month")))
+        first = _month(request.query_params.get("month"))
+        from .budgetz_rules import auto_post      # StatZ only, and swallowed: opening the month must never fail on it
+        auto_post(request.user, first)
+        d = summary(request.user, first)
         return Response(_filtered(d, request.query_params))
 
     def post(self, request):
@@ -403,7 +406,7 @@ class BudgetLineView(APIView):
         if not line:
             return Response(status=status.HTTP_404_NOT_FOUND)
         d = request.data or {}
-        arrived = line.source != "manual"
+        arrived = line.source not in ("manual", "rule")  # a rule's line is the member's own to correct
         if "category" in d:
             line.category = _cat(d.get("category"))
         if "note" in d:
