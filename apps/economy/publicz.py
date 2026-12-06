@@ -26,6 +26,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .badgez import public_badge_chip
+from .badgez_personalities import drop_hidden
 from .coachshare import coach_read_for, legacy_score
 from .visibility import redact
 from .models import (
@@ -169,7 +170,9 @@ def public_profile_dict(p, request=None):
         # part of that a stranger came to find out. Only badges the member
         # chose to show, and only what the badge is — never what it pays.
         "badge_title": p.badge_title,
-        "badges": [public_badge_chip(b) for b in badges_for(p.user, only_visible=True)],
+        # A PersonalitieZ badge only where the personality field is Public (no viewer = logged out).
+        "badges": [public_badge_chip(b) for b in
+                   drop_hidden(badges_for(p.user, only_visible=True), p, None, key=lambda b: b.key)],
         "links": links_of(p),
         "public": True,
     }, p, None)

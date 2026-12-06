@@ -28,6 +28,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .badgez_personalities import KEYS as PERSONALITY_KEYS, drop_hidden, shown_to
 from .models import (
     BADGES,
     Badge,
@@ -56,6 +57,8 @@ def badge_dict(b, mine=False):
         # the row is the difference between losing it and being blindsided by
         # losing it.
         "temporary": spec.get("temporary", False),
+        # A declared badge (PersonalitieZ) is what the member SAYS, not something they do.
+        "declared": spec.get("declared", False),
         "effects": spec.get("effects", {}),
         "effect_note": spec.get("effect_note", ""),
         "awarded_at": b.awarded_at.isoformat(),
@@ -153,6 +156,9 @@ class BadgezView(APIView):
 
         held = badges_for(user, only_visible=not mine)
         p = profile_for(user)
+        if not mine:
+            # Their personality badge is as private as their personality.
+            held = drop_hidden(held, p, request.user, key=lambda b: b.key)
         return Response({
             "username": user.username,
             "mine": mine,
@@ -269,12 +275,27 @@ class BadgeHoldersView(APIView):
             return Response({"detail": "No such badge."}, status=status.HTTP_404_NOT_FOUND)
         rows = (Badge.objects.filter(key=key, visible=True).select_related("user")
                 .order_by("-awarded_at")[:HOLDERS_CAP])
+        count = Badge.objects.filter(key=key, visible=True).count()
+        if key in PERSONALITY_KEYS:
+            # Everybody wearing a personality badge has said their type, so the list would be a
+            # list of who declared what: only those whose field THIS viewer may see. The count
+            # follows `personalityz.shared_by` (anyone not Private, so it names nobody) but is
+            # never under the list it sits above.
+            from .audience import Audience
+            from .models import Profile
+            from .visibility import PRIVATE, level_for
+            profiles = {p.user_id: p for p in Profile.objects.filter(user_id__in=[b.user_id for b in rows])}
+            aud = Audience(request.user, [b.user_id for b in rows])
+            rows = [b for b in rows if b.user_id in profiles and shown_to(profiles[b.user_id], request.user, aud)]
+            everyone = Badge.objects.filter(key=key, visible=True).values_list("user_id", flat=True)
+            count = max(len(rows), sum(1 for p in Profile.objects.filter(user_id__in=everyone).only("user", "visibility")
+                                       if level_for(p, "personality") != [PRIVATE]))
         mine = Badge.objects.filter(key=key, user=request.user).first()
         return Response({
             "badge": {"key": key, **{f: spec.get(f, "") for f in
                                      ("name", "emoji", "icon", "title", "desc", "how", "effect_note")},
                       "temporary": spec.get("temporary", False), "penalty": spec.get("penalty", False)},
             "holders": [{"username": b.user.username, "since": b.awarded_at.isoformat()} for b in rows],
-            "count": Badge.objects.filter(key=key, visible=True).count(),
+            "count": count,
             "mine": ({"held": True, "visible": mine.visible} if mine else {"held": False}),
         })
