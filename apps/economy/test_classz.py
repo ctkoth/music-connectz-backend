@@ -220,6 +220,16 @@ class ThoroughClassTests(Base):
         self.assertNotIn(hidden.id, got)
         self.assertNotIn(none.id, got)
 
+    def test_the_alright_rung_under_thorough_is_a_mark_and_not_in_the_class(self):
+        # The class says "6.9 or more"; the rung below it (5.9, "Alright") is worn on posts but must not widen the filter.
+        from .models import Badge
+        alright, thorough = self.member("alright"), self.member("thorough")
+        Badge.objects.create(user=alright, key="alright", visible=True)
+        Badge.objects.create(user=thorough, key="thorough", visible=True)
+        got = classes_for([profile_for(u) for u in (alright, thorough)])
+        self.assertNotIn(alright.id, got)
+        self.assertIn("thorough", got[thorough.id])
+
     def test_it_is_an_exclusive_gate_and_says_so(self):
         from .models import Badge
         worn, none = self.member("worn"), self.member("none")

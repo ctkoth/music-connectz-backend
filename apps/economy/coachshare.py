@@ -274,11 +274,21 @@ def public_read(post):
 
 
 def card_dict(post, read):
-    """What `scoreshare.render_card` draws for a read that lives on a post."""
-    from .scoreshare import short_verdict
+    """What `scoreshare.render_card` draws for a read that lives on a post.
+
+    `shown` is the number as the member saw it (one decimal when the coach gave one), and `card` is the same
+    radar numbers, rung, feedback line and drill a share row's card carries: both are worked out from the stored
+    read, so the picture on a post and the picture behind its share link say the same thing."""
+    from .scoreshare import card_facts, short_verdict
+    exact = read.get("score_exact")
+    shown = f"{float(exact):.1f}" if isinstance(exact, (int, float)) and not isinstance(exact, bool) and 1 <= exact <= 10 else ""
+    stored = {"scores": read.get("scores") or {}, "score_exact": exact,
+              "strengths": read.get("strengths"), "fixes": read.get("fixes")}
     return {"label": read["label"], "genre": post.genre or "", "score": read["score"],
+            "shown": shown,
             "verdict": short_verdict(read.get("verdict", "")),
             "extras": read.get("extras") or [],
+            "card": card_facts(stored, str(read.get("app_key") or ""), read["score"]),
             "username": post.author.username}
 
 
@@ -425,7 +435,7 @@ class PostCoachView(APIView):
 
 
 def post_coach_card(request, pk):
-    """GET /api/economy/postz/<pk>/coach-card.png[?format=story]
+    """GET /api/economy/postz/<pk>/coach-card.png[?format=square|story]
 
     The score card for a read that lives on a post, drawn from the stored read
     and ONLY when a stranger is allowed to see that read. That is the point of
@@ -433,13 +443,12 @@ def post_coach_card(request, pk):
     stranger. 404 otherwise, so narrowing the setting takes the image down at
     once and no token has to be remembered and revoked.
     """
-    from .scoreshare import render_card, wants_story
+    from .scoreshare import render_card, wants_format
     post = get_object_or_404(Post.objects.select_related("author"), pk=pk)
     read = public_read(post) if can_view_post(post, None) else None
     if read is None:
         return HttpResponse(status=404)
-    resp = HttpResponse(render_card(card_dict(post, read), story=wants_story(request)),
-                        content_type="image/png")
+    resp = HttpResponse(render_card(card_dict(post, read), fmt=wants_format(request)), content_type="image/png")
     # Short, because unlike a share row this can be taken back.
     resp["Cache-Control"] = "public, max-age=300"
     return resp

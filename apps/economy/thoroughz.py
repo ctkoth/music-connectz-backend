@@ -1,19 +1,30 @@
-"""Thorough 💯 — the badge for members whose training is actually thorough.
+"""RankZ 🪜 — the rank ladder: a badge for members whose training is actually thorough, and the rung a coach take earns.
+
+(The module and its API path keep the name `thoroughz`, because a stored key and a live client are not renamed for a
+label; what a member READS is RankZ — the group, its page, the heading over the ladder on a score card and its picture.
+The rung called "Thorough" is still a rung, at 6.9, inside it.)
 
 Corey's tiers, on the member's Thorough rating (BodieZ, 1 to 10):
 
-    6.9  💯 Thorough     (nothing below 6.9 means anything here)
+    4.9  👍 Acceptable   (the first rung; "average rating" in his art; nothing below 4.9 means anything here)
+    5.9  🆗 Alright
+    6.9  💯 Thorough
     7.5  🥈 Decent
     8.9  🥇 Legendary
     9.4  🌟 Supreme
     9.9  💎 Perfect
 
-Corey: Thorough only means something at 6.9 or more. The rungs are read off the UNROUNDED mean now, because
-rounding is what let a 5.5 wear a badge ("anything above 5"). The old 6 / 7 / 8 / 9 / 10 were rounded numbers,
-so the bands moved with the floor: what used to be Decent from 6.5 now starts at 6.9. Corey then set Legendary at
-8.9 or higher and Perfect at 9.9 or higher; Decent (7.5) and Supreme (9.4, midway between his two) are mine. The cost: Perfect now needs a mean
-of 9.9 (it was 9.5), and a member who held a rung on a mean between 5.5 and 6.9 loses it at the next
-recheck. Reversible in TIERS.
+ACCEPTABLE (Corey's art says "≥4.9", the same "or more" the others say) is the bottom rung and ALRIGHT (≥5.9) the one above
+it: a member who trains steadily but not yet thoroughly has a mark to hold and a next rung to aim at, instead of nothing
+until 6.9. The rating is one decimal, so "4.9 or more" is exact. The member-search "Thorough" filter stays at 6.9
+(`THOROUGH_AND_UP`): a filter whose copy says "6.9 or more" must not quietly let in the rungs below it. The GROUP page
+lists every rung, because every mark opens onto it and a mark that opened a room its wearer is not in would be a dead end.
+The emoji for Acceptable is 👍 and for Alright 🆗, and neither is the star in the art: ⭐ is XP everywhere else in the app
+and sits next to Supreme's 🌟. The art keeps Corey's star; the emoji only shows where the art cannot.
+ACCEPTABLE PAYS NOTHING EXTRA. His royalty formula, (rating - 5) x 10%, gives -1% at 4.9, and an achievement badge that
+took money from the person holding it would be a penalty in an achievement's clothes (penalties are their own, hidden kind,
+and only ever come out of a record somebody ELSE settled). So the rung carries no royalty bonus: it is a mark and a next
+rung, and the bonus starts at Alright's +9%. `royalty_bonus_for(floor)` is the one place that rule lives.
 
 THE NUMBER IS THE SAME NUMBER. A member's rating is the mean of the Thorough
 rating of each lift they logged in the last 28 days (`bodiez.lift_thoroughness`,
@@ -35,7 +46,7 @@ TWO GUARDS THE FORMULA DID NOT HAVE
 * The badge is TEMPORARY. The window is 28 days; stop training and the rating
   falls, so the mark has to be able to fall with it (recheck_badges).
 
-ONE HELD AT A TIME. The five badges are a ladder: each check is true only at
+ONE HELD AT A TIME. The seven badges are a ladder: each check is true only at
 its own tier, so climbing replaces the lower mark and the member is not told a
 rung "lapsed" when they just stepped past it (`ladder` in models.BADGES).
 
@@ -59,23 +70,39 @@ TIERS = [
     (8.9, "legendary", "Legendary", "🥇"),
     (7.5, "decent", "Decent", "🥈"),
     (6.9, "thorough", "Thorough", "💯"),
+    (5.9, "alright", "Alright", "🆗"),
+    (4.9, "acceptable", "Acceptable", "👍"),
 ]
+FIRST_RUNG = TIERS[-1][0]            # the floor of the ladder: below it a rating earns nothing here
 KEYS = tuple(t[1] for t in TIERS)
-GROUP_NAME = "Thorough 💯"
-GROUP_EMOJI = "💯"
+# The rung called Thorough 💯 starts here. The member-search "Thorough" filter and the copy that says "6.9 or more" read THIS,
+# so adding a rung under Thorough did not widen them.
+THOROUGH_FROM = 6.9
+THOROUGH_AND_UP = tuple(t[1] for t in TIERS if t[0] >= THOROUGH_FROM)
+# What a member reads: the group, its page and the heading over the ladder. Not the API path or any stored key.
+GROUP_NAME = "RankZ"
+GROUP_EMOJI = "🪜"
 _BY_KEY = {t[1]: t for t in TIERS}
 
+
+def royalty_bonus_for(floor):
+    """The royalty bonus a rung pays, in whole percent: Corey's formula at its floor, (rating - 5) x 10%, and never
+    below zero. At 4.9 the formula says -1%, and an achievement does not take pay from the member who holds it, so the
+    bottom rung pays nothing extra rather than less. Every rung's `royalty_bonus_pct` reads this (a test holds them to it)."""
+    return max(0, round((floor - 5) * 10))
+
 CAVEAT = (
-    "Thorough is how completely you train, from your finished sessions in the "
+    "Your RankZ rank is how completely you train, from your finished sessions in the "
     "last 28 days — days trained, working sets a week, and whether each lift is "
     "going up against your own earlier best. It is not how strong you are next "
-    "to anyone else, it pays nothing, it means nothing below 6.9, and it needs at least "
+    "to anyone else, it pays nothing except the royalty bonus each rung states (and only on a track five or more "
+    f"people outside the credits have rated), it means nothing below {FIRST_RUNG:g}, and it needs at least "
     f"{MIN_LIFTS} different lifts in those 28 days."
 )
 
 
 def tier_for(rating):
-    """The badge key for a rating (pass the UNROUNDED mean), or None below 6.9 (and None itself)."""
+    """The badge key for a rating (pass the UNROUNDED mean), or None below the first rung (and None itself)."""
     if rating is None:
         return None
     for floor, key, _name, _emoji in TIERS:
@@ -85,12 +112,31 @@ def tier_for(rating):
 
 
 def title_for(exact):
-    """{"key", "name", "emoji"} for the TITLE an exact rating has earned (Thorough from 6.9 up), or None below it."""
+    """{"key", "name", "emoji", "at"} for the rung an exact rating has earned, or None below the first one."""
     key = tier_for(exact)
     if not key:
         return None
-    _f, _k, name, emoji = _BY_KEY[key]
-    return {"key": key, "name": name, "emoji": emoji}
+    floor, _k, name, emoji = _BY_KEY[key]
+    return {"key": key, "name": name, "emoji": emoji, "at": floor}
+
+
+def ladder_text():
+    """The ladder as one sentence, lowest rung first, read off TIERS so no screen copy retypes a threshold:
+    "Acceptable 👍 from 4.9, Alright 🆗 from 5.9, ..."."""
+    return ", ".join(f"{name} {emoji} from {floor:g}" for floor, _k, name, emoji in sorted(TIERS))
+
+
+def next_rung(rating):
+    """The rung above this rating as {"rating", "label", "key", "name", "emoji"}, or None at the top.
+    Below the ladder it is the first rung. The public name of `_next_rung`, for the screens that say what is next."""
+    nxt = _next_rung(rating)
+    if not nxt:
+        return None
+    floor = nxt["rating"]
+    for t_floor, key, name, emoji in TIERS:
+        if t_floor == floor:
+            return {**nxt, "key": key, "name": name, "emoji": emoji}
+    return nxt
 
 
 def member_rating(user, now=None):
@@ -210,9 +256,9 @@ GROUP_POST_CAP = 20
 
 
 class ThoroughZView(APIView):
-    """GET /api/economy/thoroughz/ — the Thorough 💯 group.
+    """GET /api/economy/thoroughz/ — the RankZ group (the path keeps its old name; a client already calls it).
 
-    Everyone wearing a Thorough badge, grouped by rung, with the newest posts
+    Everyone wearing a rank badge, grouped by rung, with the newest posts
     of the group on top. Yours: where you stand and why, so the climb is
     readable BEFORE you train for it (the cost/gain rule: this costs nothing,
     pays nothing, and says what it takes).

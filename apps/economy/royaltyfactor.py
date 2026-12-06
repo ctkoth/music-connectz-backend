@@ -207,6 +207,24 @@ def blended_skill_rating(user, skill):
     return round(total / (len(human) + COACH_VOTES), 1), detail
 
 
+def counted_skill_rating(post, user):
+    """The rating that counts for what `user` brought to this post, or None. The mean of their rating in each skill
+    the post credits them for, and only skills that have enough behind them (`MIN_RATERS` ratings, or the coach's
+    opt-in): the same gate `skill_haircut` uses, so the split and the haircut can never disagree about who is rated.
+    Not rated yet is None and never a 5 — "nobody has rated this" must stay different from "rated average"."""
+    from .models import skills_for_post
+    mine = {skill for u, skill in skills_for_post(post) if u.id == user.id}
+    values = []
+    for skill in mine:
+        n = SkillRating.objects.filter(subject=user, skill=skill).count()
+        if n < MIN_RATERS and not (coach_skill_key(skill) and opted_in(user)):
+            continue
+        rating, _ = blended_skill_rating(user, skill)
+        if rating is not None:
+            values.append(rating)
+    return round(sum(values) / len(values), 2) if values else None
+
+
 def skill_haircut(post, user):
     """The factor on one contributor's share from the skills they brought, or 1.0.
     Averaged over those skills so bringing five does not multiply a bad one five times."""

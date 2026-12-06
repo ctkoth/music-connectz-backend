@@ -144,7 +144,9 @@ def classes_for(profiles, overall=None, attract=None, coach=None):
     # Thorough is the BodieZ badge, read as it is WORN: a hidden badge is a disclosure, so it is no entry here
     # either (the same `visible=True` rule every mark follows). One query for the whole page.
     from .models import Badge
-    from .thoroughz import KEYS as THOROUGH_KEYS
+    # Thorough and up, not the whole ladder: the class says "6.9 or more", and the Alright rung under it is a mark,
+    # not a member of this filter.
+    from .thoroughz import THOROUGH_AND_UP as THOROUGH_KEYS
     thorough = set(Badge.objects.filter(user_id__in=ids, key__in=THOROUGH_KEYS, visible=True)
                    .values_list("user_id", flat=True))
     out = {}
@@ -216,6 +218,37 @@ def state_for(user):
     return out
 
 
+# RankZ minimums ride this endpoint because it is the one every gate control already reads: the rungs, the rule beside
+# them and where the caller stands, so the "Minimum RankZ" choice is drawn from the ladder and never typed into a screen.
+RANK_RULE = ("Only members wearing that RankZ rung or a higher one. Anyone with no rung yet, or who hides theirs, is "
+             "out: a minimum cannot be met by a rank that is not shown.")
+
+
+def rank_ladder():
+    """RankZ's rungs, lowest first, as a picker draws them: [{key, name, emoji, at}]."""
+    from .thoroughz import TIERS
+    return [{"key": k, "name": n, "emoji": e, "at": f} for f, k, n, e in sorted(TIERS)]
+
+
+def rank_state(user):
+    """Where this member stands for a RankZ minimum, in words: the rung they wear, or why a minimum skips them.
+
+    Said to the member because hiding the badge has a cost (rank minimums skip a rank nobody can see), and a cost
+    found out by paying it is a bill. Showing it is their choice."""
+    from . import thoroughz
+    from .models import Badge
+    worn = thoroughz.marks_for([user.id]).get(user.id)
+    if worn:
+        return {"wearing": worn, "hidden": False,
+                "line": f"You wear {worn['label']}, so a minimum up to {worn['name']} lets you in."}
+    if Badge.objects.filter(user=user, key__in=thoroughz.KEYS).exists():
+        return {"wearing": None, "hidden": True,
+                "line": "Your RankZ badge is hidden, so a rank minimum skips you. Showing it is your choice."}
+    return {"wearing": None, "hidden": False,
+            "line": (f"You have no RankZ rung yet: it needs a Brolic rating of {thoroughz.FIRST_RUNG:g} or more "
+                     f"across {thoroughz.MIN_LIFTS} lifts in the last 28 days.")}
+
+
 class ClassZView(APIView):
     """GET /api/economy/classz/ — what each class means, and where the caller stands."""
     permission_classes = [IsAuthenticated]
@@ -227,4 +260,5 @@ class ClassZView(APIView):
             "classes": [{"key": k, **{f: v[f] for f in ("label", "emoji", "icon", "rule", "what", "earn_tab")}}
                         for k, v in CLASSES.items() if k in mine],
             "mine": mine,
+            "ranks": {"ladder": rank_ladder(), "rule": RANK_RULE, "mine": rank_state(request.user)},
         })

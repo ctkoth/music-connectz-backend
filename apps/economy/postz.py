@@ -1504,7 +1504,8 @@ class PostSaleView(APIView):
         is_author = post.author_id == request.user.id
         bought = post.sales.filter(buyer_id=request.user.id).exists()
         fee, net = self._split(post)
-        from .postsplit import post_shares
+        from .postsplit import basis_note, post_shares
+        shares = post_shares(post, net)
         return Response({
             "price_cents": post.price_cents or 0,
             "is_author": is_author,
@@ -1514,7 +1515,9 @@ class PostSaleView(APIView):
             "fee_cents": fee,
             "creators_cents": net,
             "paid_to": [{"username": who.username, "cents": c, "basis": basis}
-                        for who, c, basis in post_shares(post, net) if c > 0],
+                        for who, c, basis in shares if c > 0],
+            # How the creators' side is divided, in words, before the buyer presses anything.
+            "split_note": basis_note(shares),
             "sales": post.sales.count() if is_author else None,
             "min_cents": POST_PRICE_MIN_CENTS, "max_cents": POST_PRICE_MAX_CENTS,
         })

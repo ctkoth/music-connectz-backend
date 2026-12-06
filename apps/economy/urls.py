@@ -29,6 +29,7 @@ from .links import LinkClickView, LinkTalliesView
 from .widgetz import WidgetOpenView, WidgetZView
 from .rulez import RulezView
 from .classz import ClassZView
+from .requirementz import RequirementZView
 from .personalityz import PersonalityAxesView, PersonalityTestView
 from .religionz import ReligionsView
 from .languagez import LanguagesView
@@ -653,6 +654,8 @@ urlpatterns = [
     # form, which is the one screen where nobody is signed in yet.
     path("rulez/", RulezView.as_view(), name="economy-rulez"),
     path("classz/", ClassZView.as_view(), name="economy-classz"),
+    # What a poster asks of whoever joins (RequirementZ): the lists to pick from and where the caller stands.
+    path("requirementz/", RequirementZView.as_view(), name="economy-requirementz"),
     path("priorities/", PrioritiesView.as_view(), name="economy-priorities"),
     # Logged-out: which coaches a stranger can reach without an account.
     path("trialdoorz/", TrialDoorsView.as_view(), name="economy-trial-doors"),

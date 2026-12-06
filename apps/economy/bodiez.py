@@ -2187,6 +2187,8 @@ class BodieZProgressView(APIView):
 # it is how completely something is trained, not how strong you are, and why
 # the third part is still there: a muscle hit every day that goes nowhere cannot
 # reach 10. `None` (never 0) when nothing was logged in the window.
+from .thoroughz import ladder_text  # noqa: E402  (thoroughz imports bodiez only inside functions)
+
 THOROUGH_DAYS = 28
 THOROUGH_TARGET_DAYS = 8          # twice a week, over the window
 THOROUGH_LIFT_WEEKLY_SETS = 6     # one lift; a muscle uses the bodymap's own target
@@ -2198,7 +2200,8 @@ RATING_CAVEAT = (
     "finished sessions in the last 28 days: how many days you trained it (40%), "
     "how many working sets a week (35%), and whether it is going up against "
     "your own earlier best (25%, once a lift has two sessions). It is not how "
-    "strong you are next to anyone else, and one session cannot make a 10. Thorough 💯 is the title you earn at 6.9 or higher."
+    "strong you are next to anyone else, and one session cannot make a 10. The title a number has earned is a BadgeZ rung: "
+    + ladder_text() + "."
 )
 
 
@@ -2340,22 +2343,25 @@ def _routine_ids(rows):
 def routine_coach_ratings(user, routines, now=None):
     """{routine_id: {"coach_rating", "coach_exact", "coach_title", "coach_why", "coach_exercises"}}.
 
-    The BROLIC rating (Corey's name for BodieZ's rating; Thorough is the TITLE worn from 6.9, `thoroughz`). A routine's
+    The BROLIC rating (Corey's name for BodieZ's rating; the TITLE it earns is a BadgeZ rung, Alright from 5.9, `thoroughz`). A routine's
     rating is the mean of its lifts' ratings, and a lift in the routine that was NOT logged in the window counts as a 1 —
     so a routine you only half do is rated as half done, which is the point of rating a routine.
     None (never 0) when none of its lifts were logged in the window."""
-    from .thoroughz import title_for
+    from .thoroughz import next_rung, title_for
     rating = _lift_ratings(user, now)
     out = {}
     for r in routines:
         ids = _routine_ids(r.exercises)
         score, exact, done = _routine_score(ids, rating)
         if score is None:
-            out[r.id] = {"coach_rating": None, "coach_exact": None, "coach_title": None, "coach_exercises": [],
+            out[r.id] = {"coach_rating": None, "coach_exact": None, "coach_title": None, "coach_next": None,
+                         "coach_exercises": [],
                          "coach_why": f"Not brolic yet — nothing from this routine logged in the last {THOROUGH_DAYS} days."}
             continue
         out[r.id] = {
             "coach_rating": score, "coach_exact": exact, "coach_title": title_for(exact),
+            # The rung above, so a card with no title yet can say what the first one asks for without typing it.
+            "coach_next": next_rung(exact),
             "coach_exercises": [{"exercise_id": i, "rating": rating.get(i)} for i in ids],
             "coach_why": (f"Brolic on {done} of {len(ids)} lift{'s' if len(ids) != 1 else ''} logged in the last "
                           f"{THOROUGH_DAYS} days; the rest count as 1."),

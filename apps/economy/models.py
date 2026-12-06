@@ -5138,14 +5138,36 @@ BADGES = {
         "effect_note": "Achievement unlocked.",
         "check": lambda u: _check_multi_craft(u),
     },
-    # ---- the Thorough ladder (thoroughz.py) ----
-    # Five rungs, one held at a time: each check is true at its own rating only,
+    # ---- the RankZ ladder (thoroughz.py; the keys and the module keep their old name, the member reads RankZ) ----
+    # Seven rungs, one held at a time: each check is true at its own rating only,
     # TEMPORARY so the mark falls when the 28-day window empties, and `ladder`
     # so stepping onto the next rung is not announced as the last one lapsing.
     # Emoji are Corey's placeholders; `icon` stays empty until his art lands.
-    # Corey's call: each rung pays his royalty formula at its own floor, (score - 5) x 10% (19 / 25 / 39 / 44 / 49), added
+    # Corey's call: each rung pays his royalty formula at its own floor, (score - 5) x 10% (9 / 19 / 25 / 39 / 44 / 49), added
     # to a credited person's share, and ONLY on a track 5+ outside raters have rated (royaltyfactor.with_badge_bonus).
     # That gate is the answer to "a rating that paid would be worth faking". Nothing touches Energy, SpinaZ or price.
+    # Acceptable is the first rung (Corey's art: "≥4.9", "average rating") and pays NO bonus: his formula at 4.9 is -1%, and
+    # an achievement must never cost the member who holds it (thoroughz.royalty_bonus_for floors it at zero). Alright (the art
+    # says "≥5.9") is the first rung that pays, +9%, his formula at its floor like every other rung's, and it still waits for 5
+    # outside raters on the track.
+    "acceptable": {
+        "name": "Acceptable", "emoji": "👍", "title": "Acceptable 👍", "gifted": False,
+        "temporary": True, "ladder": "thorough", "icon": "badge_acceptable.png",
+        "desc": "A Brolic rating of 4.9 or more.",
+        "how": "Hold a Brolic rating of 4.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True},
+        "effect_note": "A mark to hold and a next rung to climb to. It pays no royalty bonus; the first rung that does is Alright. It lapses if the 28 days go quiet.",
+        "check": lambda u: _thorough_is(u, "acceptable"),
+    },
+    "alright": {
+        "name": "Alright", "emoji": "🆗", "title": "Alright 🆗", "gifted": False,
+        "temporary": True, "ladder": "thorough", "icon": "badge_alright.png",
+        "desc": "A Brolic rating of 5.9 or more.",
+        "how": "Hold a Brolic rating of 5.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 9},
+        "effect_note": "+9% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
+        "check": lambda u: _thorough_is(u, "alright"),
+    },
     "thorough": {
         "name": "Thorough", "emoji": "💯", "title": "Thorough 💯", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_thorough.png",

@@ -437,7 +437,10 @@ def clean_profile_field(field, value):
     if field == "birthday":
         # Recomputed below alongside `sign`, so the two cannot disagree.
         return str(value or "").strip()[:10] if isinstance(value, str) else ""
-    if field in ("display_name", "location", "gender", "sign"):
+    if field == "gender":
+        # The column is 24 wide. 120 passed on SQLite and would be a 500 on Postgres (see CLAUDE.md "Testing").
+        return str(value or "").strip()[:24]
+    if field in ("display_name", "location", "sign"):
         return str(value or "")[:120]
     if field in ("pronouns", "headline", "label", "timezone"):
         cap = {"pronouns": 24, "headline": 100, "label": 100, "timezone": 48}[field]
@@ -1705,6 +1708,8 @@ class MembersView(APIView):
             "thuro": request.query_params.get("thuro") in ("1", "true"),
             "sexi": request.query_params.get("sexi") in ("1", "true"),
             "thorough": request.query_params.get("thorough") in ("1", "true"),
+            # RankZ: a MINIMUM rung, by key ("decent") or by its floor (7.5). Read from the rung a member wears.
+            "rank": request.query_params.get("rank_min"),
         })
         exp_min, exp_max = num("exp_min"), num("exp_max")  # years-of-experience range
 
@@ -1733,6 +1738,7 @@ class MembersView(APIView):
         # numbers on the card were not, so a 40-member search cost 322
         # queries and VybeZ fires this search from three text inputs.
         card_ids = [p.user_id for p in qs]
+        from . import thoroughz
         from .classz import classes_for
         from .models import Membership, _median, attractiveness_stats, overall_scores
         # The scores carry the count behind each median, so the classes ride the same
@@ -1746,6 +1752,9 @@ class MembersView(APIView):
             "edges": follow_edges_for(card_ids),
             "classes": classes_for(qs, overall=_overall, attract=_attract),
         }
+        # The rung each member WEARS, for the whole page in one query, and only when the search asked for a rank at all.
+        _rank = ({uid: float(m["rating"]) for uid, m in thoroughz.marks_for(card_ids).items()}
+                 if "rank" in gates else {})
         class_skipped = 0
         from .healthz import shared_map
         shared_conditions = shared_map(qs, request.user) if (condition_terms or condition_not) else {}
@@ -1802,10 +1811,16 @@ class MembersView(APIView):
                        for k in substances):
                     continue
             metrics = member_metrics(p, origin)
+            # The shown attractiveness number and the member's own switch are already read for the whole page; hand
+            # them to the gate so an attractiveness range costs no read per member (it was two or three each).
+            metrics._cache["attract"] = batched["attract"].get(p.user_id)
+            metrics._cache["attract_opted_out"] = p.user_id in _hidden
             # The classes are already known for the whole page; hand them to the gate
             # so "ThuroZ only" costs no read per member.
             for _ck in ("thuro", "sexi", "thorough"):
                 metrics._cache[_ck] = _ck in batched["classes"].get(p.user_id, ())
+            if "rank" in gates:
+                metrics._cache["rank"] = _rank.get(p.user_id)
             if gates and failing_gate(metrics, gates):
                 if any(gates.get(k) and not metrics.get(k) for k in ("thuro", "sexi", "thorough")):
                     class_skipped += 1

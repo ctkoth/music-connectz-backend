@@ -30,7 +30,9 @@ def _universe():
 
 class TierTests(TestCase):
     def test_the_badge_is_the_thorough_ladder_on_its_own_thresholds(self):
-        self.assertIsNone(tier_of(6.8))
+        self.assertIsNone(tier_of(5.8))
+        self.assertEqual(tier_of(5.9)["key"], "alright")
+        self.assertEqual(tier_of(6.8)["key"], "alright")
         self.assertEqual(tier_of(6.9)["key"], "thorough")
         self.assertEqual(tier_of(7.5)["key"], "decent")
         self.assertEqual(tier_of(8.9)["key"], "legendary")
@@ -41,17 +43,18 @@ class TierTests(TestCase):
 
     def test_the_next_badge_and_how_far_off_it_is(self):
         self.assertEqual(next_of(6.8), {"key": "thorough", "name": "Thorough", "emoji": "💯", "at": 6.9, "gap": 0.1})
-        self.assertEqual(next_of(5.0)["gap"], 1.9)
+        self.assertEqual(next_of(5.8), {"key": "alright", "name": "Alright", "emoji": "🆗", "at": 5.9, "gap": 0.1})
+        self.assertEqual(next_of(5.0)["gap"], 0.9)
         self.assertIsNone(next_of(9.9))
         self.assertIsNone(next_of(None))
 
 
 class LadderTests(TestCase):
-    """The whole BadgeZ ladder is served, so a screen can show all five rungs and never has to guess them."""
+    """The whole BadgeZ ladder is served, so a screen can show all six rungs and never has to guess them."""
 
-    def test_the_five_rungs_run_lowest_first_with_their_thresholds(self):
+    def test_the_six_rungs_run_lowest_first_with_their_thresholds(self):
         self.assertEqual([(r["key"], r["at"]) for r in scorecard.ladder()],
-                         [("thorough", 6.9), ("decent", 7.5), ("legendary", 8.9), ("supreme", 9.4), ("perfect", 9.9)])
+                         [("alright", 5.9), ("thorough", 6.9), ("decent", 7.5), ("legendary", 8.9), ("supreme", 9.4), ("perfect", 9.9)])
 
     def test_the_ladder_is_the_thorough_badges_own_ladder_and_nothing_else(self):
         from apps.economy.thoroughz import TIERS
@@ -60,12 +63,12 @@ class LadderTests(TestCase):
 
     def test_a_copy_of_the_ladder_cannot_change_it_for_the_next_caller(self):
         scorecard.ladder()[0]["at"] = 0
-        self.assertEqual(scorecard.ladder()[0]["at"], 6.9)
+        self.assertEqual(scorecard.ladder()[0]["at"], 5.9)
 
     def test_every_card_carries_the_ladder_beside_its_number(self):
         card = build({"flow": 8}, exact=8.0, app_key="rapz")
         self.assertEqual([r["key"] for r in card["ladder"]],
-                         ["thorough", "decent", "legendary", "supreme", "perfect"])
+                         ["alright", "thorough", "decent", "legendary", "supreme", "perfect"])
 
 
 class BuildTests(TestCase):
@@ -92,7 +95,8 @@ class BuildTests(TestCase):
         card = build({"flow": 8, "timing": 8, "delivery": 9}, exact=8.4, app_key="rapz")
         self.assertTrue(card["polish"])
         self.assertEqual(len(card["work"]), 1)
-        self.assertEqual(card["work"][0]["key"], "flow")  # the lowest of the strengths, not a made-up weakness
+        self.assertEqual(card["work"][0]["key"], "flow")  # the lowest part there is, not a made-up weakness
+        self.assertEqual([s["key"] for s in card["strengths"]], ["delivery", "timing"])  # and not also a strength
 
     def test_breath_opens_the_breath_app_and_every_other_part_opens_its_drills(self):
         card = build({"breath": 3, "clarity": 5}, exact=4.0, app_key="rapz")
@@ -182,7 +186,7 @@ class ServedTests(TestCase):
     def test_the_progress_screen_serves_the_ladder_for_its_scale_card(self):
         d = self.c.get("/api/rapz/progress/").json()
         self.assertEqual([r["key"] for r in d["ladder"]],
-                         ["thorough", "decent", "legendary", "supreme", "perfect"])
+                         ["alright", "thorough", "decent", "legendary", "supreme", "perfect"])
 
 
 class CoachResultCardTests(TestCase):

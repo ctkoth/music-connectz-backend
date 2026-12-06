@@ -4310,3 +4310,37 @@ else's work can be kept as a file. `left_out` stays for older clients.
   tags-per-entry ceiling cannot be crossed by a merge. It does NOT set `edited_at`: a label changed, not the words, and an entry shared as a post
   must not read "edited" for housekeeping. Delete removes the word only. Shared entries change too, and the preview says how many.
 - `GET journalz/tags/` is every tag, uncapped; the list view's own `tags` stays the top 40.
+
+## RequirementZ: what a poster asks of whoever joins (Corey's name), and RankZ as a minimum
+
+A post, deal, room, battle or lesson carries `gates`, and the screens call the set **RequirementZ**. `gates.py` is still the one
+spec and `failing_gate` the one judge, so every door that ever had a range enforces the new ones with no code of its own.
+
+- **Nine things can be asked, two kinds.** Ranges on a number (skill rating, skill price, attractiveness, age, distance, and a
+  **RankZ minimum**) and three CHOICES (`CHOICE_KEYS`): `gender` (any of `man` / `woman` / `nonbinary`), `personality` and `skills`.
+  A searcher's own standards are the same spec under that name; only a poster's carries the three choices.
+- **RankZ is a minimum only, read from the rung a member WEARS** (`thoroughz.marks_for`). Hiding the badge, or having none, is no
+  value, so a rank minimum leaves them out. Attractiveness is the opposite (opt-outs pass) because that number is what OTHERS think of
+  a member; a rank is what they earned and chose to show. `classz.rank_state` tells the member what hiding costs.
+- **PersonalitieZ is asked by MIX.** A mix is `{axis: letter}`, AND across axes (`E and J`), and a requirement is met by ANY mix
+  (`E and J, or I and P`). One letter is "all Extraverts", four are a whole type, both letters of one axis constrain nothing, and a
+  blank mix is dropped so it can never widen `E and J` into everyone. In the app it is PersonalitieZ, not MBTI (trademark; see
+  `personalityz.py`).
+- **A skill type is a persona, a skill group or one skill, any number of them, met by ANY.** The tree lives in the CLIENT
+  (PersonaZ's catalogue), so a group arrives with the skill keys it covers and the server judges those. Skills are compared as
+  `personaz._skill_token`s because a member's stint is stored under its key or its label ("acoustic_guitar" or "Acoustic Guitar 🎸");
+  a persona by key or name. A specific skill is NOT met by a neighbour in its group; a group is met by any skill in it, including the
+  member's "Any …" claim. The poster's `label` is kept only so a refusal can name the choice.
+- **The one rule for the choices, and it is the safe one: no value is out, and a hidden field is never read to let somebody in.**
+  A member who has not said, or who shows the field to less than all members (private, or a friends/fans/PartnerZ audience, which
+  counts as hidden because the poster is not known at the door), cannot meet it. Otherwise setting "woman" then "man" and watching who is
+  refused would read a hidden gender. `test_requirementz` pins that a hidden gender fails EVERY value. `requirementz.stand` says it to the
+  member, per field, where they set it.
+- **Gender had no way to be declared in the live app** (only the unmounted `src/mcz2/` had a control), so a gender requirement would
+  have refused everybody. ProfileZ's profile fields now carry it (chips, optional, blank stays blank). Stored values were written three
+  ways ("Male", "man", "Non-Binary"), so `gender_key` reads letters only. **Found on the way:** `clean_profile_field` cut gender at 120 for a
+  24-wide column, which SQLite hides and Postgres refuses; it cuts at 24 now. Anything outside the three keys is no value, and VybeZ's
+  `genders` filter still compares the raw string (not changed here).
+- **A refusal names the requirement** (`gates.refusal`: "You're outside this one's RequirementZ — gender: woman or non-binary.") and
+  costs nothing. The standards-side wording (reach, challenge filters) is unchanged.
+- `GET /api/economy/requirementz/` serves the lists and the member's own standing; nothing is typed in a screen.

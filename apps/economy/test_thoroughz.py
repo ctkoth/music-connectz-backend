@@ -1,4 +1,4 @@
-"""Thorough 💯: the ladder, who wears it, and where it shows.
+"""RankZ (the Thorough ladder): the rungs, who wears them, and where they show.
 
 The rating itself is `bodiez.thoroughness`, tested in test_bodiez. What is
 pinned here is the layer above it: the rungs (Corey's numbers), one rung held
@@ -42,30 +42,77 @@ def _lifts(n):
 
 class TheRungs(TestCase):
     def test_corey_numbers(self):
-        self.assertEqual([thoroughz.tier_for(r) for r in (None, 1, 5, 6, 6.8, 6.9, 7.4, 7.5, 8.8, 8.9, 9.4, 9.8, 9.9, 10)],
-                         [None, None, None, None, None, "thorough", "thorough", "decent", "decent", "legendary", "supreme", "supreme", "perfect", "perfect"])
+        self.assertEqual([thoroughz.tier_for(r) for r in (None, 1, 4.8, 4.9, 5, 5.8, 5.9, 6, 6.8, 6.9, 7.4, 7.5, 8.8, 8.9, 9.4, 9.8, 9.9, 10)],
+                         [None, None, None, "acceptable", "acceptable", "acceptable", "alright", "alright", "alright", "thorough",
+                          "thorough", "decent", "decent", "legendary", "supreme", "supreme", "perfect", "perfect"])
 
-    def test_nothing_below_6_9_means_anything(self):
-        # 6.5 used to round to 7 and wear a badge; the rungs read the unrounded mean now.
-        self.assertIsNone(thoroughz.tier_for(6.89))
+    def test_nothing_below_4_9_means_anything(self):
+        # 5.5 used to round to 6 and wear a badge; the rungs read the unrounded mean, and the first one is 4.9 ("≥4.9", Corey's art).
+        self.assertIsNone(thoroughz.tier_for(4.89))
+        self.assertEqual(thoroughz.tier_for(4.9), "acceptable")
+        self.assertEqual(thoroughz.FIRST_RUNG, 4.9)
+
+    def test_thorough_itself_still_starts_at_6_9_with_the_rungs_under_it(self):
+        self.assertEqual(thoroughz.tier_for(6.89), "alright")
+        self.assertEqual(thoroughz.tier_for(5.89), "acceptable")
         self.assertEqual(thoroughz.tier_for(6.9), "thorough")
+        self.assertEqual(thoroughz.THOROUGH_AND_UP, ("perfect", "supreme", "legendary", "decent", "thorough"))
+
+    def test_the_title_an_exact_rating_earned_names_its_floor(self):
+        self.assertIsNone(thoroughz.title_for(4.8))
+        self.assertEqual(thoroughz.title_for(5.2), {"key": "acceptable", "name": "Acceptable", "emoji": "👍", "at": 4.9})
+        self.assertEqual(thoroughz.title_for(6.2), {"key": "alright", "name": "Alright", "emoji": "🆗", "at": 5.9})
+        self.assertEqual(thoroughz.title_for(7.5)["key"], "decent")
+
+    def test_next_rung_below_the_ladder_is_the_first_and_none_at_the_top(self):
+        self.assertEqual(thoroughz.next_rung(None)["key"], "acceptable")
+        self.assertEqual(thoroughz.next_rung(4.0), {"rating": 4.9, "label": "Acceptable 👍", "key": "acceptable", "name": "Acceptable", "emoji": "👍"})
+        self.assertEqual(thoroughz.next_rung(5.0)["key"], "alright")
+        self.assertEqual(thoroughz.next_rung(6.0)["key"], "thorough")
+        self.assertIsNone(thoroughz.next_rung(9.9))
+
+    def test_the_ladder_sentence_is_read_off_the_rungs(self):
+        self.assertEqual(thoroughz.ladder_text(),
+                         "Acceptable 👍 from 4.9, Alright 🆗 from 5.9, Thorough 💯 from 6.9, Decent 🥈 from 7.5, Legendary 🥇 from 8.9, "
+                         "Supreme 🌟 from 9.4, Perfect 💎 from 9.9")
 
     def test_the_placeholder_emoji(self):
         self.assertEqual({k: BADGES[k]["emoji"] for k in thoroughz.KEYS},
                          {"perfect": "💎", "supreme": "🌟", "legendary": "🥇",
-                          "decent": "🥈", "thorough": "💯"})
-        self.assertEqual(thoroughz.GROUP_NAME, "Thorough 💯")
+                          "decent": "🥈", "thorough": "💯", "alright": "🆗", "acceptable": "👍"})
+        # Not ⭐: that is XP everywhere else in the app, whatever the star in the art says.
+        self.assertNotIn("⭐", {t[3] for t in thoroughz.TIERS})
 
-    def test_the_only_thing_a_rung_pays_is_corey_royalty_formula_at_its_floor(self):
+    def test_the_group_is_called_rankz_and_only_the_label_moved(self):
+        # What a member reads is RankZ. The API path, the module and every stored badge key keep their old names, because a
+        # live client and a stored row are not renamed for a label (the rung called "Thorough" is still a rung inside it).
+        self.assertEqual(thoroughz.GROUP_NAME, "RankZ")
+        self.assertEqual(thoroughz.GROUP_EMOJI, "🪜")
+        self.assertIn("RankZ", thoroughz.CAVEAT)
+        self.assertEqual(thoroughz.KEYS, ("perfect", "supreme", "legendary", "decent", "thorough", "alright", "acceptable"))
+        c = APIClient()
+        c.force_authenticate(User.objects.create_user("peek", password="pw"))
+        r = c.get("/api/economy/thoroughz/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["group"]["name"], "RankZ")
+        self.assertEqual([t["key"] for t in r.data["tiers"]], list(thoroughz.KEYS))
+
+    def test_the_only_thing_a_rung_pays_is_corey_royalty_formula_at_its_floor_and_never_less_than_nothing(self):
         # Corey's call: (score - 5) x 10% on track royalties, gated on outside raters (see test_royaltyfactor). Nothing
-        # else: no Energy, SpinaZ or price.
+        # else: no Energy, SpinaZ or price. At 4.9 the formula says -1%; an achievement does not take pay from the member who
+        # holds it, so the bottom rung pays nothing extra rather than less.
         from . import royaltyfactor as rf
         for floor, k, _n, _e in thoroughz.TIERS:
-            expect = round((rf.curve(floor) - 1) * 100)
-            self.assertEqual(BADGES[k]["effects"], {"achievement": True, "royalty_bonus_pct": expect}, k)
+            expect = max(0, round((rf.curve(floor) - 1) * 100))
+            self.assertEqual(thoroughz.royalty_bonus_for(floor), expect, k)
+            self.assertEqual(BADGES[k]["effects"].get("royalty_bonus_pct", 0), expect, k)
+            self.assertTrue(BADGES[k]["effects"]["achievement"], k)
             self.assertTrue(BADGES[k]["temporary"], k)
-        self.assertEqual([BADGES[k]["effects"]["royalty_bonus_pct"] for k in ("thorough", "decent", "legendary", "supreme", "perfect")],
-                         [19, 25, 39, 44, 49])
+        self.assertEqual([BADGES[k]["effects"].get("royalty_bonus_pct", 0)
+                          for k in ("acceptable", "alright", "thorough", "decent", "legendary", "supreme", "perfect")],
+                         [0, 9, 19, 25, 39, 44, 49])
+        self.assertLess(rf.curve(4.9), 1.0, "the formula itself does say less than nothing at 4.9: that is why it is floored")
+        self.assertNotIn("royalty_bonus_pct", BADGES["acceptable"]["effects"], "no key at all: nothing to read, nothing to cut")
 
 
 class EarningIt(TestCase):
@@ -205,7 +252,7 @@ class TheGroup(TestCase):
 
         r = self.c.get("/api/economy/thoroughz/")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.data["group"]["name"], "Thorough 💯")
+        self.assertEqual(r.data["group"]["name"], "RankZ")
         self.assertEqual(list(r.data)[:3], ["group", "caveat", "min_lifts"])
         tiers = {t["key"]: t for t in r.data["tiers"]}
         self.assertEqual([t["key"] for t in r.data["tiers"]], list(thoroughz.KEYS))
@@ -219,4 +266,4 @@ class TheGroup(TestCase):
     def test_mine_says_what_the_next_rung_takes(self):
         r = self.c.get("/api/economy/thoroughz/")
         self.assertIsNone(r.data["mine"]["rating"])
-        self.assertEqual(r.data["mine"]["next"], {"rating": 6.9, "label": "Thorough 💯"})
+        self.assertEqual(r.data["mine"]["next"], {"rating": 4.9, "label": "Acceptable 👍"})

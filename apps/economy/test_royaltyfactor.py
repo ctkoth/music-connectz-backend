@@ -310,7 +310,7 @@ class BadgeBonusTests(TestCase):
 
     def test_each_rung_pays_its_own_percent(self):
         from .models import Badge
-        for key, pct in (("thorough", 19), ("decent", 25), ("legendary", 39), ("supreme", 44), ("perfect", 49)):
+        for key, pct in (("alright", 9), ("thorough", 19), ("decent", 25), ("legendary", 39), ("supreme", 44), ("perfect", 49)):
             u = mk(f"holder_{key}")
             Badge.objects.create(user=u, key=key)
             self.assertEqual(rf.badge_bonus_pct(u), pct)

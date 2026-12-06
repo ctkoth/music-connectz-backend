@@ -16,6 +16,7 @@ What this module does, and what it deliberately does not:
 
 Nothing here scores anything. It says what a number already produced means and what to do next.
 """
+import re
 from functools import lru_cache
 
 from .instruments import LYRIC_SCORE, MIX_SCORE, NEVER_COUNTED_EXTRAS, WIT_SCORE, profile_for_app
@@ -222,6 +223,20 @@ ADVICE = {
 _NO_CARD = frozenset({"style_match"})
 
 
+_NOT_NAME = re.compile(r"[^\w\s&'’.,/-]")
+
+
+def plain_label(label):
+    """A dimension's name without its emoji ("Breath 🫁" is "Breath"), for a picture that has no emoji font."""
+    return re.sub(r"\s+", " ", _NOT_NAME.sub("", str(label or ""))).strip()
+
+
+def _soft(label):
+    """A name for the middle of a sentence: "Breath" is "breath", "HookZ" stays "HookZ"."""
+    name = plain_label(label)
+    return name.lower() if name.istitle() or name.islower() else name
+
+
 def tier_of(exact):
     """The badge the number has earned, or None under the first rung. Read off the exact number."""
     if exact is None:
@@ -275,6 +290,41 @@ def _advice_for(part, app_key):
             "why": a.get("why", ""), "memory": a.get("memory", ""), "door": _door(part["key"], app_key)}
 
 
+def own_parts(scores, app_key):
+    """The instrument's own dimensions that were scored, as [{key, label, value}] in the instrument's order.
+
+    These are the spokes of the radar and nothing else: the lyric, mix and wit reads and HookZ / FeelZ are
+    extras that count beside a take, and a radar of twelve of them would be a shape nobody can read. Style Match
+    is closeness to a style, never a dimension of the performance. The number is the coach's, as it was stored."""
+    try:
+        own = profile_for_app(app_key)["scores"]
+    except Exception:                                    # an instrument this build does not know has no radar
+        return []
+    return [{"key": k, "label": label, "value": (scores or {})[k]}
+            for k, label in own.items()
+            if k not in _NO_CARD and k not in NEVER_COUNTED_EXTRAS
+            and isinstance((scores or {}).get(k), (int, float)) and not isinstance((scores or {}).get(k), bool)]
+
+
+def feedback_line(strong, weak, best, polish, advice=True):
+    """One line saying which part is strongest and which to work on: "Strong pitch and range, improve breath."
+
+    Worded from the card's own strengths and work, which are the parts at or over seven and the lowest ones under
+    it. It claims nothing a number does not say, and a reference listen (which gets no advice) gets praise only."""
+    if strong:
+        head = "Strong " + " and ".join(_soft(p["label"]) for p in strong[:2])
+        if weak and advice:
+            if polish and weak[0]["key"] in {p["key"] for p in strong}:
+                return head + "."              # the one part there is: nothing else to say about it
+            return f"{head}, {'polish' if polish else 'improve'} {_soft(weak[0]['label'])}."
+        return head + "."
+    if best and weak and advice:
+        return f"Best so far: {_soft(best['label'])}. Work on {_soft(weak[0]['label'])}."
+    if weak and advice:
+        return f"Work on {_soft(weak[0]['label'])}."
+    return ""
+
+
 def build(scores, *, exact, app_key, strengths=(), fixes=(), advice=True):
     """The card for one take.
 
@@ -291,20 +341,32 @@ def build(scores, *, exact, app_key, strengths=(), fixes=(), advice=True):
              if k in labels and k not in _NO_CARD and k not in NEVER_COUNTED_EXTRAS
              and isinstance(v, (int, float))]
     best_first = sorted(parts, key=lambda p: (-p["value"], p["label"]))
-    strong = [p for p in best_first if p["value"] >= STRONG_AT][:2]
-    strong_keys = {p["key"] for p in strong}
-    weak = sorted((p for p in parts if p["key"] not in strong_keys and p["value"] < STRONG_AT),
-                  key=lambda p: (p["value"], p["label"]))[:2]
+    strong_all = [p for p in best_first if p["value"] >= STRONG_AT]
+    weak = sorted((p for p in parts if p["value"] < STRONG_AT), key=lambda p: (p["value"], p["label"]))[:2]
     polish = False
-    if advice and not weak and strong:
-        # Nothing is under 7, so the honest next step is the lowest of the strengths, not a made-up weakness.
-        weak, polish = [min(strong, key=lambda p: (p["value"], p["label"]))], True
+    if advice and not weak and strong_all:
+        # Nothing is under 7, so the honest next step is the LOWEST part there is, not a made-up weakness, and not
+        # whichever of the two shown strengths happens to be lower: with Breath at 8 under two 9s, "polish agility"
+        # would send somebody to work on a 9. That part is the work, so it is not also listed as a strength.
+        target = min(strong_all, key=lambda p: (p["value"], p["label"]))
+        weak, polish = [target], True
+        rest = [p for p in strong_all if p["key"] != target["key"]]
+        strong_all = rest or [target]          # one scored part is both: it stays praised, and nothing else is claimed
+    strong = strong_all[:2]
+    work = [_advice_for(p, app_key) for p in weak] if advice else []
     return {
         "overall": {"exact": exact, "score": int(exact + 0.5), "tier": tier_of(exact), "next": next_of(exact)},
+        # What a picture of the card draws. `parts` are the instrument's own dimensions with the numbers the coach
+        # gave them, in the instrument's order: a radar's spokes. A dimension the coach did not score is not here,
+        # never a zero, and nothing in this list is rounded or worked out: it is the stored score.
+        "parts": own_parts(scores, app_key),
+        "feedback": feedback_line(strong, weak, best_first[0] if best_first and not strong else None, polish, advice),
+        "drill": ({"key": work[0]["key"], "title": work[0]["title"], "minutes": work[0]["minutes"],
+                   "builds": plain_label(work[0]["label"])} if work and work[0]["title"] else None),
         "strengths": [{"key": p["key"], "label": p["label"], "value": p["value"]} for p in strong],
         "best": ({"key": best_first[0]["key"], "label": best_first[0]["label"], "value": best_first[0]["value"]}
                  if best_first and not strong else None),
-        "work": [_advice_for(p, app_key) for p in weak] if advice else [],
+        "work": work,
         "polish": polish,
         "praise": [str(s)[:300] for s in (strengths or [])][:2],
         "fixes": [str(f)[:300] for f in (fixes or [])][:2] if advice else [],
