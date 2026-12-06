@@ -291,9 +291,9 @@ class TheBadgeRankTests(SimpleTestCase):
     def test_the_four_states_a_rung_can_be_in_match_the_apps_own(self):
         ladder = scorecard.ladder()
         states = lambda e, n: [r["state"] for r in cardimage.rung_states(ladder, e, n)]
-        self.assertEqual(states("decent", "legendary"), ["passed", "passed", "earned", "next", "locked", "locked"])
-        self.assertEqual(states(None, "alright"), ["next", "locked", "locked", "locked", "locked", "locked"])
-        self.assertEqual(states("perfect", None), ["passed", "passed", "passed", "passed", "passed", "earned"])
+        self.assertEqual(states("decent", "legendary"), ["passed", "passed", "passed", "earned", "next", "locked", "locked"])
+        self.assertEqual(states(None, "acceptable"), ["next", "locked", "locked", "locked", "locked", "locked", "locked"])
+        self.assertEqual(states("perfect", None), ["passed", "passed", "passed", "passed", "passed", "passed", "earned"])
         self.assertEqual(set(cardimage.RUNG_STATES), {"earned", "passed", "next", "locked"})
 
     def test_the_words_are_the_ladders_numbers_and_the_gap_the_server_worked_out(self):
@@ -302,7 +302,8 @@ class TheBadgeRankTests(SimpleTestCase):
         self.assertEqual(cardimage.rank_lines(self.facts(5.9)), ("ALRIGHT", "5.9 or more", "Next: Thorough at 6.9  ·  1 to go"))
 
     def test_with_no_rung_yet_it_names_the_first_one_as_the_thing_to_win(self):
-        self.assertEqual(cardimage.rank_lines(self.facts(5.2)), ("NOT YET", "", "Next: Alright at 5.9  ·  0.7 to go"))
+        self.assertEqual(cardimage.rank_lines(self.facts(4.2)), ("NOT YET", "", "Next: Acceptable at 4.9  ·  0.7 to go"))
+        self.assertEqual(cardimage.rank_lines(self.facts(5.2)), ("ACCEPTABLE", "4.9 or more", "Next: Alright at 5.9  ·  0.7 to go"))
 
     def test_nothing_is_said_about_a_ladder_that_was_not_served(self):
         self.assertEqual(cardimage.rank_lines({}), ("NOT YET", "", ""))
@@ -318,8 +319,8 @@ class TheBadgeRankTests(SimpleTestCase):
 
     def test_the_picture_carries_the_ladder_the_server_holds_in_its_order(self):
         self.assertEqual([r["key"] for r in self.facts(7.8)["ladder"]],
-                         ["alright", "thorough", "decent", "legendary", "supreme", "perfect"])
-        self.assertEqual([r["at"] for r in self.facts(7.8)["ladder"]], [5.9, 6.9, 7.5, 8.9, 9.4, 9.9])
+                         ["acceptable", "alright", "thorough", "decent", "legendary", "supreme", "perfect"])
+        self.assertEqual([r["at"] for r in self.facts(7.8)["ladder"]], [4.9, 5.9, 6.9, 7.5, 8.9, 9.4, 9.9])
 
     def test_the_rank_changes_the_picture_in_every_shape(self):
         for fmt in cardimage.FORMATS:
