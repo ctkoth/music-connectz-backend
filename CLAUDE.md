@@ -1454,6 +1454,25 @@ types a number.
   the title" are repeated by guides and were not checked against YouTube's own help. Check each number against the
   platform before changing one.
 
+## The database is on Neon, and DATABASE_URL is the DIRECT address
+
+Production moved from Render Postgres to Neon on 2026-12-06 (project "Music ConnectZ",
+AWS us-east-1 like the Render web service, Postgres 18, data on the `import` branch, database
+`neondb`). It was copied with Neon's Import Data Assistant while the web service was suspended.
+The old Render database was kept as a fallback; nothing should point at it.
+
+**Use the direct address, never the `-pooler` one.** Neon's pooler is PgBouncer in
+transaction mode: it does not support `WITH HOLD` cursors (what Django's `.iterator()` uses
+under autocommit) and it hands session settings such as our startup `statement_timeout` to
+the next client. The app keeps a few persistent connections and needs none of the pooler.
+`music_connectz/dbconfig.py` adapts if a pooled address is pasted anyway (server-side cursors
+off, no startup timeout, a warning at boot) so the site does not break, and
+`test_dbconfig` pins it. `pg_dump` must use the direct address too (Neon's own docs).
+
+Render's health check (`/`) touches no database, so after any change to DATABASE_URL a
+"Live" deploy proves nothing: check a route that reads the database (`/api/economy/public/browse/`)
+or log in.
+
 ## Testing
 
 - The suite runs on SQLite by default, but production is PostgreSQL, and
