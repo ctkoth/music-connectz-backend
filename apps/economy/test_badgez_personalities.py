@@ -75,7 +75,7 @@ class ItPaysNothingAndCannotBeWornAsATitle(TestCase):
             self.assertEqual(BADGES[key]["title"], "")
 
     def test_nothing_that_measures_or_pays_names_them(self):
-        allowed = {"badgez_personalities.py", "models.py", "visibility.py", "badgez.py", "publicz.py"}
+        allowed = {"badgez_personalities.py", "models.py", "visibility.py", "badgez.py", "publicz.py", "personalityz.py"}
         for f in HERE.glob("*.py"):
             if f.name.startswith("test_") or f.name in allowed:
                 continue
@@ -277,3 +277,44 @@ class ItIsExactlyAsPrivateAsTheField(TestCase):
         self.assertNotIn("Architect INTJ", d["titles"])
         r = owner.patch("/api/economy/badgez/", {"title": "Architect INTJ"}, format="json")
         self.assertEqual(r.status_code, 403)
+
+
+class TheTestResultOffersTheBadge(TestCase):
+    URL = "/api/economy/personalityz/test/"
+
+    def answers_for(self, code):
+        from .personalityz import questions
+        a = {}
+        for q in questions("basic"):
+            want = code["ie ns tf jp".split().index(q["axis"])]
+            a[q["id"]] = 2 if q["side"] == want else -2
+        return a
+
+    def test_a_logged_out_visitor_is_shown_the_badge_their_account_would_keep(self):
+        r = APIClient().post(self.URL, {"answers": self.answers_for("INTJ")}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(r.data["saved"])
+        b = r.data["badge"]
+        self.assertEqual((b["key"], b["color"]), ("personality_intj", "purple"))
+        self.assertTrue(b["icon"] and b["desc"] and b["effect_note"])
+        self.assertNotIn("check", b)
+        self.assertFalse(Badge.objects.filter(key="personality_intj").exists())   # nothing granted to a stranger
+
+    def test_a_member_taking_it_holds_the_badge_the_response_names(self):
+        u = User.objects.create_user("taker", password="pw")
+        c = APIClient(); c.force_authenticate(u)
+        r = c.post(self.URL, {"answers": self.answers_for("ENFP")}, format="json")
+        self.assertTrue(r.data["saved"])
+        self.assertEqual(r.data["badge"]["key"], "personality_enfp")
+        self.assertEqual(held(u), ["personality_enfp"])
+
+    def test_a_partial_result_offers_nothing(self):
+        r = APIClient().post(self.URL, {"answers": {}}, format="json")
+        self.assertIsNone(r.data["badge"])
+
+    def test_the_badge_a_visitor_keeps_by_signing_up_is_the_one_they_were_shown(self):
+        from apps.accounts.views import _keep_test_result
+        shown = APIClient().post(self.URL, {"answers": self.answers_for("ISFJ")}, format="json").data["badge"]["key"]
+        u = User.objects.create_user("joiner", password="pw")
+        _keep_test_result(u, {"code": "ISFJ", "clarity": {}, "depth": "basic"})
+        self.assertEqual(held(u), [shown])
