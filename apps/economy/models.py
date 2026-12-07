@@ -3182,45 +3182,39 @@ def energy_rate_per_hour(user, tier=None):
     return int(base * mult)
 
 
-# Being away shouldn't bank Energy forever — it regenerates like mana, it is
-# not a savings account. A member gone a week comes back to a day's worth.
-ENERGY_CATCHUP_HOURS = 24
+# Energy is a DAY'S allowance, use it or lose it, like the free PromptZ: it builds
+# while you are away and does not carry over. Its main job is to discourage spam,
+# and a balance that banks for weeks is a stockpile somebody can spend in one burst.
+ENERGY_RESET_HOURS = 24   # what one day is worth: the hourly rate times this
 
 
 def settle_energy(user):
-    """Pay the passive Energy owed since the last settlement. Returns the wallet.
+    """Reset the wallet to today's Energy, once per UTC day. Returns the wallet.
 
-    `energy_rate_per_hour` has been published on the profile since reach
-    shipped and NOTHING EVER PAID IT — the app stated an hourly rate and the
-    wallet never moved, so every member's passive income was a number on a
-    screen. This is the other half of that promise.
-
-    Whole hours only, with the remainder left on the clock: a member who
-    refreshes every ten minutes must earn exactly what one who refreshes once a
-    day earns. Advancing the clock to `now` would round their partial hour away
-    on every single page load, which is worse than not accruing at all.
+    The day's amount is the hourly rate times 24 (reach and badges still decide
+    it; the tier floor still guarantees it). The first touch of a new day SETS
+    the balance to that amount: what was left from yesterday is gone, and what
+    the day pays is the same whether the member opens the app at 6am or 11pm.
+    A reset is written to LogZ either way, so a balance that jumps always has
+    a line saying why. `energy_accrued_at` is the time of the last reset.
     """
-    from datetime import timedelta
-
     from django.utils import timezone
 
     w = wallet_for(user)
     now = timezone.now()
-    # First ever settlement starts the clock rather than back-paying to signup.
-    if w.energy_accrued_at is None:
-        w.energy_accrued_at = now
-        w.save(update_fields=["energy_accrued_at", "updated_at"])
+    if w.energy_accrued_at is not None and w.energy_accrued_at.date() >= now.date():
         return w
-    hours = int((now - w.energy_accrued_at).total_seconds() // 3600)
-    if hours <= 0:
+    target = energy_rate_per_hour(user) * ENERGY_RESET_HOURS
+    # Claim the day first, by a conditional update, so two requests at once reset once.
+    claimed = type(w).objects.filter(pk=w.pk, energy_accrued_at=w.energy_accrued_at).update(energy_accrued_at=now)
+    if not claimed:
+        w.refresh_from_db()
         return w
-    w.energy_accrued_at = w.energy_accrued_at + timedelta(hours=hours)
-    w.save(update_fields=["energy_accrued_at", "updated_at"])
-    granted = energy_rate_per_hour(user) * min(hours, ENERGY_CATCHUP_HOURS)
-    if granted:
-        # Through award_energy so it lands in LogZ. A balance that changes
-        # while you were away, with no line saying why, reads as a bug.
-        award_energy(user, granted, f"Passive Energy — {min(hours, ENERGY_CATCHUP_HOURS)}h at reach")
+    w.refresh_from_db()
+    delta = target - (w.energy or 0)
+    if delta:
+        award_energy(user, delta, "New day — Energy reset to today's amount" if delta > 0
+                     else "New day — yesterday's unused Energy expired")
         w.refresh_from_db()
     return w
 

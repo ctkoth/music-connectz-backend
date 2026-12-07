@@ -269,20 +269,20 @@ CREDIT_OUTCOMES = {
         "buys": "A CollabZ deal with its escrow, split and release dates, ready to fund and finish.",
         "outcomes": ["tangible", "lucrative", "shareable"],
         "lands_in": ["collabz", "postz"],
-        "free_way": {"label": "Energy regenerates hourly.", "tab": "collabz"}},
+        "free_way": {"label": "Energy resets every day.", "tab": "collabz"}},
     "postz": {
         "resource": "energy", "label": "Posting",
         "buys": "A post that is live, linkable, and earns from ratings and joins; or a day near the top of the feed for a post you boost.",
         "outcomes": ["shareable", "lucrative", "braggable", "tangible"],
         "lands_in": ["postz", "battlez", "distributez"],
-        "free_way": {"label": "Energy regenerates hourly, so posting is paid for in time, not money.",
+        "free_way": {"label": "Energy resets every day, so posting is paid for in time, not money.",
                      "tab": "postz"}},
     "gamez_build": {
         "resource": "energy", "label": "Game build",
         "buys": "A playable game you can share.",
         "outcomes": ["tangible", "shareable", "braggable"],
         "lands_in": ["gamez", "postz"],
-        "free_way": {"label": "Energy regenerates hourly.", "tab": "gamez"}},
+        "free_way": {"label": "Energy resets every day.", "tab": "gamez"}},
     "matchref": {
         "resource": "promptz", "label": "Match a reference",
         "buys": "What separates your take from a song you want to sound like: closeness by dimension, EQ by ear, "
@@ -299,20 +299,20 @@ CREDIT_OUTCOMES = {
         "outcomes": ["shareable", "lucrative"],
         "lands_in": ["messagez", "collabz"],
         "free_way": {"label": "Replies, follow-ups, people who follow you and collab partners are always free; "
-                              "Energy regenerates hourly.", "tab": "messagez"}},
+                              "Energy resets every day.", "tab": "messagez"}},
     "social": {
         "resource": "energy", "label": "Commenting",
         "buys": "A comment or a follow that reaches someone, past your free daily allowance of each.",
         "outcomes": ["shareable", "braggable"],
         "lands_in": ["postz", "messagez"],
         "free_way": {"label": "Your first comments and follows each day, comments on your own post, and following back are free; "
-                              "Energy regenerates hourly.", "tab": "postz"}},
+                              "Energy resets every day.", "tab": "postz"}},
     "occ_run": {
         "resource": "energy", "label": "OCC run",
         "buys": "A finished run saved as a work.",
         "outcomes": ["tangible", "shareable"],
         "lands_in": ["occ", "postz"],
-        "free_way": {"label": "Energy regenerates hourly.", "tab": "occ"}},
+        "free_way": {"label": "Energy resets every day.", "tab": "occ"}},
 }
 
 

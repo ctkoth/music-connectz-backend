@@ -144,9 +144,9 @@ class EarnView(APIView):
             # Always available now: ENERGY_FLOOR_PER_HOUR means the rate is
             # never 0, so this stopped being a locked row a new member reads as
             # "not for you" and became a number that grows when they verify.
-            _way("passive", "Passive Energy, hourly", rate, "energy",
+            _way("passive", "Energy, fresh every day", rate * 24, "energy",
                  tab="profilez", target="profile-reach",
-                 note="Paid by the hour, tier-scaled. Verify a social account "
+                 note="Your day's Energy resets each morning (UTC); what you do not use is gone, which keeps spam down. Tier-scaled. Verify a social account "
                       "and your median reach raises it above the floor."),
             _way("onboard", "Finish OnboardZ", ONBOARD_REWARD_SPINAZ, "spinaz",
                  tab="onboardz", target="",

@@ -66,7 +66,7 @@ def _rows():
         # lower one): Corey's ladder, read off AI_MODELS so the table and the gate cannot disagree.
         ("Everywhere", "ai_engine", "Best Claude engine that writes the AI's answers", "occ", "",
          lambda t: AI_MODELS[ai_models_for(t)[-1]]["name"], "", "AI_MODELS.tier"),
-        ("Everywhere", "energy_floor", "Energy back every hour, at least", "membershipz", "", _from(ENERGY_FLOOR_PER_HOUR), "⚡", "ENERGY_FLOOR_PER_HOUR"),
+        ("Everywhere", "energy_floor", "Energy each day, at least (per hour × 24)", "membershipz", "", _from(ENERGY_FLOOR_PER_HOUR), "⚡", "ENERGY_FLOOR_PER_HOUR"),
         ("Everywhere", "char_limit", "Characters in a post", "postz", "post-compose", _lim("char_limit"), "", "tier_limits:char_limit"),
         ("Everywhere", "upload_mb", "Biggest single upload", "filez", "", _lim("upload_mb"), "MB", "tier_limits:upload_mb"),
         ("Everywhere", "storage_mb", "Storage", "filez", "", _lim("storage_mb"), "MB", "tier_limits:storage_mb"),
