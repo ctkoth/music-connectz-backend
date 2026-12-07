@@ -5246,6 +5246,11 @@ BADGES = {
 from .badgez_wave import specs as _wave_specs  # noqa: E402
 BADGES.update(_wave_specs())
 
+# PersonalitieZ: one badge per declared type (badgez_personalities.py). A declaration, never
+# a score — it pays nothing and is exactly as private as the personality field.
+from .badgez_personalities import specs as _personality_specs  # noqa: E402
+BADGES.update(_personality_specs())
+
 
 class Badge(models.Model):
     """A badge a member holds. The catalogue itself lives in BADGES."""
@@ -5371,7 +5376,7 @@ def recheck_badges(user):
     seat is a thing that HAPPENED; no later state undoes it.
     """
     # One fresh reading per recheck, never a stale one from an earlier call.
-    for attr in ("_thorough_key", "_hot_counts", "_royalty_reading"):
+    for attr in ("_thorough_key", "_hot_counts", "_royalty_reading", "_personality_code"):
         setattr(user, attr, None)
     have = {b.key for b in Badge.objects.filter(user=user)}
     won, lost = [], []
@@ -5392,8 +5397,10 @@ def recheck_badges(user):
         if passes and key not in have:
             grant_badge(user, key)
             won.append(key)
-        elif not passes and key in have and spec.get("temporary"):
-            if revoke_badge(user, key, quiet=spec.get("ladder") in on_ladder):
+        elif not passes and key in have and (spec.get("temporary") or spec.get("declared")):
+            # A `declared` badge (PersonalitieZ) follows what the member SAYS, so one that comes
+            # down was changed by them, not lapsed: never announced as a lapse.
+            if revoke_badge(user, key, quiet=spec.get("ladder") in on_ladder or bool(spec.get("declared"))):
                 lost.append(key)
     return won
 
@@ -5593,6 +5600,28 @@ def _sync_collab_participants(sender, instance, created, update_fields=None, **k
         sync_participants(instance)
     except Exception:                                    # noqa: BLE001
         logger.exception("collab: could not sync participants for deal %s", instance.pk)
+
+
+@receiver(models.signals.post_save, sender=Profile)
+def _sync_personality_badge(sender, instance, created, update_fields=None, **kwargs):
+    """Keep the PersonalitieZ badge saying what the member's declaration says.
+
+    Derived, so no call site can forget it: `Profile.personality` has four writers (the profile
+    POST, `/api/auth/me/`, the questionnaire and the signup carry-over) and a fifth would have
+    to remember too. Guarded on `update_fields` like the deal signal above — a save that does not
+    name `personality` cannot have changed it — and a brand-new blank profile has nothing to
+    sync. Swallowed: a medal must never be the reason a profile save fails, and
+    `recheck_badges` heals any drift the next time the profile is read.
+    """
+    if update_fields is not None and "personality" not in update_fields:
+        return
+    if created and not instance.personality:
+        return
+    try:
+        from .badgez_personalities import sync
+        sync(instance.user, code=instance.personality if instance.personality else "")
+    except Exception:                                    # noqa: BLE001
+        logger.exception("badgez: could not sync the personality badge for profile %s", instance.pk)
 
 
 class SkillRating(models.Model):

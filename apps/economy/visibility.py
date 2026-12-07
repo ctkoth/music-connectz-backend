@@ -300,4 +300,10 @@ def redact(card, p, viewer, audience=None):
         field = _DERIVED.get(key, key)
         if field in DEFAULTS and not can_see(p, field, viewer, audience):
             card[key] = _blank_like(card[key])
+    # A PersonalitieZ badge IS the personality field in a medal's clothes: worn on a card whose
+    # personality is hidden it would say what the field was set not to. `badges` is not a field
+    # of its own, so it is filtered here, in the one pass every card goes through.
+    if isinstance(card.get("badges"), list):
+        from .badgez_personalities import drop_hidden
+        card["badges"] = drop_hidden(card["badges"], p, viewer, audience)
     return card

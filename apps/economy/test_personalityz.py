@@ -181,7 +181,8 @@ class NeverAMeasurementTests(TestCase):
         # failure mode of every test built on shelling out.
         self.assertIn("personalityz", out)
         for line in out.splitlines():
-            if "test_personalityz" in line or "personalityz.py" in line:
+            # Tests set the column to build their fixtures; the guard is about what ships.
+            if "/test_" in line or "personalityz.py" in line:
                 continue
             # No writer anywhere but the two cleaned profile endpoints.
             if ".personality =" in line:

@@ -804,6 +804,32 @@ publishing a theory about them.
 One writer, reached twice: `clean_code` is imported by BOTH `social.py`'s
 `clean_profile_field` and `accounts/views.py`, per the two-writers note above.
 
+## PersonalitieZ BadgeZ: sixteen badges for a declaration, paying nothing, exactly as private as the field
+
+`apps/economy/badgez_personalities.py`, registered into `models.BADGES` beside the wave. One badge per declared
+four-letter type (`personality_intj` … `personality_esfp`), art is Corey's sixteen neon figures. It is the badge
+version of the line `personalityz.py` already draws: allowed because there is no good side to say.
+
+- **Held while the member's own four letters spell the type, and for nothing else.** All four are needed ("IN--" holds
+  none), nothing is inferred from posts or takes, and `effects` is `{"achievement": True}` (a test fails if it ever
+  carries more). A badge that paid for a letter would be worth retyping.
+- **It is exactly as private as the PERSONALITY field.** A chip saying "Architect INTJ" next to a personality set to
+  Private is the setting doing nothing, so every reader that serves a badge to somebody else asks the field first
+  (`drop_hidden`): `visibility.redact` (both member-card builders), the logged-out profile (`publicz`: only when the
+  field is Public), somebody else's BadgeZ page and the holders list. The holders count follows `shared_by` (anyone not
+  Private) and is never under the list. A fifth reader of badges must use `drop_hidden`.
+- **No title** (`title: ""`). `badge_title` is public by default and wearable beside a name, so a title would publish the
+  type of a member whose field is private. Traded away: it cannot be worn as a name tag.
+- **`declared: True`, not `temporary`.** A temporary badge puts every holder in the hourly `refresh_badges` sweep, which
+  would re-run every badge check for every member who has declared a type. A declared one is moved by a `post_save`
+  signal on `Profile` (guarded on `update_fields`, swallowed) and `recheck_badges` takes it back when its check fails.
+  Both are QUIET: the member changed their answer, nothing lapsed. One at a time (`ladder`).
+- **The names are on Corey's art** (Architect, Logician, …). `personalityz.py` ships no type nicknames on purpose (they
+  are somebody's trademark) and still ships none; this table is the one place they appear, so changing them is one edit.
+- `badge_totals` counts all sixteen in its total though a member can hold one, as it already does for the Thorough ladder.
+  Not changed here (an existing test pins the arithmetic); worth counting a ladder once if the number ever matters.
+- `test_personalityz`'s "no third writer" guard now skips `test_*` files: tests set the column to build fixtures.
+
 ## ChallengeZ: BattleZ already had the call-out, so this is the defender's door and a way in from a post
 
 The 7/28 audit said `battlez` was an empty app. It was an empty directory in the FRONTEND repo; the real BattleZ has
