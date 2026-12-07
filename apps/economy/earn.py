@@ -32,6 +32,8 @@ from .models import (
     RESTRICTED_JOIN_REWARD_SPINAZ,
     SHARE_REWARD_ENERGY,
     Transaction,
+    EARN_ENERGY_DAILY_CEILING,
+    earned_energy_today,
     energy_rate_per_hour,
     profile_for,
 )
@@ -179,6 +181,12 @@ class EarnView(APIView):
             "available": [w for w in ways if w["available"]],
             "earned_total": earned,
             "energy_per_hour": rate,
+            # The shared daily ceiling on EARNED ⚡ (ratings, votes, cold replies, link visits, SoundCloud, comment
+            # karma), stated before anything is done: what the day allows and how much is left.
+            "earn_ceiling": {"daily": EARN_ENERGY_DAILY_CEILING,
+                             "left": max(0, EARN_ENERGY_DAILY_CEILING - earned_energy_today(request.user)),
+                             "note": "Most ⚡ you can earn a day from rating, votes, replies, link visits and engagement. "
+                                     "It resets with your day. Quests have their own limit."},
             "raise_rate": _raise_rate(request.user, rate),
             "spend": [{
                 "key": "promptz",

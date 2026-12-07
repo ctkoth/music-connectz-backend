@@ -225,9 +225,10 @@ class LinkClickView(APIView):
         today = timezone.localdate()
         if LinkClick.objects.filter(clicker=user, rewarded=True, day=today).count() >= LINK_CLICK_REWARD_DAILY_CAP:
             return False
-        w = wallet_for(user)
-        w.energy = (w.energy or 0) + LINK_CLICK_REWARD_ENERGY
-        w.save(update_fields=["energy", "updated_at"])
+        # Through award_energy: an atomic add (two clicks finishing at once cannot overwrite each
+        # other) and a LogZ line, which the old read-modify-write skipped.
+        from .models import earn_energy
+        earn_energy(user, LINK_CLICK_REWARD_ENERGY, "Link visit reward", app_key="profilez", target="profile-links")
         click.rewarded = True
         click.save(update_fields=["rewarded"])
         notify(owner, "like", f"@{user.username} visited your link 🔗", actor=user, item_id="link")
