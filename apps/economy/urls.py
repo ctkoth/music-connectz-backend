@@ -129,7 +129,8 @@ from .playlistz import (PlaylistCollaboratorsView, PlaylistDetailView,
                         MyAppearancesView, PostPlaylistAppearancesView)
 from .moderation import ReportView, BlockView
 from .account import AccountExportView, AccountDeleteView
-from .messages_view import MessagesView
+from .messages_view import (MessagePinView, MessageReactView, MessageReceiptsView, MessageReportView,
+                            MessagesView)
 from .logz import FeaturesView, LogZExportView, LogZView
 from .observationz import ObservationConsentView, ObservationZView
 from .social_verify import SocialReviewQueueView, SocialVerifyView
@@ -508,6 +509,10 @@ urlpatterns = [
     path("push/prefs/", PushPrefsView.as_view(), name="economy-push-prefs"),
     path("push/test/", PushTestView.as_view(), name="economy-push-test"),
     path("messages/", MessagesView.as_view(), name="economy-messages"),
+    path("messages/receipts/", MessageReceiptsView.as_view(), name="economy-messages-receipts"),
+    path("messages/<int:pk>/react/", MessageReactView.as_view(), name="economy-message-react"),
+    path("messages/<int:pk>/pin/", MessagePinView.as_view(), name="economy-message-pin"),
+    path("messages/<int:pk>/report/", MessageReportView.as_view(), name="economy-message-report"),
     path("habits/", HabitCreateView.as_view(), name="economy-habits"),
     path("habits/<int:habit_id>/complete/", HabitCompleteView.as_view(), name="economy-habit-complete"),
     path("logz/", LogZView.as_view(), name="economy-logz"),

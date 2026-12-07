@@ -1196,6 +1196,8 @@ class Profile(models.Model):
     # One CharField rather than four booleans because it is one answer a
     # member gives once, and because the filter reads it as a whole.
     personality = models.CharField(max_length=4, blank=True, default="", db_index=True)
+    # Read receipts for messages. Reciprocal, as on WhatsApp: turn it off and you neither show "Seen" to others nor see it.
+    dm_read_receipts = models.BooleanField(default=True)
     # "Who can reach me": the five range gates applied to messages and calls
     # sent TO this member. Empty = everyone, which is the default.
     contact_gates = models.JSONField(default=dict, blank=True)
@@ -2936,12 +2938,32 @@ class Message(models.Model):
     media_url = models.CharField(max_length=500, blank=True, default="")
     media_type = models.CharField(max_length=60, blank=True, default="")  # MIME, e.g. audio/webm
     read = models.BooleanField(default=False, db_index=True)
+    # When the recipient opened it. Only SHOWN to the sender when both people have read receipts on (messages_view._status).
+    read_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     edit_history = models.JSONField(default=list, blank=True)  # [{body, at}] prior versions
+    # Quoting: the message this one answers. SET_NULL, so deleting an account never deletes the other person's words.
+    reply_to = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replies")
+    # Pinned for BOTH people in the conversation (messages_view.DM_PIN_MAX at a time).
+    pinned_at = models.DateTimeField(null=True, blank=True)
+    pinned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="messages_pinned")
 
     class Meta:
         ordering = ("created_at",)
+
+
+class MessageReaction(models.Model):
+    """How one person felt about one message, from the same fifty moods a post uses (moods.py). One each; the same
+    one again clears it. A reaction to a message is a response, never a measurement, and pays nothing."""
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="message_reactions")
+    mood = models.CharField(max_length=12)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("message", "user")
 
 
 # ---- Moderation: report content + block users ----

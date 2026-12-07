@@ -79,8 +79,26 @@ assert all(len(k) <= 12 and k == k.lower() and k.isalpha() for k in KEYS), "a ke
 assert KEYS[:6] == ("love", "laugh", "shocked", "curious", "sad", "hate")
 
 
+# The quick row a reaction bar shows first, the way successful apps do: a handful of the commonest, the rest behind "more".
+# Served, so no screen retypes it. These are the ones a MUSIC platform reaches for.
+QUICK = ("love", "fire", "laugh", "chills", "shocked", "sad")
+assert all(k in KEYS for k in QUICK)
+
+# Groups for the full picker, so fifty are findable instead of a wall. Covers every key exactly once (asserted).
+GROUPS = (
+    ("Good", ("love", "fire", "hyped", "excited", "obsessed", "happy", "amused", "party", "proud", "moved", "grateful",
+              "wholesome", "chills", "motivated", "hopeful", "empowered", "confident", "playful", "silly")),
+    ("Calm", ("peaceful", "cozy", "relieved", "nostalgic", "focused", "amazed", "mindblown", "inspired")),
+    ("Unsure", ("laugh", "shocked", "curious", "confused", "skeptical", "nervous", "anxious", "bored", "tired")),
+    ("Low", ("sad", "lonely", "heartbroken", "letdown", "guilty", "embarrassed", "scared", "jealous")),
+    ("Sharp", ("hate", "annoyed", "frustrated", "angry", "disgusted", "cringe")),
+)
+assert sorted(k for _g, ks in GROUPS for k in ks) == sorted(KEYS), "every mood is in exactly one group"
+_GROUP_OF = {k: g for g, ks in GROUPS for k in ks}
+
+
 def catalog():
-    return [{"key": k, "emoji": e, "label": l} for k, e, l in MOODS]
+    return [{"key": k, "emoji": e, "label": l, "group": _GROUP_OF[k]} for k, e, l in MOODS]
 
 
 def clean(value):

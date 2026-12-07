@@ -103,7 +103,7 @@ class NothingMeasuresAMoodTests(TestCase):
     """Substance rule: a reaction is never a measurement."""
 
     def test_no_other_module_reads_a_mood(self):
-        allowed = {"moods.py", "models.py", "social.py", "songmoods.py"}  # songmoods reads the LIST only, never a reaction (its own test pins that)
+        allowed = {"moods.py", "models.py", "social.py", "songmoods.py", "messages_view.py"}  # these read the LIST of moods (and messages its own reactions), never a measurement
         root = Path(__file__).parent
         bad = []
         for f in root.glob("*.py"):

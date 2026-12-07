@@ -19,16 +19,41 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from .catalog import DM_COLD_ENERGY, limits_for, edit_window_for
+from .catalog import DM_COLD_ENERGY, DM_PIN_MAX, dm_edit_window_for, limits_for
 from .models import (
-    Message, Notification, blocked_user_ids, membership_for, notify, spend_energy, wallet_for,
+    Message, MessageReaction, Notification, Profile, blocked_user_ids, membership_for, notify, spend_energy, wallet_for,
 )
+from . import moods
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
-def _msg(m, me):
+def _receipts_on(user):
+    return bool(Profile.objects.filter(user=user).values_list("dm_read_receipts", flat=True).first() is not False)
+
+
+def _status(m, me, receipts):
+    """What the SENDER sees under their own message: "sent", or "seen" with when. Seen is shown only when both people
+    have receipts on, so turning them off hides your reading AND your view of theirs. `receipts` is {user_id: bool}."""
+    if m.sender_id != me.id:
+        return None
+    if m.read and m.read_at and receipts.get(me.id, True) and receipts.get(m.recipient_id, True):
+        return {"state": "seen", "at": m.read_at.isoformat()}
+    return {"state": "sent", "at": m.created_at.isoformat()}
+
+
+def _msg(m, me, extra=None):
+    """One message as the screen draws it. `extra` carries the batched lookups for a whole thread (reactions, receipts)
+    so a thread costs the same number of queries at any length."""
+    extra = extra or {}
+    mine_edit_left = None
+    if m.sender_id == me.id:
+        window = dm_edit_window_for(membership_for(me).tier) if "window" not in extra else extra["window"]
+        left = int((m.created_at + timedelta(seconds=window) - timezone.now()).total_seconds())
+        mine_edit_left = max(0, left)
+    q = m.reply_to if m.reply_to_id else None
+    rx = extra.get("reactions", {}).get(m.id, {})
     return {
         "id": m.id,
         "from": m.sender.username,
@@ -40,8 +65,29 @@ def _msg(m, me):
         "read": m.read,
         "at": m.created_at.isoformat(),
         "edited_at": m.edited_at.isoformat() if m.edited_at else None,
-        "edit_history": m.edit_history or [],
+        "edit_history": m.edit_history or [] if m.sender_id == me.id else [],
+        # Seconds left to edit it (0 = closed), so the screen says "edit for 12 more minutes" BEFORE the member tries.
+        "edit_seconds_left": mine_edit_left,
+        "status": _status(m, me, extra.get("receipts", {})),
+        "pinned": bool(m.pinned_at),
+        "reply_to": ({"id": q.id, "from": q.sender.username, "body": q.body[:140], "media": bool(q.media_url)} if q else None),
+        "reactions": {"counts": rx.get("counts", {}), "mine": rx.get("mine", "")},
     }
+
+
+def _thread_extra(messages, me, other):
+    """Reactions and receipt settings for a whole thread in two queries."""
+    ids = [m.id for m in messages]
+    counts, mine = {}, {}
+    for r in MessageReaction.objects.filter(message_id__in=ids).values("message_id", "user_id", "mood"):
+        d = counts.setdefault(r["message_id"], {})
+        d[r["mood"]] = d.get(r["mood"], 0) + 1
+        if r["user_id"] == me.id:
+            mine[r["message_id"]] = r["mood"]
+    reactions = {i: {"counts": counts.get(i, {}), "mine": mine.get(i, "")} for i in ids}
+    receipts = {p["user_id"]: p["dm_read_receipts"] for p in
+                Profile.objects.filter(user_id__in=[me.id, other.id]).values("user_id", "dm_read_receipts")}
+    return {"reactions": reactions, "receipts": receipts, "window": dm_edit_window_for(membership_for(me).tier)}
 
 
 def _email_new_message(recipient, sender, body):
@@ -141,10 +187,15 @@ class MessagesView(APIView):
                 return Response({"detail": "unknown user"}, status=status.HTTP_404_NOT_FOUND)
             thread = Message.objects.filter(
                 Q(sender=me, recipient=other) | Q(sender=other, recipient=me)
-            ).select_related("sender", "recipient")[:200]
-            # Mark their messages to me as read.
-            Message.objects.filter(sender=other, recipient=me, read=False).update(read=True)
-            return Response({"with": other.username, "messages": [_msg(m, me) for m in thread]})
+            ).select_related("sender", "recipient", "reply_to", "reply_to__sender")[:200]
+            thread = list(thread)
+            # Mark their messages to me as read, with when (shown to them only if both have receipts on).
+            Message.objects.filter(sender=other, recipient=me, read=False).update(read=True, read_at=timezone.now())
+            extra = _thread_extra(thread, me, other)
+            return Response({"with": other.username, "messages": [_msg(m, me, extra) for m in thread],
+                             "pinned": [_msg(m, me, extra) for m in thread if m.pinned_at],
+                             "pin_max": DM_PIN_MAX, "read_receipts": extra["receipts"].get(me.id, True),
+                             "moods": moods.catalog(), "quick_moods": list(moods.QUICK)})
 
         # Conversation list: latest message per peer + unread count.
         msgs = Message.objects.filter(Q(sender=me) | Q(recipient=me)).select_related("sender", "recipient").order_by("-created_at")[:500]
@@ -180,9 +231,11 @@ class MessagesView(APIView):
             m = Message.objects.filter(pk=edit_id, sender=me).first()
             if not m:
                 return Response({"detail": "message not found"}, status=status.HTTP_404_NOT_FOUND)
-            window = edit_window_for(membership_for(me).tier)
+            window = dm_edit_window_for(membership_for(me).tier)
             if timezone.now() > m.created_at + timedelta(seconds=window):
-                return Response({"detail": "edit_window_passed", "window_seconds": window}, status=status.HTTP_403_FORBIDDEN)
+                return Response({"detail": "edit_window_passed", "window_seconds": window,
+                                 "message": f"Messages can be edited for {window // 60} minutes after sending on your plan."},
+                                status=status.HTTP_403_FORBIDDEN)
             if not body:
                 return Response({"detail": "body required"}, status=status.HTTP_400_BAD_REQUEST)
             # Record the prior version, then apply the edit.
@@ -211,6 +264,14 @@ class MessagesView(APIView):
         blocked = reach_block(me, other)
         if blocked:
             return Response(blocked, status=status.HTTP_403_FORBIDDEN)
+        # Quoting: only a message from THIS conversation, so a quote can never carry words out of somebody else's.
+        quoted = None
+        if (request.data or {}).get("reply_to") not in (None, ""):
+            quoted = Message.objects.filter(
+                Q(sender=me, recipient=other) | Q(sender=other, recipient=me),
+                pk=(request.data or {}).get("reply_to")).select_related("sender").first()
+            if not quoted:
+                return Response({"detail": "That message isn't in this conversation."}, status=status.HTTP_400_BAD_REQUEST)
         cap = limits_for(membership_for(me).tier)["char_limit"]
         if len(body) > cap:
             return Response({"detail": f"Message exceeds your {cap}-character limit — upgrade for more."}, status=status.HTTP_400_BAD_REQUEST)
@@ -242,7 +303,8 @@ class MessagesView(APIView):
                     "cost": {"resource": "energy", "amount": price},
                     "energy_needed": price, "energy_available": have, "energy_short": price - have,
                 }, status=status.HTTP_402_PAYMENT_REQUIRED)
-            m = Message.objects.create(sender=me, recipient=other, body=body, media_url=media_url, media_type=media_type)
+            m = Message.objects.create(sender=me, recipient=other, body=body, media_url=media_url, media_type=media_type,
+                                       reply_to=quoted)
         if first_to_them:
             from .signbonus import try_award
             try_award(me, "first_message", stretch=spoken_to + 1 >= 3)
@@ -259,3 +321,121 @@ class MessagesView(APIView):
         if cold and (cold.get("reply") or cold.get("capped")):
             body_out["earned"] = cold
         return Response(body_out, status=status.HTTP_201_CREATED)
+
+
+def _mine_to_act_on(request, pk):
+    """A message the caller is a party to, or None. One answer for 'not yours' and 'not found', so a message id cannot
+    be used to find out whether somebody else's conversation exists."""
+    me = request.user
+    return Message.objects.filter(Q(sender=me) | Q(recipient=me), pk=pk).select_related("sender", "recipient").first()
+
+
+class MessageReactView(APIView):
+    """POST messages/<id>/react/ {mood} — one of the fifty moods, or "" to clear. The same mood again clears it too.
+
+    The other person is told on the FIRST reaction only (changing your mind is not a second notification), and never
+    when you react to your own message. Pays nothing and moves nothing."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        m = _mine_to_act_on(request, pk)
+        if not m:
+            return Response({"detail": "message not found"}, status=status.HTTP_404_NOT_FOUND)
+        mood = moods.clean((request.data or {}).get("mood"))
+        if mood is None:
+            return Response({"detail": "That isn't one of the moods."}, status=status.HTTP_400_BAD_REQUEST)
+        me = request.user
+        mine = MessageReaction.objects.filter(message=m, user=me).first()
+        first = mine is None
+        if mood == "" or (mine and mine.mood == mood):
+            MessageReaction.objects.filter(message=m, user=me).delete()
+        else:
+            MessageReaction.objects.update_or_create(message=m, user=me, defaults={"mood": mood})
+            # Told only when somebody reacts to THEIR message, never when you react to your own.
+            other = m.sender
+            if first and other.id != me.id:
+                emoji = next((e for k, e, _l in moods.MOODS if k == mood), "")
+                notify(other, "message", f"@{me.username} reacted {emoji} to your message", actor=me,
+                       item_id=f"dm:{me.username}")
+        counts, mine_now = {}, ""
+        for r in MessageReaction.objects.filter(message=m).values("user_id", "mood"):
+            counts[r["mood"]] = counts.get(r["mood"], 0) + 1
+            if r["user_id"] == me.id:
+                mine_now = r["mood"]
+        return Response({"id": m.id, "reactions": {"counts": counts, "mine": mine_now}})
+
+
+class MessagePinView(APIView):
+    """POST messages/<id>/pin/ {pinned: bool}. Either person can pin or unpin; it shows for both. At most DM_PIN_MAX
+    per conversation, and the refusal says which to unpin first. The other person is told when you pin."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        m = _mine_to_act_on(request, pk)
+        if not m:
+            return Response({"detail": "message not found"}, status=status.HTTP_404_NOT_FOUND)
+        me = request.user
+        want = bool((request.data or {}).get("pinned", True))
+        if want and not m.pinned_at:
+            n = Message.objects.filter(
+                Q(sender=m.sender, recipient=m.recipient) | Q(sender=m.recipient, recipient=m.sender),
+                pinned_at__isnull=False).count()
+            if n >= DM_PIN_MAX:
+                return Response({"detail": f"A conversation can hold {DM_PIN_MAX} pinned messages. Unpin one first.",
+                                 "pin_max": DM_PIN_MAX}, status=status.HTTP_409_CONFLICT)
+            m.pinned_at, m.pinned_by = timezone.now(), me
+            m.save(update_fields=["pinned_at", "pinned_by"])
+            other = m.recipient if m.sender_id == me.id else m.sender
+            notify(other, "message", f"@{me.username} pinned a message 📌", actor=me, item_id=f"dm:{me.username}")
+        elif not want and m.pinned_at:
+            m.pinned_at, m.pinned_by = None, None
+            m.save(update_fields=["pinned_at", "pinned_by"])
+        return Response({"id": m.id, "pinned": bool(m.pinned_at)})
+
+
+class MessageReportView(APIView):
+    """POST messages/<id>/report/ {reason, note} — report a message in a conversation you are in.
+
+    Goes to the same owner-only queue as every report (`message:<id>`). Three deliberate choices: only the OTHER person's
+    message can be reported (you cannot report your own words); the reported person is NOT told (a report that announces
+    itself invites retaliation); and the evidence cannot be erased by editing, because every edit keeps the earlier text in
+    `edit_history`. Reporting does not block anyone or hide the message — that is the member's separate choice."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        from .models import Report
+        m = _mine_to_act_on(request, pk)
+        if not m:
+            return Response({"detail": "message not found"}, status=status.HTTP_404_NOT_FOUND)
+        me = request.user
+        if m.sender_id == me.id:
+            return Response({"detail": "You can only report a message somebody sent you."}, status=status.HTTP_400_BAD_REQUEST)
+        reason = str((request.data or {}).get("reason") or "other")
+        if reason not in dict(Report.REASONS):
+            reason = "other"
+        note = str((request.data or {}).get("note") or "")[:280]
+        item = f"message:{m.id}"
+        Report.objects.get_or_create(reporter=me, item_id=item, defaults={"reason": reason, "note": note})
+        return Response({"reported": True, "item": item,
+                         "note": "Reported. They are not told, and nothing was blocked — you can block them separately."})
+
+
+class MessageReceiptsView(APIView):
+    """GET/POST messages/receipts/ {on} — read receipts, reciprocal: off means you neither show 'Seen' nor see it."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"on": _receipts_on(request.user),
+                         "note": "When this is off, people can't see when you read their messages, and you can't see when "
+                                 "they read yours."})
+
+    def post(self, request):
+        from .models import profile_for
+        p = profile_for(request.user)
+        p.dm_read_receipts = bool((request.data or {}).get("on", True))
+        p.save(update_fields=["dm_read_receipts"])
+        return self.get(request)

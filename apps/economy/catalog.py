@@ -539,6 +539,25 @@ def edit_window_for(tier):
     return EDIT_WINDOW_SECONDS.get(tier, EDIT_WINDOW_SECONDS[TIER_FREE])
 
 
+# How long a sent message can still be edited: the tier's own number x 10 minutes (Corey, Dec 2026). Free 3 -> 30 minutes,
+# Premium 6 -> 60, StatZ 12 -> 120. The number is the same 3 / 6 / 12 every other ladder uses, so moving it moves
+# this with it, and `test_ladders` style tests read it from here rather than retyping the minutes. This is for MESSAGES:
+# comments, posts and ratings keep EDIT_WINDOW_SECONDS above.
+DM_EDIT_TIER_NUMBER = {TIER_FREE: 3, TIER_PREMIUM: 6, TIER_STATZ: 12}
+DM_EDIT_MINUTES_PER_NUMBER = 10
+
+
+def dm_edit_window_for(tier):
+    """Seconds a sent message may be edited, by the sender's tier. The owner tier has no limit."""
+    if tier == TIER_DEBUG:
+        return 10 ** 9
+    return DM_EDIT_TIER_NUMBER.get(tier, DM_EDIT_TIER_NUMBER[TIER_FREE]) * DM_EDIT_MINUTES_PER_NUMBER * 60
+
+
+# Pinned messages in one conversation (what chat apps allow: a few, so a pin still means "this one").
+DM_PIN_MAX = 3
+
+
 # JournalZ — what one entry can carry, by tier.
 #
 # Note what is NOT in here: how far back a member can read their own diary, and
