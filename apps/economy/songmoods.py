@@ -60,3 +60,16 @@ def wanted(value):
 
 def needle(key):
     return f"|{key}|"
+
+
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+
+class MoodCatalogView(APIView):
+    """The fifty moods, the quick row and how many a song may declare. One list, so no screen retypes it."""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"list": moods.catalog(), "quick": list(moods.QUICK), "song_max": LIMIT})

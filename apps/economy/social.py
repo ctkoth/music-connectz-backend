@@ -930,7 +930,7 @@ class SocialView(APIView):
     def _moods(self, item, user):
         from . import moods
         counts, mine = moods.summary(item, user)
-        return {"list": moods.catalog(), "counts": counts, "mine": mine}
+        return {"list": moods.catalog(), "quick": list(moods.QUICK), "counts": counts, "mine": mine}
 
     def _payload(self, item, request):
         ups = Reaction.objects.filter(item_id=item, value=1).count()

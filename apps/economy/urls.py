@@ -526,6 +526,7 @@ urlpatterns = [
     path("block/", BlockView.as_view(), name="economy-block"),
     path("account/export/", AccountExportView.as_view(), name="economy-account-export"),
     path("account/delete/", AccountDeleteView.as_view(), name="economy-account-delete"),
+    path("moods/", __import__("apps.economy.songmoods", fromlist=["x"]).MoodCatalogView.as_view(), name="economy-moods"),
     path("social/", SocialView.as_view(), name="economy-social"),
     path("social/react/", SocialView.as_view(), {"action": "react"}, name="economy-social-react"),
     path("social/comment/", SocialView.as_view(), {"action": "comment"}, name="economy-social-comment"),
