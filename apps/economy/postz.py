@@ -15,6 +15,7 @@ from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Sum, When
 from django.utils import timezone
 
+from . import songmoods
 from .catalog import (SUBMISSION_PACK, SUBMISSION_PACK_ENERGY, SUBMISSION_PACKS_MAX, BOOST_ENERGY, BOOST_HOURS, BOOST_MAX_AHEAD_HOURS, BOOST_SLOTS,
                       POST_ENERGY_FLOOR, edit_window_for)
 from .coachshare import clean_visibility, coach_read_for, for_new_post, legacy_score
@@ -225,6 +226,8 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         # {state: none|locked|shown, read?, reason?, visibility? (author only)}
         "coach": coach,
         "genre": p.genre,
+        # The mood the artist declared (songmoods.py): a tag to filter by, never a score.
+        "moods": songmoods.describe(p.moods),
         # A flag beside the genre, never instead of it — a freestyle Trap verse
         # is still Trap, and ChartZ must still be able to slice it as Trap.
         "freestyle": p.freestyle,
@@ -656,6 +659,7 @@ def create_post(user, d, keep_skills=()):
         is_album=is_album, items=items,
         score=score, score_visibility=score_vis, visibility=vis, skill_cost_cents=cost,
         genre=str(d.get("genre", ""))[:40],
+        moods=songmoods.pack(songmoods.clean_list(d.get("moods"))),
         freestyle=freestyle,
         skills_used=skills,
         allow_in_playlists=bool(d.get("allow_in_playlists", True)),
@@ -892,15 +896,19 @@ class PostsView(APIView):
 
     def get(self, request):
         sort = (request.query_params.get("sort") or "hot").lower()
-        qs = Post.objects.select_related("author", "author__membership").exclude(visibility="private").order_by("-created_at")[:300]
+        # ?mood=cozy — only songs their artist declared that mood. A filter on what is SHOWN: it never changes the
+        # order (songmoods.py), and it is applied before the 300 cut so a narrow mood is not starved by it.
+        mood = songmoods.wanted(request.query_params.get("mood"))
+        by_mood = (lambda q: q.filter(moods__contains=songmoods.needle(mood))) if mood else (lambda q: q)
+        qs = by_mood(Post.objects.select_related("author", "author__membership").exclude(visibility="private")).order_by("-created_at")[:300]
         # ?mine=1 — only my own posts, all of them rather than the newest 300
         # platform-wide. DistributeZ starts a release from one of YOUR posts,
         # and an older track must not fall out of reach because the platform
         # grew past it (the same bug CollabParticipant fixed for deals).
         if request.query_params.get("mine") in ("1", "true"):
-            qs = Post.objects.select_related("author", "author__membership").filter(
-                author=request.user).exclude(visibility="private").order_by("-created_at")[:500]
-        mine = Post.objects.filter(author=request.user, visibility="private")
+            qs = by_mood(Post.objects.select_related("author", "author__membership").filter(
+                author=request.user).exclude(visibility="private")).order_by("-created_at")[:500]
+        mine = by_mood(Post.objects.filter(author=request.user, visibility="private"))
         # A collab post belongs to its contributors too, so a private one has
         # to reach them — `can_view_post` already allows it, but the query never
         # fetched it, and a post you may see that is never selected is invisible
@@ -909,8 +917,8 @@ class PostsView(APIView):
         # One indexed join through PostContributor. Reaching it through the
         # deal's participants JSON instead cost two extra queries on every feed
         # load, which the query-count test below caught immediately.
-        ours = Post.objects.filter(visibility="private",
-                                   contributor_rows__user=request.user)
+        ours = by_mood(Post.objects.filter(visibility="private",
+                                           contributor_rows__user=request.user))
         seen_ids, visible = set(), []
         for p in list(qs) + list(mine) + list(ours):
             if p.id in seen_ids or not can_view_post(p, request.user):
@@ -1101,7 +1109,7 @@ class PostsView(APIView):
         before = {"title": p.title, "description": p.description,
                   "media_url": p.media_url, "media_type": p.media_type,
                   "items": p.items, "is_album": p.is_album, "links": p.links,
-                  "genre": p.genre, "skills_used": p.skills_used}
+                  "genre": p.genre, "skills_used": p.skills_used, "moods": p.moods}
         fields = ["title", "description"]
         p.title, p.description = title, description
         if "media_url" in d:
@@ -1134,6 +1142,9 @@ class PostsView(APIView):
         if "genre" in d:
             p.genre = str(d.get("genre") or "")[:40]
             fields.append("genre")
+        if "moods" in d:
+            p.moods = songmoods.pack(songmoods.clean_list(d.get("moods")))
+            fields.append("moods")
         if "skills_used" in d:
             new_skills = [str(x)[:60] for x in (d.get("skills_used") or [])
                           if isinstance(x, (str, int))][:40]
