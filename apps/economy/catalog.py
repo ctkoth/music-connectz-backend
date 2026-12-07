@@ -150,7 +150,7 @@ UNLIMITED_CHARS = 10 ** 9
 # deliver it.
 #
 # `coach_opus_monthly` is how many Opus-written coach takes a month a plan INCLUDES (a rolling 30 days; Corey's call, a recommendation
-# at the time). Opus is otherwise paid for at what it costs (ENGINE_PROMPTZ, ~4.8c a take), and the free daily prompts never cover it.
+# at the time). Opus is otherwise paid for in PromptZ (ENGINE_PROMPTZ, 3 PromptZ against ~4.8c a take), and the free daily prompts never cover it.
 # Free 0 (Free cannot pick Opus at all), Premium 5, StatZ 12. A take counts only when Opus really WROTE the answer; one that falls back
 # to a plain run, or fails, is not counted. Worst case to the platform: 5 x ~4.8c = ~24c a Premium member, 12 x ~4.8c = ~58c on StatZ.
 #
@@ -618,9 +618,14 @@ AI_TASK_PROMPTZ = 1
 # 1 PromptZ is about 0.8¢ (PROMPTZ_BONUS). The numbers are recommendations, reversible here (video also by env).
 VIDEO_CLIP_PROMPTZ = 250          # one ~8 s Veo clip: Google charges very roughly $1-6; 250 PromptZ is about $2.00
 IMAGE_PROMPTZ = 5                 # one generated picture: about 4¢ to make; 5 PromptZ is about 4¢
-# The coach's dearer engines are paid at about what one take costs on them, and the free daily prompts do not
-# cover them (Haiku and Sonnet still are). Opus ~4.8¢ a typical take, Fable ~9.6¢.
-ENGINE_PROMPTZ = {"opus": 6, "fable": 12}
+# What one AI run costs on each Claude engine, in PromptZ (Corey, Dec 2026): Haiku 1, Sonnet 2, Opus 3, Fable 4.
+# The ⚡ a run takes follows the same ladder (models.AI_ENERGY_BASE), so a dearer engine costs more of both.
+# This is a SUBSIDY on the dear end by design: 1 PromptZ is about 0.8¢, so Opus (~4.8¢ a typical coach take) is
+# priced at ~2.4¢ and Fable (~9.6¢) at ~3.2¢. Reversible here, in one line each.
+ENGINE_PROMPTZ = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}
+# The engines a free daily prompt never covers: they are paid in PromptZ (or an included Opus take). Haiku and
+# Sonnet are the ones a free prompt still pays for, one prompt per run whatever its PromptZ price.
+ENGINES_NOT_FREE = ("opus", "fable")
 
 
 def engine_cost(engine):
@@ -755,7 +760,7 @@ def ai_cost(model):
 AI_MODELS = {
     "haiku": {
         "id": "claude-haiku-5-5", "name": "Haiku", "emoji": "⚡",
-        "tier": TIER_FREE, "cost_cents": AI_TASK_PROMPTZ,
+        "tier": TIER_FREE, "cost_cents": ENGINE_PROMPTZ["haiku"],
         "in_cents_mtok": 10, "out_cents_mtok": 50,         # $0.10 / $0.50
         "effort": True, "task_budget": True,
         "short": {"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}},
@@ -763,21 +768,21 @@ AI_MODELS = {
     },
     "sonnet": {
         "id": "claude-sonnet-5-5", "name": "Sonnet", "emoji": "🎼",
-        "tier": TIER_FREE, "cost_cents": AI_TASK_PROMPTZ,
+        "tier": TIER_FREE, "cost_cents": ENGINE_PROMPTZ["sonnet"],
         "in_cents_mtok": 200, "out_cents_mtok": 1000,      # $2 / $10
         "effort": True, "task_budget": True,
         "blurb": "The balanced one. Near-flagship work at a fraction of the price.",
     },
     "opus": {
         "id": "claude-opus-5-5", "name": "Opus", "emoji": "🎹",
-        "tier": TIER_PREMIUM, "cost_cents": AI_TASK_PROMPTZ,
+        "tier": TIER_PREMIUM, "cost_cents": ENGINE_PROMPTZ["opus"],
         "in_cents_mtok": 400, "out_cents_mtok": 2000,      # $4 / $20
         "effort": True, "task_budget": True,
         "blurb": "Flagship. Long-horizon work, code, and anything that has to be right.",
     },
     "fable": {
         "id": "claude-fable-5-2", "name": "Fable", "emoji": "📖",
-        "tier": TIER_STATZ, "cost_cents": AI_TASK_PROMPTZ,
+        "tier": TIER_STATZ, "cost_cents": ENGINE_PROMPTZ["fable"],
         "in_cents_mtok": 800, "out_cents_mtok": 4000,      # $8 / $40
         "effort": True, "task_budget": True,
         "blurb": "The most capable model there is. The hardest problems, at the highest price.",
@@ -1006,12 +1011,12 @@ def default_ai_model(tier):
     """What a member gets before they choose: the best rung their tier owns.
 
     The best rung the free daily prompts still cover (Sonnet once a tier reaches
-    it): Opus and Fable cost extra PromptZ (ENGINE_PROMPTZ), and a member who never
+    it): Opus and Fable are paid in PromptZ (ENGINES_NOT_FREE), and a member who never
     opened the picker must not start paying for an engine they never chose. Picking
     one is always open to them, at the price shown.
     """
     allowed = ai_models_for(tier)
-    covered = [k for k in allowed if k not in ENGINE_PROMPTZ]
+    covered = [k for k in allowed if k not in ENGINES_NOT_FREE]
     return (covered or allowed or ["haiku"])[-1]
 
 

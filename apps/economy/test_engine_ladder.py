@@ -50,6 +50,20 @@ class LadderTests(TestCase):
         # Haiku 5.5 thinks by default and thinking counts against max_tokens; a 300-token reply cannot afford it.
         self.assertEqual(AI_MODELS["haiku"]["short"], {"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}})
 
+    def test_engine_prices_are_one_two_three_four_and_energy_follows(self):
+        from apps.economy.catalog import engine_cost
+        from apps.economy.models import AI_ENERGY_BASE
+        order = ("haiku", "sonnet", "opus", "fable")
+        self.assertEqual([engine_cost(k) for k in order], [1, 2, 3, 4])
+        self.assertEqual([AI_MODELS[k]["cost_cents"] for k in order], [1, 2, 3, 4])
+        self.assertEqual([AI_ENERGY_BASE[k] for k in order], [1, 2, 3, 4])
+
+    def test_a_tier_reaches_no_engine_above_its_own(self):
+        from apps.economy.catalog import ai_models_for
+        self.assertEqual(ai_models_for(TIER_FREE), ["haiku", "sonnet"])
+        self.assertEqual(ai_models_for(TIER_PREMIUM), ["haiku", "sonnet", "opus"])
+        self.assertEqual(ai_models_for(TIER_STATZ), ["haiku", "sonnet", "opus", "fable"])
+
     def test_the_free_daily_prompt_covers_every_engine_but_fable(self):
         self.assertEqual([daily_prompt_covers(1, k) for k in ("haiku", "sonnet", "opus", "fable")],
                          [True, True, False, False])

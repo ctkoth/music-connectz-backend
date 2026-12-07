@@ -142,7 +142,7 @@ class PromptAllowanceMarginTests(TestCase):
         # free prompts all spent on Fable) is closed by the engine's own model fees:
         # an engine whose typical message costs more than the ceiling is not covered.
         dearest = max(m["cost_cents"] for m in catalog.AI_MODELS.values())
-        self.assertEqual(dearest, catalog.AI_TASK_PROMPTZ)
+        self.assertEqual(dearest, max(catalog.ENGINE_PROMPTZ.values()))
         self.assertFalse(models.daily_prompt_covers(dearest, "fable"))
 
 

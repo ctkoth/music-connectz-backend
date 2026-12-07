@@ -806,9 +806,9 @@ def daily_prompt_covers(cost_cents, engine=None):
     """
     if not 0 < int(cost_cents or 0) <= DAILY_PROMPT_MAX_CENTS:
         return False
-    from .catalog import ENGINE_PROMPTZ
-    if str(engine or "").lower() in ENGINE_PROMPTZ:
-        return False          # Opus and Fable are paid at what they cost; the free prompts are for Haiku and Sonnet
+    from .catalog import ENGINES_NOT_FREE
+    if str(engine or "").lower() in ENGINES_NOT_FREE:
+        return False          # Opus and Fable are paid in PromptZ; the free prompts are for Haiku and Sonnet
     if engine:
         from .catalog import engine_typical_cents
         typical = engine_typical_cents(engine)
@@ -897,7 +897,7 @@ def is_platform_owner(user):
 # coach, the writer) is base 1, i.e. exactly the tier's number. Taken UP TO what the
 # member holds, never refused for it: a tier says how much, never whether, and ⚡
 # regenerates at a floor for everybody.
-AI_ENERGY_BASE = {"haiku": 1, "sonnet": 2, "opus": 4, "fable": 8}
+AI_ENERGY_BASE = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}   # the same ladder as the PromptZ price (catalog.ENGINE_PROMPTZ)
 AI_ENERGY_PER_PROMPT = {"free": 10, "premium": 6, "statz": 4, "debug": 4}
 # Corey set 4000 / 400 / 40 and then applied the audit's recommendation. 4000 was ~83
 # days of Free regeneration (ENERGY_FLOOR_PER_HOUR 2), so one prompt emptied any Free
