@@ -4424,3 +4424,19 @@ top (6 and 12), so a paid plan still buys more voices and Free buys the same fou
   than fit (`kept + own > 4`) has `can_use_custom` false, so their voices rest and the VoiceZ screen says so, until they
   leave enough of ours out or delete some. Paid plans have no places (`shared_slots` is None).
 - Tests: `FreeSharedPlacesTests` and the Free cases in `test_voicez`.
+
+## Engine prices are 1 / 2 / 3 / 4, in PromptZ and in ⚡ (Corey, Dec 2026)
+
+Haiku costs 1 PromptZ a run, Sonnet 2, Opus 3, Fable 4 (`catalog.ENGINE_PROMPTZ`, which `AI_MODELS[*]["cost_cents"]` and
+`engine_cost` read, so the coach, OCC chat and every engine-priced surface agree). The ⚡ a run takes is the tier's number times
+the SAME ladder (`models.AI_ENERGY_BASE` 1 / 2 / 3 / 4): Free 10 / 20 / 30 / 40, Premium 6 / 12 / 18 / 24, StatZ 4 / 8 / 12 / 16.
+It was 6 / 12 PromptZ for Opus / Fable and 1 / 2 / 4 / 8 ⚡.
+
+- **Who reaches what is unchanged:** Free Haiku and Sonnet, Premium up to Opus, StatZ all four, so Fable is StatZ's alone and a StatZ
+  member may pick any rung (`test_engine_ladder`). A pick above the plan falls back.
+- **The free daily prompt still covers Haiku and Sonnet only** (`ENGINES_NOT_FREE` = Opus, Fable), one prompt per run whatever its
+  PromptZ price: Sonnet used to cost 1 and now costs 2 when paid for, but a Free member's three free prompts are still three
+  Sonnet runs. Charging Sonnet two FREE prompts would have halved what every Free member already has; that is Corey's to ask for.
+- **Cost exposure, said plainly:** 1 PromptZ is about 0.8¢, so Opus (~4.8¢ a typical coach take) is priced near 2.4¢ and Fable
+  (~9.6¢) near 3.2¢ — below cost, a subsidy on the dear end, and lower than the 6 / 12 the margin audit set. Opus takes included
+  in a plan (`opusincluded`) are unchanged. Move a price in the one dict.
