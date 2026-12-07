@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("economy", "0279_messages_replies_pins_reactions_receipts"),
+        ("economy", "0280_transaction_earned"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
