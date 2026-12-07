@@ -4391,3 +4391,18 @@ four characters **Corey, Lilith, Leemy and Polly**, then any voice the member ma
 - Premium and StatZ only for own voices, as everywhere (`can_use_custom`); a free member can still choose all four characters.
 - Never run against Anthropic from here (CI has no key); the tests stub `_client`. Driven in a browser: unticking two characters,
   the picker narrowing to Standard / Corey / Lilith / Night Owl, and the write button stating its price and why it is off when the key is absent.
+
+### Corey is the default before anybody picks, and the four are everybody's (Corey, Dec 2026)
+
+- **The App guides surface defaults to Corey** (`SURFACES["guide"]["default"]`, and it is first in the picker), for a member who has
+  never picked, a stored choice that went stale and a logged-out reader alike. Standard (the member's own slang / emoji / explicit
+  switches) is still offered, second. The screen assumes Corey too until the server answers, so a card never flashes one voice then another.
+- **Corey, Lilith, Leemy and Polly are every member's by default** (`my_characters` None = all four) and are shown in CharacterZ as
+  `from_us` (`characterz.from_us`): not rows, nothing made per member, never counted against `CHARACTER_LIMIT`, and cannot be edited or
+  deleted. Each carries the type its art shows (`PRESETS[...]["type"]`: Corey ENTJ, Lilith INFJ, Leemy ESTJ, Polly INFP). Corey's type is
+  display only: his model voice is still the founder preset, never a `CHARACTERS` entry, so nothing about how the coach, writer or OCC
+  sound for him changed.
+- **"Tier numbers decide how many voices" is the own-voice number** (`CUSTOM_VOICE_LIMITS`: Free 0, Premium 6, StatZ 12, which is
+  already the 3 / 6 / 12 shape with Free's 0 being Corey's Nov 2026 call). The four are on top of it for everyone. A first draft limited
+  the platform's four by tier (Free 3); the instruction to default all four to everybody superseded it, so Free holds four, not three.
+  If Free should write voices of its own, that is `CUSTOM_VOICE_LIMITS[TIER_FREE]` and a line in the ladder test, and it is Corey's to move.

@@ -404,13 +404,13 @@ class ParadigmDialsTests(TestCase):
 class AppGuideSurfaceTests(TestCase):
     """The "what is this app" cards are written by hand in the platform's voices: free, every tier, no custom voice."""
 
-    def test_every_tier_gets_all_four_choices_and_the_default_is_standard(self):
+    def test_every_tier_gets_all_five_choices_and_the_default_is_corey(self):
         from apps.economy import voicez
         free = mk("agfree", "free")
         row = {s["key"]: s for s in cl(free).get(BASE).data["surfaces"]}["guide"]
-        self.assertEqual(row["choice"], "preset:standard")
-        self.assertEqual([o["label"] for o in row["options"]], ["Standard", "Corey", "Lilith", "Leemy", "Polly"])
-        self.assertEqual(voicez.SURFACES["guide"]["presets"], ("standard", "corey", "lilith", "leemy", "polly"))
+        self.assertEqual(row["choice"], "preset:corey")
+        self.assertEqual([o["label"] for o in row["options"]], ["Corey", "Standard", "Lilith", "Leemy", "Polly"])
+        self.assertEqual(voicez.SURFACES["guide"]["presets"], ("corey", "standard", "lilith", "leemy", "polly"))
 
     def test_a_free_member_can_pick_a_character(self):
         from apps.economy import voicez
@@ -441,7 +441,7 @@ class AppGuideSurfaceTests(TestCase):
         prefs.surface_voices = {"guide": "custom:999"}
         prefs.save(update_fields=["surface_voices", "updated_at"])
         res = voicez.resolve(u, "guide")
-        self.assertEqual(res.key, "standard")
+        self.assertEqual(res.key, "corey")
         self.assertEqual(res.note, "gone")
 
     def test_it_spends_nothing(self):
@@ -547,7 +547,7 @@ class MyCharactersTests(TestCase):
         r = cl(u).patch(BASE, {"my_characters": ["lilith"]}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(sorted(r.data["reset_surfaces"]), ["coach", "guide"])
-        self.assertEqual(voicez.resolve(u, "guide").key, "standard")
+        self.assertEqual(voicez.resolve(u, "guide").key, "corey")
         self.assertEqual(voicez.resolve(u, "writer").key, "lilith")
 
     def test_junk_is_refused_not_guessed_and_none_means_all(self):
@@ -670,3 +670,40 @@ class GuideRewriteTests(TestCase):
                     {"does": "Edits videos. 1v1 only, 18 and over."},
                     "text", None):
             self.assertIsNone(voicez.check_rewrite(src, bad))
+
+
+class FourDefaultsTests(TestCase):
+    """Corey, Lilith, Leemy and Polly are everybody's from the start, and Corey is the voice before anybody picks."""
+
+    def test_a_brand_new_free_member_has_all_four_and_is_on_corey(self):
+        from apps.economy import voicez
+        u = mk("fd1", "free")
+        d = cl(u).get(BASE).data
+        self.assertEqual(d["characters"]["mine"], ["corey", "lilith", "leemy", "polly"])
+        row = {s["key"]: s for s in d["surfaces"]}["guide"]
+        self.assertEqual(row["choice"], "preset:corey")
+        self.assertEqual(voicez.resolve(u, "guide").key, "corey")
+        self.assertEqual(voicez.resolve(None, "guide").key, "corey")
+
+    def test_each_carries_the_type_its_art_shows(self):
+        from apps.economy import voicez
+        types = {p["key"]: p.get("type") for p in voicez.PRESETS if p["key"] in voicez.BUILT_INS}
+        self.assertEqual(types, {"corey": "ENTJ", "lilith": "INFJ", "leemy": "ESTJ", "polly": "INFP"})
+        for k in ("lilith", "leemy", "polly"):
+            self.assertEqual(voicez.CHARACTERS[k]["personality"], types[k])
+
+    def test_characterz_serves_the_four_to_everybody_and_they_cost_nothing(self):
+        from apps.economy.models import Character
+        u = mk("fd2", "free")
+        r = cl(u).get("/api/economy/characterz/")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual([c["key"] for c in r.data["from_us"]], ["corey", "lilith", "leemy", "polly"])
+        self.assertIn("never count against", r.data["from_us_note"])
+        self.assertEqual(Character.objects.filter(user=u).count(), 0)
+        self.assertEqual(r.data["limit"], 3)
+
+    def test_the_four_never_use_up_the_plans_character_ceiling(self):
+        u = mk("fd3", "free")
+        for i in range(3):
+            self.assertEqual(cl(u).post("/api/economy/characterz/", {"name": f"Own {i}", "bio": "A made-up friend."}, format="json").status_code, 201)
+        self.assertEqual(cl(u).post("/api/economy/characterz/", {"name": "Own 4", "bio": "x"}, format="json").status_code, 400)

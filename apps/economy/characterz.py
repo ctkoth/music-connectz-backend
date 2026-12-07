@@ -37,6 +37,18 @@ def clean_hobbies(value):
     return out
 
 
+FROM_US_NOTE = ("These four are everybody's, free at every tier, and never count against your plan's number of characters. "
+                "They are the same four voices you pick in VoiceZ: Corey, Lilith, Leemy and Polly.")
+
+
+def from_us():
+    """The platform's own four characters, served to every member by default. Not rows: nothing is made per member, so they
+    cannot be edited or deleted, and they are not counted against the plan's number. `personality` is the declared type the
+    art carries, shown as the member would read it; the voice itself is VoiceZ's (voicez.CHARACTERS and the Corey preset)."""
+    return [{"key": p["key"], "name": p["label"], "type": p.get("type", ""), "emoji": p.get("emoji", ""), "bio": p["desc"]}
+            for p in voicez.PRESETS if p["key"] in voicez.BUILT_INS]
+
+
 def limit_for(user):
     return CHARACTER_LIMIT.get(membership_for(user).tier, CHARACTER_LIMIT["free"])
 
@@ -114,7 +126,7 @@ class CharactersView(APIView):
         return Response({"characters": [character_dict(c, request) for c in rows],
                          "limit": limit_for(request.user), "tiers": CHARACTER_LIMIT,
                          "dials": voicez.dials_payload(), "personality": personalityz.AXES,
-                         "likeness": LIKENESS})
+                         "likeness": LIKENESS, "from_us": from_us(), "from_us_note": FROM_US_NOTE})
 
     def post(self, request):
         if Character.objects.filter(user=request.user).count() >= limit_for(request.user):

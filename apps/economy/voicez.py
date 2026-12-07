@@ -274,21 +274,22 @@ SURFACES = {
     # The cards that say what each app is. The platform's characters are WRITTEN BY HAND (the frontend's
     # appAboutCharacters.js): free, no model. A member's own voice has no hand-written lines, so it is reworded by a model
     # once per app on request, priced before it is pressed and kept (`GuideRewriteView`); never automatically.
-    "guide": {"label": "App guides", "presets": ("standard", "corey", "lilith", "leemy", "polly"), "default": "standard"},
+    "guide": {"label": "App guides", "presets": ("corey", "standard", "lilith", "leemy", "polly"), "default": "corey"},
 }
 # The four characters the platform makes. A member adds the ones they want to THEIR voices; their own voices (VoiceZ)
 # sit beside them. `my_characters` (None = all four) is the pick; it changes what is offered, never what is taken away.
 BUILT_INS = ("corey", "lilith", "leemy", "polly")
 PRESET_LABEL = {"corey": "Corey", "standard": "Standard", "technical": "Technical", "lilith": "Lilith", "leemy": "Leemy", "polly": "Polly"}
 PRESETS = [
-    {"key": "corey", "label": "Corey", "desc": "The founder voice: long-short-long, lived examples, emoji."},
+    {"key": "corey", "label": "Corey", "type": "ENTJ", "emoji": "🧢",
+     "desc": "The founder voice: long-short-long, lived examples, emoji. Decisive, strategic, sees the pattern before the detail."},
     {"key": "standard", "label": "Standard", "desc": "Clear and neutral. No house style."},
     {"key": "technical", "label": "Technical", "desc": "Terse and code-first. No preamble."},
-    {"key": "lilith", "label": "Lilith", "emoji": "🌙",
+    {"key": "lilith", "label": "Lilith", "type": "INFJ", "emoji": "🌙",
      "desc": "A teenage girl who notices what you meant, not just what you said: quiet, warm, idealistic, gently honest."},
-    {"key": "leemy", "label": "Leemy", "emoji": "🐒",
+    {"key": "leemy", "label": "Leemy", "type": "ESTJ", "emoji": "🐒",
      "desc": "A ring-tailed lemur from Madagascar who runs a tight ship: organised, direct, practical, tail always up."},
-    {"key": "polly", "label": "Polly", "emoji": "🐻‍❄️",
+    {"key": "polly", "label": "Polly", "type": "INFP", "emoji": "🐻‍❄️",
      "desc": "A twelve-year-old polar bear cub from the Arctic: shy, imaginative and kind, full of what-ifs, gentle about the hard parts."},
 ]
 
@@ -805,8 +806,9 @@ def state_for(user):
     return {
         "presets": PRESETS,
         "characters": {"all": [p for p in PRESETS if p["key"] in BUILT_INS], "mine": characters_of(voice_prefs_for(user)),
-                       "note": "The four voices the platform makes. Add the ones you want; they are free at every tier, "
-                               "and your own voices sit beside them."},
+                       "note": "The four voices the platform makes, and everybody has all four from the start. They are free at "
+                               "every tier and never count against your plan's number of voices of your own. Take out the ones "
+                               "you do not want in your pickers; Corey is the default until you pick."},
         "voices": [voice_dict(cv, used_by.get(cv.pk, [])) for cv in owned],
         "surfaces": surfaces_payload(user),
         "limits": {"voices": None if CUSTOM_VOICE_LIMITS.get(tier, 0) is None else ceiling, "used": len(owned), "can_make": ok and len(owned) < ceiling,
