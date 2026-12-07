@@ -142,6 +142,22 @@ def sync(user, code=None):
     return want
 
 
+def offer(code):
+    """The badge a finished test is about to give, as a logged-out visitor may see it: what it is and what
+    it does, never anybody's holding of it. None for a code that is not all four letters. The test result
+    carries this so a visitor sees what the account would KEEP before they are asked for one."""
+    spec = BADGES_LOOKUP().get(key_of(code)) if code in TYPES else None
+    if not spec:
+        return None
+    return {"key": key_of(code), "name": spec["name"], "emoji": spec["emoji"], "icon": spec["icon"],
+            "color": spec["color"], "desc": spec["desc"], "effect_note": spec["effect_note"]}
+
+
+def BADGES_LOOKUP():
+    from .models import BADGES
+    return BADGES
+
+
 def shown_to(p, viewer, audience=None):
     """May this viewer see a personality badge on profile `p`? The field's own setting decides,
     because the badge IS the field in a medal's clothes."""

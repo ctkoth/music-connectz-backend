@@ -379,6 +379,11 @@ def shared_by(code):
     return n if n >= SHARED_MIN else None
 
 
+def offer_badge(code):
+    from .badgez_personalities import offer
+    return offer(code)
+
+
 class PersonalityTestView(APIView):
     """GET the questions, POST the answers. Open logged-out, on purpose.
 
@@ -439,6 +444,9 @@ class PersonalityTestView(APIView):
             # about the visitor, not a pitch. A count, never names, and None below
             # SHARED_MIN so a small number cannot point at anybody.
             "shared_by": shared_by(result["code"]),
+            # The badge this result gives (a full four-letter code only). A member holds it already
+            # (the profile save above granted it); a visitor is shown what an account would keep.
+            "badge": offer_badge(result["code"]),
             # Never implied. A visitor's result lives in their browser until
             # they make an account, and saying "saved" to somebody with no
             # account is the kind of small lie that gets found out at login.
