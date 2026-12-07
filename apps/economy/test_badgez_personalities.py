@@ -277,3 +277,33 @@ class ItIsExactlyAsPrivateAsTheField(TestCase):
         self.assertNotIn("Architect INTJ", d["titles"])
         r = owner.patch("/api/economy/badgez/", {"title": "Architect INTJ"}, format="json")
         self.assertEqual(r.status_code, 403)
+
+
+class TeensMayHoldItAndTheHoldersListStaysInTheirAgeGroup(TestCase):
+    """PersonalitieZ has no age gate (it is a declaration with no good side), so a teen can hold a badge.
+    What a tap on it lists is member discovery, and that stays within an age group."""
+
+    def member(self, name, birthday):
+        u = User.objects.create_user(name, password="pw")
+        membership_for(u)
+        p = profile_for(u)
+        p.birthday = birthday
+        p.save()
+        declare(u, "INFP")
+        return u
+
+    def holders(self, viewer):
+        c = APIClient(); c.force_authenticate(viewer)
+        return [h["username"] for h in c.get("/api/economy/badgez/holders/?key=personality_infp").data["holders"]]
+
+    def test_a_teen_can_hold_it(self):
+        teen = self.member("teen1", "2011-06-01")
+        self.assertEqual(held(teen), ["personality_infp"])
+
+    def test_an_adult_does_not_see_teens_in_the_list_and_a_teen_does_not_see_adults(self):
+        teen = self.member("teen1", "2011-06-01")
+        teen2 = self.member("teen2", "2010-03-01")
+        adult = self.member("adult1", "1990-01-01")
+        adult2 = self.member("adult2", "1985-05-05")
+        self.assertEqual(sorted(self.holders(adult)), ["adult1", "adult2"])
+        self.assertEqual(sorted(self.holders(teen)), ["teen1", "teen2"])

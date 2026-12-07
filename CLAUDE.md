@@ -828,6 +828,10 @@ version of the line `personalityz.py` already draws: allowed because there is no
   are somebody's trademark) and still ships none; this table is the one place they appear, so changing them is one edit.
 - `badge_totals` counts all sixteen in its total though a member can hold one, as it already does for the Thorough ladder.
   Not changed here (an existing test pins the arithmetic); worth counting a ladder once if the number ever matters.
+- **Open to teens, and discovery stays in an age group** (Corey: PersonalitieZ can be teen). The field, both tests and the
+  badges have no age gate (only orientation is adult-only), and the member search is already age-grouped. The holders list a
+  tap on a badge opens is not a search, so it was a cross-age directory: for these badges it lists only the viewer's own
+  age group (`is_minor` equal). VybeZ, the dating surface, stays 18+ whatever the filter.
 - `test_personalityz`'s "no third writer" guard now skips `test_*` files: tests set the column to build fixtures.
 
 ## ChallengeZ: BattleZ already had the call-out, so this is the defender's door and a way in from a post
