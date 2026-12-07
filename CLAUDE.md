@@ -4470,3 +4470,30 @@ It was 6 / 12 PromptZ for Opus / Fable and 1 / 2 / 4 / 8 ⚡.
 - **Cost exposure, said plainly:** 1 PromptZ is about 0.8¢, so Opus (~4.8¢ a typical coach take) is priced near 2.4¢ and Fable
   (~9.6¢) near 3.2¢ — below cost, a subsidy on the dear end, and lower than the 6 / 12 the margin audit set. Opus takes included
   in a plan (`opusincluded`) are unchanged. Move a price in the one dict.
+
+## Promote a post: RepostExchange's exchange, run only on what this platform saw happen (Corey, Dec 2026)
+
+`promoz.py`, `PromoCampaign` + `PromoPayout` (migration 0278, additive), `GET/POST/DELETE postz/<id>/promote/`,
+`GET promoz/open/`, and a `promo` key on every post. RepostExchange's idea is that attention is a currency; its weakness is that a
+SoundCloud repost cannot be checked, so its credits are a promise. Here the same exchange runs on rows this platform writes.
+
+- **A transfer, never a mint.** The promoter's budget leaves their wallet at the start (`spend_spinaz`, conditional) and every payout
+  is a conditional decrement of `left`, so the 🍥 a listener earns is one a promoter put in. Unspent budget comes back when the
+  campaign is stopped, spent, past `PROMO_DAYS` (14, swept when the owner looks, no cron) or its post is deleted
+  (`pre_delete`). `close()` is the one place a refund happens and only the press that flips `status` pays it, so a payout racing
+  a refund fails its own conditional update.
+- **What pays: a 30-second listen (1 🍥) and a comment of 20+ characters (2 🍥), once each per member per campaign.** Listens
+  come from `ListenProgress` (a file) and `EmbedPlay.counted` (a SoundCloud embed), both already clamped to the wall clock.
+  Corey's defaults had listen 1 / rating 2 / comment 2 (SuperfanZ's weights); **ratings are NOT paid, deliberately.** A track's
+  royalty moves by up to 50% on the median of five outside ratings, so paid ratings would let a promoter buy their own royalty
+  factor. The 1 ⚡ a rating already earns is unchanged. Reversible by adding `rating` to `PAY`, with that in mind.
+- **Who is paid:** never the author or anybody credited, never across the age wall (`may_contact`), never outside the campaign's
+  genres (`member_genres`, exclusive) or RequirementZ (`gates.failing_gate`), at most `PROMO_DAILY_EARN_CAP` (40) 🍥 a day per
+  member and `PROMO_PER_IP_DAY` (5) paid actions per address per campaign a day. `on_action` swallows everything, so a listen or
+  a comment succeeds whether or not it paid.
+- **Cost and gain before the press:** `GET postz/<id>/promote/` states the budget range, what each action pays and that unspent
+  budget returns; the post card carries `promo` (what listening and commenting pay, what is left, whether THIS viewer may earn and
+  why not in the server's sentence). A start that is refused (range, balance, private post, already running) costs nothing.
+- **Feed cost:** one extra query per page (`promos_for`), two more only when a campaign exists on the page.
+- **Not built, on purpose:** paying for SoundCloud reposts (unverifiable), reposting on a member's SoundCloud account, a platform
+  cut (0% for now), and a credit pack for 🍥 (it is earned, not sold).
