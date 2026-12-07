@@ -88,26 +88,27 @@ class WhatItCostsUsTests(Base):
     # (key, $ per M input, $ per M output)
     RATES = [("haiku", 1, 5), ("sonnet", 3, 15), ("opus", 5, 25), ("fable", 10, 50)]
 
-    def test_a_chat_message_is_a_deliberate_subsidy_of_one_promptz(self):
-        # Corey's call: one task is one PromptZ whatever the engine. That is BELOW
+    def test_a_chat_message_is_a_deliberate_subsidy_priced_one_two_three_four(self):
+        # Corey's call (Dec 2026): Haiku 1, Sonnet 2, Opus 3, Fable 4 PromptZ. That is BELOW
         # what a typical message costs on the dearer engines, on purpose, so this
         # states the gap rather than pretending the price covers it. If the price
         # is ever meant to cover cost again, this is the test to turn back.
-        from apps.economy.catalog import AI_TASK_PROMPTZ
+        from apps.economy.catalog import ENGINE_PROMPTZ
         for key, in_rate, out_rate in self.RATES:
             real = (10_000 / 1_000_000) * in_rate * 100 + (800 / 1_000_000) * out_rate * 100
-            self.assertEqual(AI_MODELS[key]["cost_cents"], AI_TASK_PROMPTZ)
+            self.assertEqual(AI_MODELS[key]["cost_cents"], ENGINE_PROMPTZ[key])
             self.assertGreater(real, 0)
+        self.assertEqual([AI_MODELS[k]["cost_cents"] for k in ("haiku", "sonnet", "opus", "fable")], [1, 2, 3, 4])
 
     def test_the_old_flat_price_would_not_have(self):
         # The bug this replaced, pinned so it can't come back: 3c was the old
         # 'standard' price and it does not cover Opus, never mind Fable.
-        # Corey's rule since: one task is one PromptZ whatever the engine, so a
-        # chat message no longer tracks the provider's rate. The AGENT run still
-        # does (ai_run_cost_cents), which is where the real-rate fields matter.
-        from apps.economy.catalog import AI_TASK_PROMPTZ
+        # Corey's rule since: a chat message is priced on the 1 / 2 / 3 / 4 ladder, not on
+        # the provider's rate. The AGENT run still tracks it (ai_run_cost_cents), which
+        # is where the real-rate fields matter.
+        from apps.economy.catalog import ENGINE_PROMPTZ
         for k in ("haiku", "sonnet", "opus", "fable"):
-            self.assertEqual(AI_MODELS[k]["cost_cents"], AI_TASK_PROMPTZ)
+            self.assertEqual(AI_MODELS[k]["cost_cents"], ENGINE_PROMPTZ[k])
         self.assertLess(AI_MODELS["haiku"]["in_cents_mtok"], AI_MODELS["fable"]["in_cents_mtok"])
 
 
@@ -196,12 +197,16 @@ class WhatOccChargesTests(Base):
         p.ai_model = "fable"
         p.save(update_fields=["ai_model"])
         _, spec = ai_model_for(p.ai_model, TIER_STATZ)
-        self.assertEqual(spec["cost_cents"], ai_cost("corey-gpt"))     # one task, one PromptZ
+        # The voice is not the price: the engine is (Fable, 4 PromptZ), not corey-gpt's 1.
+        self.assertNotEqual(spec["cost_cents"], ai_cost("corey-gpt"))
         self.assertEqual(spec["cost_cents"], AI_MODELS["fable"]["cost_cents"])
 
     def test_a_free_member_on_occ_is_charged_the_cheap_engine(self):
-        _, spec = ai_model_for(profile_for(self.user).ai_model, TIER_FREE)
-        self.assertEqual(spec["cost_cents"], AI_MODELS["haiku"]["cost_cents"])
+        # A Free member who never chose gets Sonnet, the best rung Free reaches
+        # (the default), at Sonnet's price, never a dearer engine's.
+        key, spec = ai_model_for(profile_for(self.user).ai_model, TIER_FREE)
+        self.assertIn(key, ("haiku", "sonnet"))
+        self.assertEqual(spec["cost_cents"], AI_MODELS[key]["cost_cents"])
 
 
 class FakeBlock:

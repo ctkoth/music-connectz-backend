@@ -180,12 +180,12 @@ class PriceTests(HubBase):
         p.save()
         price = self.app("occ")["price"]
         self.assertEqual(price["engine"], "Opus")
-        self.assertEqual(price["cost_cents"], 1)
+        self.assertEqual(price["cost_cents"], 3)      # Opus: 1 / 2 / 3 / 4 PromptZ
         self.assertFalse(price["free_today"], "the free daily prompts cover Haiku and Sonnet, never Opus or Fable (margin audit)")
         self.assertGreater(price["daily_remaining"], 0)
         p.ai_model = "sonnet"
         p.save()
-        self.assertEqual(self.app("occ")["price"]["cost_cents"], 1)
+        self.assertEqual(self.app("occ")["price"]["cost_cents"], 2)
 
     def test_a_choice_above_the_tier_falls_back_rather_than_being_quoted(self):
         p = profile_for(self.me)
