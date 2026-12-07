@@ -1860,6 +1860,9 @@ class Post(models.Model):
     # on the way in, so every post in the app is genreless and ChartZ has
     # nothing to slice by.
     genre = models.CharField(max_length=40, blank=True, default="")
+    # What the artist says the piece FEELS like (songmoods.py): up to three of the fifty moods, packed as "|cozy|fire|".
+    # A declaration, never inferred, and it moves no rating, ranking, royalty or price.
+    moods = models.CharField(max_length=48, blank=True, default="")
     # 🆓 Freestyle — off the top, unwritten. Deliberately NOT a genre: a
     # freestyle is a way of making the thing, not a kind of music, so a freestyle
     # Trap verse and a freestyle Jazz solo are both freestyles and both keep
