@@ -307,3 +307,17 @@ class TeensMayHoldItAndTheHoldersListStaysInTheirAgeGroup(TestCase):
         adult2 = self.member("adult2", "1985-05-05")
         self.assertEqual(sorted(self.holders(adult)), ["adult1", "adult2"])
         self.assertEqual(sorted(self.holders(teen)), ["teen1", "teen2"])
+
+    def test_an_adult_who_reaches_a_teens_profile_still_sees_their_type_and_badge(self):
+        teen = self.member("teenp", "2011-06-01")
+        adult = self.member("adultp", "1990-01-01")
+        c = APIClient(); c.force_authenticate(adult)
+        r = c.get("/api/economy/members/teenp/")
+        self.assertEqual(r.status_code, 200, getattr(r, "data", None))
+        self.assertEqual(r.data["personality"], "INFP")
+        self.assertIn("personality_infp", [b["key"] for b in r.data["badges"]])
+        # ...and the teen's own setting still decides: private hides it from the adult too.
+        p = profile_for(teen); p.visibility = {"personality": ["private"]}; p.save(update_fields=["visibility"])
+        r = c.get("/api/economy/members/teenp/")
+        self.assertEqual(r.data["personality"], "")
+        self.assertNotIn("personality_infp", [b["key"] for b in r.data["badges"]])
