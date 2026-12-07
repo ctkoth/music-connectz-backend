@@ -544,16 +544,18 @@ def edit_window_for(tier):
 # this with it, and `test_ladders` style tests read it from here rather than retyping the minutes. This is for MESSAGES:
 # comments, posts and ratings keep EDIT_WINDOW_SECONDS above.
 DM_EDIT_TIER_NUMBER = {TIER_FREE: 3, TIER_PREMIUM: 6}
+DM_EDIT_STATZ_HOURS = 12      # Corey: StatZ edits for twelve hours, not the 120 minutes the number x 10 would give
 DM_EDIT_MINUTES_PER_NUMBER = 10
-# StatZ edits with no time limit (Corey): a window costs us nothing to leave open, and every rewrite is kept in
-# edit_history, so a reported message cannot be cleaned up. Same sentinel the owner tier already used.
+# The owner tier has no limit. StatZ gets twelve hours (Corey); every rewrite is kept in edit_history either way.
 DM_EDIT_UNLIMITED = 10 ** 9
 
 
 def dm_edit_window_for(tier):
     """Seconds a sent message may be edited, by the sender's tier. The owner tier has no limit."""
-    if tier in (TIER_DEBUG, TIER_STATZ):
+    if tier == TIER_DEBUG:
         return DM_EDIT_UNLIMITED
+    if tier == TIER_STATZ:
+        return DM_EDIT_STATZ_HOURS * 3600
     return DM_EDIT_TIER_NUMBER.get(tier, DM_EDIT_TIER_NUMBER[TIER_FREE]) * DM_EDIT_MINUTES_PER_NUMBER * 60
 
 

@@ -47,7 +47,7 @@ class EditWindowIsTheTierNumberTimesTenMinutes(Base):
         for t in ("free", "premium"):
             self.assertEqual(DM_EDIT_TIER_NUMBER[t], PROMPT_ALLOWANCE[t])     # 3 / 6 / 12, one source of truth
         self.assertEqual([dm_edit_window_for(t) // 60 for t in ("free", "premium")], [30, 60])
-        self.assertGreaterEqual(dm_edit_window_for("statz"), 10 ** 9)   # unlimited, by Corey
+        self.assertEqual(dm_edit_window_for("statz"), 12 * 3600)   # Corey: twelve hours
 
     def edit(self, mid, body="edited"):
         return self.ca.post("/api/economy/messages/", {"edit_id": mid, "body": body}, format="json")
@@ -60,12 +60,13 @@ class EditWindowIsTheTierNumberTimesTenMinutes(Base):
         self.assertEqual(r.status_code, 403)
         self.assertIn("30 minutes", r.json()["message"])
 
-    def test_premium_gets_sixty_and_statz_has_no_limit(self):
+    def test_premium_gets_sixty_and_statz_gets_twelve_hours(self):
         self.tier(self.a, "premium"); mid = self.send(self.a, self.b)
         self.age(mid, 59); self.assertEqual(self.edit(mid).status_code, 200)
         self.age(mid, 61); self.assertEqual(self.edit(mid).status_code, 403)
         self.tier(self.a, "statz"); mid2 = self.send(self.a, self.b)
-        self.age(mid2, 24 * 60); self.assertEqual(self.edit(mid2).status_code, 200)   # a day later, still editable
+        self.age(mid2, 11 * 60); self.assertEqual(self.edit(mid2).status_code, 200)
+        self.age(mid2, 13 * 60); self.assertEqual(self.edit(mid2).status_code, 403)
 
     def test_the_time_left_is_served_before_the_member_tries(self):
         mid = self.send(self.a, self.b); self.age(mid, 10)

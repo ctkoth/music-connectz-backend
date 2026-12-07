@@ -234,7 +234,7 @@ class MessagesView(APIView):
             window = dm_edit_window_for(membership_for(me).tier)
             if timezone.now() > m.created_at + timedelta(seconds=window):
                 return Response({"detail": "edit_window_passed", "window_seconds": window,
-                                 "message": f"Messages can be edited for {window // 60} minutes after sending on your plan."},
+                                 "message": f"Messages can be edited for {window // 3600} hours after sending on your plan." if window >= 7200 else f"Messages can be edited for {window // 60} minutes after sending on your plan."},
                                 status=status.HTTP_403_FORBIDDEN)
             if not body:
                 return Response({"detail": "body required"}, status=status.HTTP_400_BAD_REQUEST)
