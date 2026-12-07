@@ -1592,3 +1592,5 @@ class PostSaleView(APIView):
             "balance_after": wallet_for(request.user).money_cents,
             "message": f"Bought — {post.author.username} has been paid.",
         }, status=status.HTTP_201_CREATED)
+
+MoodCatalogView = songmoods.MoodCatalogView
