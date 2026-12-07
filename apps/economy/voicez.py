@@ -587,10 +587,56 @@ def summary(v):
 
 
 # ---- access, resolve
+PAID_TIERS = (TIER_PREMIUM, TIER_STATZ, TIER_DEBUG)
+
+SLOTS_NOTE = ("On Free, the four voices we made and the voices you write share four places in all. Writing one means "
+              "leaving one of ours out, and you can put it back by deleting one of yours. Premium and StatZ keep all four "
+              "of ours and add their own on top.")
+
+
+def shared_slots(user):
+    """Free members have the four voices we made and may write their own IN PLACE OF some of them: four places in all
+    (Corey's call). Paid plans keep all four and add their own on top, so they have no shared count. None for those."""
+    if user is None or not getattr(user, "is_authenticated", False):
+        return None
+    if membership_for(user).tier in PAID_TIERS:
+        return None
+    return len(BUILT_INS)
+
+
+def slots_state(user, prefs=None, owned=None):
+    """{slots, kept, own, room} for a member on shared places, else None. `room` is how many more of their own they may
+    write right now (never negative: somebody over it, from a lapse, keeps everything they wrote and cannot add)."""
+    total = shared_slots(user)
+    if total is None:
+        return None
+    kept = len(characters_of(prefs or voice_prefs_for(user)))
+    own = CustomVoice.objects.filter(user=user).count() if owned is None else owned
+    return {"slots": total, "kept": kept, "own": own, "room": max(0, total - kept - own)}
+
+
+def give_up_sentence(st):
+    return (f"On Free you have {st['slots']} voices in all, shared between the ones we made and the ones you write, "
+            f"and you hold {st['kept']} of ours and {st['own']} of yours. Leave one of Corey, Lilith, Leemy or Polly out "
+            "to make room for a voice of your own; you can put it back any time you have a place free. "
+            "Nothing you wrote is deleted either way.")
+
+
+def put_back_sentence(st):
+    return (f"On Free you have {st['slots']} voices in all, shared between the ones we made and the ones you write, and you "
+            f"hold {st['kept']} of ours and {st['own']} of yours, so there is no place to put one of ours back. "
+            "Delete one of yours first; nothing else is removed.")
+
+
 def can_use_custom(user):
+    """Whether this member's own voices are in force. Paid: always. Free: while the four places hold them, so a lapse
+    from a paid plan with more voices than fit pauses the extras' use (never erases them) until they fit again."""
     if user is None or not getattr(user, "is_authenticated", False):
         return False
-    return membership_for(user).tier in (TIER_PREMIUM, TIER_STATZ, TIER_DEBUG)
+    if membership_for(user).tier in PAID_TIERS:
+        return True
+    st = slots_state(user)
+    return st["kept"] + st["own"] <= st["slots"]
 
 
 @dataclass
@@ -803,15 +849,20 @@ def state_for(user):
     ok = can_use_custom(user)
     tier = membership_for(user).tier
     ceiling = custom_voice_limit(tier)
+    slots = slots_state(user, owned=len(owned))
     return {
         "presets": PRESETS,
         "characters": {"all": [p for p in PRESETS if p["key"] in BUILT_INS], "mine": characters_of(voice_prefs_for(user)),
                        "note": "The four voices the platform makes, and everybody has all four from the start. They are free at "
-                               "every tier and never count against your plan's number of voices of your own. Take out the ones "
-                               "you do not want in your pickers; Corey is the default until you pick."},
+                               "every tier. On Premium and StatZ they never count against your plan's voices of your own; on Free "
+                               "they share four places with the voices you write. Take out the ones you do not want in your "
+                               "pickers; Corey is the default until you pick."},
         "voices": [voice_dict(cv, used_by.get(cv.pk, [])) for cv in owned],
         "surfaces": surfaces_payload(user),
-        "limits": {"voices": None if CUSTOM_VOICE_LIMITS.get(tier, 0) is None else ceiling, "used": len(owned), "can_make": ok and len(owned) < ceiling,
+        "limits": {"voices": None if CUSTOM_VOICE_LIMITS.get(tier, 0) is None else ceiling, "used": len(owned),
+                   "can_make": (slots["room"] > 0 if slots else ok and len(owned) < ceiling),
+                   "shared": slots, "shared_note": SLOTS_NOTE if slots else "",
+                   "give_up": give_up_sentence(slots) if slots and slots["room"] <= 0 else "",
                    "statz_voices": CUSTOM_VOICE_LIMITS.get(TIER_STATZ), "premium_voices": CUSTOM_VOICE_LIMITS.get(TIER_PREMIUM),
                    "unlimited": CUSTOM_VOICE_LIMITS.get(tier, 0) is None, "can_use_custom": ok},
         "caps": CAPS,
@@ -852,15 +903,20 @@ class VoicesView(APIView):
 
     def post(self, request):
         u = request.user
-        if not can_use_custom(u):
-            return _refuse(NOT_STATZ, status.HTTP_403_FORBIDDEN)
         try:
             f = clean_payload(request.data)
         except Invalid as e:
             return _refuse(str(e))
+        st = slots_state(u)
+        if st is not None:
+            # Free: the four we made and your own share four places. No room means giving one of ours up first.
+            if st["room"] <= 0:
+                return _refuse(give_up_sentence(st), status.HTTP_403_FORBIDDEN, give_up=True, shared=st)
+        elif not can_use_custom(u):
+            return _refuse(NOT_STATZ, status.HTTP_403_FORBIDDEN)
         ceiling = custom_voice_limit(membership_for(u).tier)
         have = CustomVoice.objects.filter(user=u).count()
-        if have >= ceiling:
+        if st is None and have >= ceiling:
             return _refuse(f"Your plan holds {ceiling} voices and you have {have}. Delete one to make room; "
                            "nothing you already wrote is removed.", status.HTTP_403_FORBIDDEN)
         if _name_taken(u, f["name"]):
@@ -975,7 +1031,10 @@ class VoicePreviewView(APIView):
         u = request.user
         raw = (request.data or {}).get("voice")
         if isinstance(raw, dict):
-            if not can_use_custom(u):
+            st = slots_state(u)
+            if st is not None and st["room"] <= 0:
+                return _refuse(give_up_sentence(st), status.HTTP_403_FORBIDDEN, give_up=True, shared=st)
+            if st is None and not can_use_custom(u):
                 return _refuse(NOT_STATZ, status.HTTP_403_FORBIDDEN)
             try:
                 f = clean_payload({"name": "Your voice", **raw})

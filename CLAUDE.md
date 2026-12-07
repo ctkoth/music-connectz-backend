@@ -4406,3 +4406,21 @@ four characters **Corey, Lilith, Leemy and Polly**, then any voice the member ma
   already the 3 / 6 / 12 shape with Free's 0 being Corey's Nov 2026 call). The four are on top of it for everyone. A first draft limited
   the platform's four by tier (Free 3); the instruction to default all four to everybody superseded it, so Free holds four, not three.
   If Free should write voices of its own, that is `CUSTOM_VOICE_LIMITS[TIER_FREE]` and a line in the ladder test, and it is Corey's to move.
+
+### Free writes voices in place of ours: four places in all (Corey, Dec 2026)
+
+"Give free the 4 I made; if they make a voice they have to give up a voice." Free used to hold none of their own
+(`CUSTOM_VOICE_LIMITS[free]` 0). It is **4** now, and the number is a ceiling rather than the rule: the rule is
+`voicez.slots_state` — the four we made and the voices a Free member writes **share four places**, so writing one means
+leaving one of Corey, Lilith, Leemy or Polly out first. Premium and StatZ are unchanged: all four of ours and their own on
+top (6 and 12), so a paid plan still buys more voices and Free buys the same four with a swap.
+
+- **The refusal says what to do** (403, `give_up: true`, the member's own counts in `shared`), on create and on the preview
+  that would cost a model run for a voice they have no place for. The state carries `limits.shared` ({slots, kept, own,
+  room}), `shared_note` and `give_up`, so the screen states the swap BEFORE the button (cost/gain), never after.
+- **Putting one of ours back needs a place** (`my_characters` PATCH, 403 with `put_back_sentence`); taking one out is always
+  allowed and deleting one of theirs frees the place. Nothing is ever deleted by either move.
+- **A lapse pauses, never erases** — as before, now measured in places: a member who falls from Premium with more voices
+  than fit (`kept + own > 4`) has `can_use_custom` false, so their voices rest and the VoiceZ screen says so, until they
+  leave enough of ours out or delete some. Paid plans have no places (`shared_slots` is None).
+- Tests: `FreeSharedPlacesTests` and the Free cases in `test_voicez`.

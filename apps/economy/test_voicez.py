@@ -129,7 +129,10 @@ class ApiTests(TestCase):
     def test_bare_free_account_get(self):
         f = mk("free1", "free")
         d = cl(f).get(BASE).data
+        # all four of ours are kept, so there is no place for one of their own until they give one up
         self.assertFalse(d["limits"]["can_make"]); self.assertFalse(d["custom_paused"])
+        self.assertEqual(d["limits"]["shared"], {"slots": 4, "kept": 4, "own": 0, "room": 0})
+        self.assertIn("Leave one of Corey", d["limits"]["give_up"])
 
     def test_create_validates_and_gates(self):
         r = self.c.post(BASE + "voices/", self.body(), format="json")
@@ -161,7 +164,7 @@ class ApiTests(TestCase):
 
     def test_premium_can_change_voices_and_statz_keeps_twelve(self):
         from apps.economy.catalog import CUSTOM_VOICE_LIMITS
-        self.assertEqual([CUSTOM_VOICE_LIMITS[t] for t in ("free", "premium", "statz")], [0, 6, 12])
+        self.assertEqual([CUSTOM_VOICE_LIMITS[t] for t in ("free", "premium", "statz")], [4, 6, 12])
         prem = cl(mk("prem2", "premium"))
         self.assertEqual(prem.post(BASE + "voices/", self.body(), format="json").status_code, 201)
         have = CustomVoice.objects.filter(user=self.u).count()
@@ -253,9 +256,10 @@ class PreviewTests(TestCase):
             r = self.c.post(BASE + "preview/", {"voice": "preset:corey"}, format="json")
         self.assertEqual(r.status_code, 402); client2.messages.create.assert_not_called()
 
-    def test_non_statz_cannot_preview_custom(self):
+    def test_a_free_member_with_all_four_cannot_preview_a_voice_they_have_no_place_for(self):
         f = cl(mk("f3", "free"))
-        self.assertEqual(f.post(BASE + "preview/", {"voice": {"name": "x"}}, format="json").status_code, 403)
+        r = f.post(BASE + "preview/", {"voice": {"name": "x"}}, format="json")
+        self.assertEqual(r.status_code, 403); self.assertTrue(r.data["give_up"])
 
 
 def daily_used(u):
@@ -429,10 +433,10 @@ class AppGuideSurfaceTests(TestCase):
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(voicez.resolve(u, "guide").choice, f"custom:{cv.pk}")
 
-    def test_a_free_member_has_no_own_voice_to_choose(self):
+    def test_a_free_member_cannot_choose_a_voice_that_is_not_theirs(self):
         free = mk("agfreecust", "free")
         r = cl(free).patch(BASE, {"surface_voices": {"guide": "custom:5"}}, format="json")
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 400)
 
     def test_a_stored_choice_of_a_voice_that_is_gone_reads_as_standard(self):
         from apps.economy import voicez
@@ -650,7 +654,7 @@ class GuideRewriteTests(TestCase):
 
     def test_free_members_and_other_peoples_voices_and_junk_are_refused(self):
         free = mk("gr2", "free")
-        self.assertEqual(cl(free).post(BASE + "guide/", {"voice": "custom:1", "app": "videoz", "source": self.SRC}, format="json").status_code, 403)
+        self.assertEqual(cl(free).post(BASE + "guide/", {"voice": "custom:1", "app": "videoz", "source": self.SRC}, format="json").status_code, 404)
         other = mk("gr3", "statz")
         r = cl(other).post(BASE + "guide/", {"voice": f"custom:{self.cv.pk}", "app": "videoz", "source": self.SRC}, format="json")
         self.assertEqual(r.status_code, 404)
@@ -707,3 +711,72 @@ class FourDefaultsTests(TestCase):
         for i in range(3):
             self.assertEqual(cl(u).post("/api/economy/characterz/", {"name": f"Own {i}", "bio": "A made-up friend."}, format="json").status_code, 201)
         self.assertEqual(cl(u).post("/api/economy/characterz/", {"name": "Own 4", "bio": "x"}, format="json").status_code, 400)
+
+
+class FreeSharedPlacesTests(TestCase):
+    """Free has the four we made and may write their own IN PLACE OF some: four places in all (Corey's call)."""
+
+    def setUp(self):
+        self.u = mk("fsp", "free"); self.c = cl(self.u)
+
+    def body(self, name="Night Owl"):
+        return {"name": name, "bio": "calm", "spec": {"humour": "dry"}}
+
+    def test_with_all_four_a_voice_of_their_own_is_refused_and_says_to_give_one_up(self):
+        r = self.c.post(BASE + "voices/", self.body(), format="json")
+        self.assertEqual(r.status_code, 403); self.assertTrue(r.data["give_up"])
+        self.assertIn("Leave one of Corey, Lilith, Leemy or Polly out", r.data["detail"])
+        self.assertEqual(CustomVoice.objects.filter(user=self.u).count(), 0)
+
+    def test_giving_one_up_makes_room_for_exactly_one(self):
+        self.assertEqual(self.c.patch(BASE, {"my_characters": ["corey", "lilith", "leemy"]}, format="json").status_code, 200)
+        d = self.c.get(BASE).data
+        self.assertEqual(d["limits"]["shared"]["room"], 1); self.assertTrue(d["limits"]["can_make"])
+        self.assertEqual(self.c.post(BASE + "voices/", self.body(), format="json").status_code, 201)
+        self.assertEqual(self.c.post(BASE + "voices/", self.body("Second"), format="json").status_code, 403)
+        self.assertEqual(CustomVoice.objects.filter(user=self.u).count(), 1)
+
+    def test_a_free_member_can_use_the_voice_they_made(self):
+        from apps.economy import voicez
+        self.c.patch(BASE, {"my_characters": ["corey", "lilith", "leemy"]}, format="json")
+        cv = self.c.post(BASE + "voices/", self.body(), format="json").data["voice"]
+        r = self.c.patch(BASE, {"surface_voices": {"guide": f"custom:{cv['id']}"}}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(voicez.resolve(self.u, "guide").choice, f"custom:{cv['id']}")
+
+    def test_putting_one_of_ours_back_needs_a_place_and_never_deletes_theirs(self):
+        self.c.patch(BASE, {"my_characters": ["corey", "lilith", "leemy"]}, format="json")
+        self.c.post(BASE + "voices/", self.body(), format="json")
+        r = self.c.patch(BASE, {"my_characters": ["corey", "lilith", "leemy", "polly"]}, format="json")
+        self.assertEqual(r.status_code, 403); self.assertIn("Delete one of yours first", r.data["detail"])
+        self.assertEqual(CustomVoice.objects.filter(user=self.u).count(), 1)
+        # taking another of ours out is always allowed
+        self.assertEqual(self.c.patch(BASE, {"my_characters": ["corey", "lilith"]}, format="json").status_code, 200)
+
+    def test_deleting_theirs_frees_the_place_to_put_one_back(self):
+        self.c.patch(BASE, {"my_characters": ["corey", "lilith", "leemy"]}, format="json")
+        cv = self.c.post(BASE + "voices/", self.body(), format="json").data["voice"]
+        self.assertEqual(self.c.delete(f"{BASE}voices/{cv['id']}/").status_code, 200)
+        self.assertEqual(self.c.patch(BASE, {"my_characters": None}, format="json").status_code, 200)
+
+    def test_paid_plans_keep_all_four_and_add_theirs_on_top(self):
+        for tier in ("premium", "statz"):
+            u = mk(f"fsp{tier}", tier)
+            d = cl(u).get(BASE).data
+            self.assertIsNone(d["limits"]["shared"], tier)
+            self.assertEqual(len(d["characters"]["mine"]), 4)
+            self.assertEqual(cl(u).post(BASE + "voices/", self.body(), format="json").status_code, 201)
+            self.assertEqual(len(cl(u).get(BASE).data["characters"]["mine"]), 4)
+
+    def test_a_lapse_with_more_voices_than_fit_pauses_the_extras_and_deletes_nothing(self):
+        from apps.economy import voicez
+        u = mk("fsplapse", "premium")
+        for i in range(3):
+            make(u, f"v{i}")
+        m = membership_for(u); m.tier = "free"; m.save()
+        self.assertFalse(voicez.can_use_custom(u))                    # 4 of ours + 3 of theirs do not fit in four
+        self.assertEqual(CustomVoice.objects.filter(user=u).count(), 3)
+        self.assertTrue(cl(u).get(BASE).data["custom_paused"])
+        # leaving three of ours out brings them back into force
+        cl(u).patch(BASE, {"my_characters": ["corey"]}, format="json")
+        self.assertTrue(voicez.can_use_custom(u))

@@ -430,9 +430,10 @@ WRITER_BRIEF_CHARS = {
 # member over a ceiling keeps everything they wrote.
 # Writing voices of a member's own (VoiceZ). Corey: Premium or StatZ can change the voice from Corey's, and how many
 # is the tier numbers — Premium 6, StatZ 12 (Nov 2026; `VOICES_MAX` is the engine's bound for unlimited, which only the
-# owner's tier holds now). Free writes in Corey's voice and the built-in voices, which are everyone's. A member over a
-# number keeps every voice they wrote and cannot add one.
-CUSTOM_VOICE_LIMITS = {TIER_FREE: 0, TIER_PREMIUM: 6, TIER_STATZ: 12, TIER_DEBUG: None}
+# owner's tier holds now). Free has the four voices we made and may write their own IN PLACE OF some of them: four places
+# in all, so the number 4 here is the ceiling and `voicez.slots_state` is the rule (writing one means giving one of ours
+# up). Paid plans keep all four and add theirs on top. A member over a number keeps every voice they wrote and cannot add one.
+CUSTOM_VOICE_LIMITS = {TIER_FREE: 4, TIER_PREMIUM: 6, TIER_STATZ: 12, TIER_DEBUG: None}
 VOICES_MAX = 50
 
 

@@ -290,6 +290,12 @@ class VoiceZView(APIView):
                 mine = voicez.clean_my_characters(data["my_characters"])
             except voicez.Invalid as e:
                 return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            st = voicez.slots_state(request.user)
+            if st is not None:
+                # Free: the four we made and the voices you wrote share four places. Putting one of ours back needs a place.
+                kept = len(voicez.BUILT_INS) if mine is None else len(mine)
+                if kept + st["own"] > st["slots"] and kept > st["kept"]:
+                    return Response({"detail": voicez.put_back_sentence(st), "give_up": True, "shared": st}, status=status.HTTP_403_FORBIDDEN)
             p.my_characters = mine
             fields.append("my_characters")
             if mine is not None:
