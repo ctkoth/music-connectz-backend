@@ -112,3 +112,33 @@ class NothingMeasuresAMoodTests(TestCase):
             if re.search(r"MoodReaction|\bmoods\b\.", f.read_text(encoding="utf-8", errors="ignore")):
                 bad.append(f.name)
         self.assertEqual(bad, [], f"a mood must never feed a measurement: {bad}")
+
+
+class FiftyMoodsTests(MoodTests):
+    def test_there_are_fifty_each_with_its_own_key_and_emoji(self):
+        d = self.c.get("/api/economy/social/", {"item": "score:tk1"}).json()["moods"]
+        self.assertEqual(len(d["list"]), 50)
+        self.assertEqual(len({m["key"] for m in d["list"]}), 50)
+        self.assertEqual(len({m["emoji"] for m in d["list"]}), 50)
+        self.assertTrue(all(m["label"] for m in d["list"]))
+        self.assertEqual(set(d["counts"]), {m["key"] for m in d["list"]})
+
+    def test_every_key_fits_the_column_postgres_enforces(self):
+        # SQLite ignores varchar width; production does not.
+        width = MoodReaction._meta.get_field("mood").max_length
+        self.assertTrue(all(len(k) <= width for k in moods.KEYS), (width, [k for k in moods.KEYS if len(k) > width]))
+
+    def test_the_six_older_keys_are_first_and_unchanged(self):
+        self.assertEqual(moods.KEYS[:6], ("love", "laugh", "shocked", "curious", "sad", "hate"))
+
+    def test_a_new_mood_can_be_set_counted_changed_and_cleared(self):
+        self.assertEqual(self.react("score:tk1", "mindblown").status_code, 200)
+        d = self.c.get("/api/economy/social/", {"item": "score:tk1"}).json()["moods"]
+        self.assertEqual((d["mine"], d["counts"]["mindblown"]), ("mindblown", 1))
+        self.react("score:tk1", "cozy")
+        self.assertEqual(MoodReaction.objects.get(user=self.fan).mood, "cozy")
+        self.react("score:tk1", "")
+        self.assertFalse(MoodReaction.objects.filter(user=self.fan).exists())
+
+    def test_a_made_up_mood_is_still_refused(self):
+        self.assertEqual(self.react("score:tk1", "vibes").status_code, 400)

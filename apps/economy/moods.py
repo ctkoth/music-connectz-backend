@@ -2,7 +2,7 @@
 
 Karma is the up/down vote and it decides what a comment earns. A mood is the
 other half of what people mean by a reaction: ❤️ love, 😂 funny, 😲 shocked,
-🤔 curious, 😢 sad, 😡 hate. "Like" is not on this list on purpose — it is the
+🤔 curious, 😢 sad, 😡 hate, and forty-four more. "Like" is not on this list on purpose — it is the
 karma up-vote, and two likes would be two answers to "how many people liked
 this", which this codebase keeps writing notes about.
 
@@ -23,8 +23,60 @@ MOODS = (
     ("curious", "🤔", "Curious"),
     ("sad", "😢", "Sad"),
     ("hate", "😡", "Hate"),
+    ("fire", "🔥", "Fire"),
+    ("inspired", "✨", "Inspired"),
+    ("hyped", "🤩", "Hyped"),
+    ("excited", "🤗", "Excited"),
+    ("obsessed", "😍", "Obsessed"),
+    ("happy", "😊", "Happy"),
+    ("amused", "😄", "Amused"),
+    ("party", "🥳", "Party"),
+    ("proud", "🦁", "Proud"),
+    ("moved", "🥹", "Moved"),
+    ("grateful", "🙏", "Grateful"),
+    ("wholesome", "🥰", "Wholesome"),
+    ("chills", "🥶", "Chills"),
+    ("motivated", "💪", "Motivated"),
+    ("hopeful", "🤞", "Hopeful"),
+    ("empowered", "👑", "Empowered"),
+    ("confident", "😎", "Confident"),
+    ("playful", "😜", "Playful"),
+    ("silly", "🤪", "Silly"),
+    ("peaceful", "😌", "Peaceful"),
+    ("cozy", "☕", "Cozy"),
+    ("relieved", "😮\u200d💨", "Relieved"),
+    ("nostalgic", "🕰️", "Nostalgic"),
+    ("focused", "🎯", "Focused"),
+    ("amazed", "😮", "Amazed"),
+    ("mindblown", "🤯", "Mind blown"),
+    ("confused", "😵\u200d💫", "Confused"),
+    ("skeptical", "🤨", "Skeptical"),
+    ("nervous", "😬", "Nervous"),
+    ("anxious", "😰", "Anxious"),
+    ("bored", "🥱", "Bored"),
+    ("tired", "😴", "Tired"),
+    ("lonely", "🥀", "Lonely"),
+    ("heartbroken", "💔", "Heartbroken"),
+    ("letdown", "😞", "Let down"),
+    ("guilty", "😔", "Guilty"),
+    ("embarrassed", "😳", "Embarrassed"),
+    ("scared", "😱", "Scared"),
+    ("jealous", "😒", "Jealous"),
+    ("annoyed", "🙄", "Annoyed"),
+    ("frustrated", "😤", "Frustrated"),
+    ("angry", "😠", "Angry"),
+    ("disgusted", "🤢", "Disgusted"),
+    ("cringe", "😖", "Cringe"),
 )
 KEYS = tuple(k for k, _e, _l in MOODS)
+
+# Asserted on import, not trusted. `MoodReaction.mood` is varchar(12): SQLite ignores that and Postgres refuses, so a
+# thirteenth character would pass every local test and fail for a member. The first six keys are what older screens
+# already stored and must never be renamed or reordered out of the list.
+assert len(MOODS) == 50, "the list is fifty moods"
+assert len(set(KEYS)) == len(KEYS) and len({e for _k, e, _l in MOODS}) == len(MOODS), "a duplicate key or emoji"
+assert all(len(k) <= 12 and k == k.lower() and k.isalpha() for k in KEYS), "a key the column cannot hold"
+assert KEYS[:6] == ("love", "laugh", "shocked", "curious", "sad", "hate")
 
 
 def catalog():
