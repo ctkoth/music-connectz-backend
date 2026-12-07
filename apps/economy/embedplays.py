@@ -129,6 +129,9 @@ class EmbedPlayView(APIView):
                     return _reply(row, post, reason=reason)
                 row.counted = True
             row.save(update_fields=["seconds", "counted", "updated_at"])
+        if row.counted:
+            from . import promoz
+            promoz.on_action(request.user, f"post:{post.id}", "listen", ip or "")
         return _reply(row, post)
 
     @staticmethod

@@ -11,6 +11,7 @@ from .journalz import (JournalDetailView, JournalsView, JournalCostView, Journal
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_insight import JournalCalendarView, JournalStatsView, JournalTagsView
 from .embedplays import EmbedPlayView
+from .promoz import PromoOpenView, PromoteView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
 from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
@@ -600,6 +601,8 @@ urlpatterns = [
     # Nothing is a dead end: every app this post can open in, and the price of
     # each before it is spent.
     path("postz/<int:pk>/embed-play/", EmbedPlayView.as_view(), name="economy-postz-embed-play"),
+    path("postz/<int:pk>/promote/", PromoteView.as_view(), name="economy-postz-promote"),
+    path("promoz/open/", PromoOpenView.as_view(), name="economy-promoz-open"),
     path("postz/<int:pk>/open/", PostOpenView.as_view(), name="economy-postz-open"),
     path("postz/<int:pk>/join/", PostJoinView.as_view(), name="economy-postz-join"),
     path("postz/<int:pk>/playlists/", PostPlaylistAppearancesView.as_view(), name="economy-postz-playlists"),

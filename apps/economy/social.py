@@ -1082,6 +1082,10 @@ class SocialView(APIView):
             row = record_listen(request.user, item,
                                 (request.data or {}).get("seconds", 0),
                                 bool((request.data or {}).get("finished")))
+            if row.finished or row.seconds >= 30:
+                from . import promoz
+                from .clientip import client_ip
+                promoz.on_action(request.user, item, "listen", client_ip(request) or "")
             return Response({"item": item, "listened_sec": row.seconds,
                              "finished": row.finished,
                              "listen_required_sec": LISTEN_REQUIRED_SEC})
@@ -1166,6 +1170,9 @@ class SocialView(APIView):
                         "cost": {"resource": "energy", "amount": cost},
                     }, status=status.HTTP_402_PAYMENT_REQUIRED)
                 SocialComment.objects.create(user=request.user, item_id=item, body=body)
+            from . import promoz
+            from .clientip import client_ip
+            promoz.on_action(request.user, item, "comment", client_ip(request) or "", len(body))
             self._notify_target(item, "comment", f"@{request.user.username} commented on your post 💬", request.user)
         elif action == "rate":
             try:

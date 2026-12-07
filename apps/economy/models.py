@@ -9479,3 +9479,53 @@ class WorkSave(models.Model):
     class Meta:
         unique_together = ("owner", "app", "wid")
         indexes = [models.Index(fields=["owner", "app"], name="work_save_owner_app")]
+
+
+class PromoCampaign(models.Model):
+    """A budget of 🍥 on a public post, paid out to members who listen or comment. See promoz.py.
+
+    `left` is only ever moved by a conditional update (a payout down, a refund to zero), so the money
+    in it cannot be spent twice. A post's deletion refunds through `pre_delete` below."""
+    ACTIVE, STOPPED, SPENT, ENDED = "active", "stopped", "spent", "ended"
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="promos")
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="promos")
+    budget = models.PositiveIntegerField()
+    left = models.PositiveIntegerField()
+    genres = models.JSONField(default=list, blank=True)
+    gates = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=8, default="active", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    ends_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["post", "status"], name="promo_post_status")]
+
+    def post_title(self):
+        return self.post.title
+
+    def __str__(self):
+        return f"promo {self.pk} on post {self.post_id} ({self.status}, {self.left}/{self.budget})"
+
+
+class PromoPayout(models.Model):
+    """One paid action: a member's listen or comment on a promoted post, once each per campaign."""
+    campaign = models.ForeignKey(PromoCampaign, on_delete=models.CASCADE, related_name="payouts")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="promo_payouts")
+    kind = models.CharField(max_length=8)           # listen | comment
+    amount = models.PositiveSmallIntegerField()
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("campaign", "user", "kind")
+
+
+@receiver(models.signals.pre_delete, sender=PromoCampaign)
+def _refund_deleted_campaign(sender, instance, **kw):
+    """A deleted post must not eat its promoter's budget."""
+    try:
+        from .promoz import close
+        close(instance, PromoCampaign.STOPPED)
+    except Exception:
+        pass

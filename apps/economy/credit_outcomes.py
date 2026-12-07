@@ -258,6 +258,12 @@ CREDIT_OUTCOMES = {
         "outcomes": ["lucrative", "braggable", "shareable"],
         "lands_in": ["battlez", "postz"],
         "free_way": {"label": "Judging battles earns 🍥 and costs nothing.", "tab": "battlez"}},
+    "promoz": {
+        "resource": "spinaz", "label": "Promote a post",
+        "buys": "A budget of 🍥 paid out to members who really listen to your track or comment on it, with what is unspent returned.",
+        "outcomes": ["shareable", "lucrative", "understandable"],
+        "lands_in": ["postz", "viewz"],
+        "free_way": {"label": "Sharing your track, a Boost for ⚡, and Parcel Primate messages to your followers cost no 🍥.", "tab": "postz"}},
     "venuez": {
         "resource": "spinaz", "label": "Room entry",
         "buys": "A booked place at a room or event, refunded if it is called off.",
