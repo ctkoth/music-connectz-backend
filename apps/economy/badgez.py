@@ -286,7 +286,12 @@ class BadgeHoldersView(APIView):
             from .visibility import PRIVATE, level_for
             profiles = {p.user_id: p for p in Profile.objects.filter(user_id__in=[b.user_id for b in rows])}
             aud = Audience(request.user, [b.user_id for b in rows])
-            rows = [b for b in rows if b.user_id in profiles and shown_to(profiles[b.user_id], request.user, aud)]
+            # Age groups, as member search has them: adults and teens do not discover each other here.
+            # PersonalitieZ is open to teens, so its holders list may not be a cross-age directory.
+            from .models import is_minor
+            mine_minor = is_minor(request.user)
+            rows = [b for b in rows if b.user_id in profiles and is_minor(b.user) == mine_minor
+                    and shown_to(profiles[b.user_id], request.user, aud)]
             everyone = Badge.objects.filter(key=key, visible=True).values_list("user_id", flat=True)
             count = max(len(rows), sum(1 for p in Profile.objects.filter(user_id__in=everyone).only("user", "visibility")
                                        if level_for(p, "personality") != [PRIVATE]))
