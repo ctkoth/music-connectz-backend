@@ -48,7 +48,7 @@ from .karmaz import KarmaRewardsView
 from .signbonus import SignBonusView
 from .interestz import InterestCatalogView, InterestSaveView, InterestScanView
 from .voice import VoiceZView
-from .voicez import VoiceDetailView, VoicePreviewView, VoicesView
+from .voicez import GuideRewriteView, VoiceDetailView, VoicePreviewView, VoicesView
 from .dupez import (DupeZClaimView, DupeZDeleteView, DupeZFlagsView, DupeZVerifyView,
                     DupeZReviewView, DupeZView)
 from .callz import CallDetailView, CallRateView, CallsView
@@ -798,6 +798,7 @@ urlpatterns = [
     path("voicez/voices/", VoicesView.as_view(), name="economy-voicez-voices"),
     path("voicez/voices/<int:pk>/", VoiceDetailView.as_view(), name="economy-voicez-voice"),
     path("voicez/preview/", VoicePreviewView.as_view(), name="economy-voicez-preview"),
+    path("voicez/guide/", GuideRewriteView.as_view(), name="economy-voicez-guide"),
     # DupeZ — one person, one account. Groups, the member's claim on their own
     # other account, the owner's review queue, and the owner override.
     path("dupez/", DupeZView.as_view(), name="economy-dupez"),

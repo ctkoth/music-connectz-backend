@@ -4363,3 +4363,31 @@ spec and `failing_gate` the one judge, so every door that ever had a range enfor
 - **A refusal names the requirement** (`gates.refusal`: "You're outside this one's RequirementZ — gender: woman or non-binary.") and
   costs nothing. The standards-side wording (reach, challenge filters) is unchanged.
 - `GET /api/economy/requirementz/` serves the lists and the member's own standing; nothing is typed in a screen.
+
+## App guides: the cards that say what an app is speak in a voice the member picked, and who writes it decides what it costs
+
+`voicez.SURFACES["guide"]` ("App guides", migration 0277) is the fourth surface beside coach, writer and OCC, so it shows in
+VoiceZ with no screen change. Five choices: Standard (the member's own slang / emoji / explicit switches), then the platform's
+four characters **Corey, Lilith, Leemy and Polly**, then any voice the member made.
+
+- **The four characters are written by hand** (frontend `appAboutCharacters.js`, one line per app per voice): free at every tier,
+  no model, nothing to charge. Polly is a twelve-year-old INFP polar bear cub — a child character, so her bio says no swearing, nothing
+  romantic or sexual, nothing frightening, not a therapist, and her cards have no explicit line. Lilith is sharpened as emotionally
+  intelligent and intuitive, Leemy as observant (a sensing voice: what he can see and count before an opinion). All three are in the model
+  prompt too (`CHARACTERS` bios and signature phrases), so the coach, writer and OCC sound the same on every surface. Explicit is the
+  member's switch and only ever reaches Corey's card copy, never a character the voice rules keep clean.
+- **A member picks which of the four they have** (`VoicePrefs.my_characters`; None = all four, which is what everyone had before).
+  It changes what the pickers OFFER, never what is taken: removing one sends the surfaces that spoke in it back to their default
+  (`reset_surfaces`, as deleting an own voice does), Standard and the member's own voices are never removed, and choosing one that is
+  not added is refused with the reason. `characters` in the VoiceZ state is the list the screen draws.
+- **A voice the member MADE has no hand-written lines**, so one card is reworded by AI (`GuideRewriteView`, `voicez/guide/`) only when
+  they press a button whose price is on it: a daily free prompt or −🏷️, the model's Haiku price, never automatic. It is kept
+  (`GuideRewrite`, one per voice and app) so it is paid for once; editing the voice (`voice_stamp`) or the plain wording (`source`)
+  makes it stale and it is shown plain and offered again, not served wrong.
+- **The model may not change a fact.** `check_rewrite` refuses a reply that adds, drops or changes any number, has angle brackets, is
+  missing a field or runs past ~2.2× the original; a refusal is a 502 that says the member keeps the standard card, and **nothing is
+  charged**. The four-rules block is stripped from this one prompt on purpose (it is written for replies that quote prices and offer next
+  steps, which a description must not grow). The cost line is never voiced in any voice.
+- Premium and StatZ only for own voices, as everywhere (`can_use_custom`); a free member can still choose all four characters.
+- Never run against Anthropic from here (CI has no key); the tests stub `_client`. Driven in a browser: unticking two characters,
+  the picker narrowing to Standard / Corey / Lilith / Night Owl, and the write button stating its price and why it is off when the key is absent.

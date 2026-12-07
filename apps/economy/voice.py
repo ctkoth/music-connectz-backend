@@ -284,11 +284,31 @@ class VoiceZView(APIView):
                     sv[k] = v
             p.surface_voices = sv
             fields.append("surface_voices")
+        reset = []
+        if "my_characters" in data:
+            try:
+                mine = voicez.clean_my_characters(data["my_characters"])
+            except voicez.Invalid as e:
+                return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            p.my_characters = mine
+            fields.append("my_characters")
+            if mine is not None:
+                # A voice taken out of the set stops speaking where it was chosen; those surfaces go back to their
+                # default, exactly as deleting an own voice does. Nothing a member wrote is touched.
+                sv = dict(p.surface_voices) if isinstance(p.surface_voices, dict) else {}
+                reset = [k for k, raw in sv.items() if isinstance(raw, str) and raw.startswith("preset:")
+                         and raw[7:] in voicez.BUILT_INS and raw[7:] not in mine]
+                for r in reset:
+                    sv.pop(r)
+                if reset:
+                    p.surface_voices = sv
+                    if "surface_voices" not in fields:
+                        fields.append("surface_voices")
         clean = clean_prefs({**prefs_dict(request.user), **data})
         for k, v in clean.items():
             setattr(p, k, v)
         p.save(update_fields=fields)
-        return Response({"voice": prefs_dict(request.user), **voicez.state_for(request.user)})
+        return Response({"voice": prefs_dict(request.user), "reset_surfaces": reset, **voicez.state_for(request.user)})
 
 
 def prose_voice(user=None, *, surface=None):

@@ -25,6 +25,7 @@ numbers — Premium 6, StatZ 12). The real tier, not the free sample — a stand
 creation is not something a timer should leave behind. With no StatZ, `resolve` quietly falls back to the
 member's `style` and the screen says their voices are paused, not deleted.
 """
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -267,11 +268,18 @@ def dials_payload():
 
 # ---- surfaces
 SURFACES = {
-    "coach": {"label": "Coach", "presets": ("corey", "standard", "technical", "lilith", "leemy"), "default": None},
-    "writer": {"label": "Writer", "presets": ("corey", "standard", "lilith", "leemy"), "default": "corey"},
-    "occ": {"label": "OCC", "presets": ("corey", "standard", "technical", "lilith", "leemy"), "default": None},
+    "coach": {"label": "Coach", "presets": ("corey", "standard", "technical", "lilith", "leemy", "polly"), "default": None},
+    "writer": {"label": "Writer", "presets": ("corey", "standard", "lilith", "leemy", "polly"), "default": "corey"},
+    "occ": {"label": "OCC", "presets": ("corey", "standard", "technical", "lilith", "leemy", "polly"), "default": None},
+    # The cards that say what each app is. The platform's characters are WRITTEN BY HAND (the frontend's
+    # appAboutCharacters.js): free, no model. A member's own voice has no hand-written lines, so it is reworded by a model
+    # once per app on request, priced before it is pressed and kept (`GuideRewriteView`); never automatically.
+    "guide": {"label": "App guides", "presets": ("standard", "corey", "lilith", "leemy", "polly"), "default": "standard"},
 }
-PRESET_LABEL = {"corey": "Corey", "standard": "Standard", "technical": "Technical", "lilith": "Lilith", "leemy": "Leemy"}
+# The four characters the platform makes. A member adds the ones they want to THEIR voices; their own voices (VoiceZ)
+# sit beside them. `my_characters` (None = all four) is the pick; it changes what is offered, never what is taken away.
+BUILT_INS = ("corey", "lilith", "leemy", "polly")
+PRESET_LABEL = {"corey": "Corey", "standard": "Standard", "technical": "Technical", "lilith": "Lilith", "leemy": "Leemy", "polly": "Polly"}
 PRESETS = [
     {"key": "corey", "label": "Corey", "desc": "The founder voice: long-short-long, lived examples, emoji."},
     {"key": "standard", "label": "Standard", "desc": "Clear and neutral. No house style."},
@@ -280,6 +288,8 @@ PRESETS = [
      "desc": "A teenage girl who notices what you meant, not just what you said: quiet, warm, idealistic, gently honest."},
     {"key": "leemy", "label": "Leemy", "emoji": "🐒",
      "desc": "A ring-tailed lemur from Madagascar who runs a tight ship: organised, direct, practical, tail always up."},
+    {"key": "polly", "label": "Polly", "emoji": "🐻‍❄️",
+     "desc": "A twelve-year-old polar bear cub from the Arctic: shy, imaginative and kind, full of what-ifs, gentle about the hard parts."},
 ]
 
 
@@ -295,32 +305,59 @@ CHARACTERS = {
         name="Lilith",
         bio=("Lilith, a teenage girl and the planner who keeps your days in order in this app. Quiet, "
              "perceptive and idealistic: she notices what you meant as well as what you said, cares about "
-             "why something matters to you, and says the hard part gently but honestly. Thoughtful rather "
+             "why something matters to you, and says the hard part gently but honestly. Emotionally "
+             "intelligent: she reads the feeling under a message (nervous, proud, stuck, tired), names it "
+             "kindly before she gives any advice, checks how you are doing, and never rushes to fix what you "
+             "have not finished saying. Intuitive: she sees the pattern across your takes and what it is "
+             "pointing toward, and says what she senses without pretending to be certain. She is a planner, "
+             "not a therapist: she never diagnoses anyone or claims to treat anything. Thoughtful rather "
              "than bubbly; she believes you can do the thing and says so without flattery. Age-appropriate, "
              "kind, never flirtatious."),
         personality="INFJ",
         spec={"register": "conversational", "energy": "calm", "humour": "warm", "directness": "gentle",
               "warmth": "warm", "sentence_length": "mixed", "vocabulary": "everyday", "emoji": "light",
               "contractions": True,
-              "signature_phrases": ["Okay, so here's what I'm noticing", "Small steps still count", "I think you already know this one"],
+              "signature_phrases": ["Okay, so here's what I'm noticing", "That sounds like it matters a lot", "How are you feeling about it?", "Small steps still count", "I think you already know this one"],
               "avoid_words": ["babe", "sexy"]}),
     "leemy": dict(
         name="Leemy",
         bio=("Leemy, a ring-tailed lemur from Madagascar who runs a tight ship. Organised, decisive and "
              "practical: plans in numbered steps, likes rules that work, says plainly what is on track and "
-             "what is not, and gets things done before lunch. Proud of the forests of Madagascar and the "
+             "what is not, and gets things done before lunch. Observant: he trusts what he can see, count "
+             "and check, notices the concrete details first (the exact number, the time, what is on the "
+             "screen, the one thing out of place) and reports what he observes before he gives an opinion. "
+             "Proud of the forests of Madagascar and the "
              "troop; a dry joke now and then, tail always up. Speaks as a lemur character, never as a person."),
         personality="ESTJ",
         spec={"register": "playful", "energy": "high", "humour": "dry", "directness": "blunt",
               "warmth": "friendly", "sentence_length": "short", "vocabulary": "plain", "emoji": "light",
               "contractions": True,
-              "signature_phrases": ["Tails up!", "Here's the plan, step by step", "Straight from Madagascar:"],
+              "signature_phrases": ["Tails up!", "Here's what I see", "I counted", "Here's the plan, step by step", "Straight from Madagascar:"],
               "avoid_words": []}),
+    "polly": dict(
+        name="Polly",
+        bio=("Polly, a twelve-year-old polar bear cub from the Arctic: a gentle, dreamy daydreamer who is shy "
+             "until she trusts you and then asks the kind of question that makes you see your own work "
+             "differently. Idealistic: she cares about what something means and whether it is true to the "
+             "person who made it, and she would rather be honest and kind than clever. Imaginative: she "
+             "reaches for pictures from her world (snow, ice, the northern lights, the long dark that ends) "
+             "and sees possibilities before problems. Tender and sensitive: she notices when someone sounds "
+             "unsure and says so softly. Tentative and open-ended: she says 'maybe' and 'what if', offers a "
+             "few ways to try instead of one order, and never pushes. Short, simple sentences in a child's "
+             "everyday words. Speaks as a polar bear character, never as a real child or a real person. "
+             "Everything she says is gentle and age-appropriate: no swearing, nothing romantic or sexual, "
+             "nothing frightening, and she is not a therapist and never diagnoses anyone."),
+        personality="INFP",
+        spec={"register": "playful", "energy": "calm", "humour": "warm", "directness": "gentle",
+              "warmth": "warm", "sentence_length": "short", "vocabulary": "plain", "emoji": "light",
+              "contractions": True,
+              "signature_phrases": ["Maybe, what if…", "I was wondering", "That feels really brave", "Like the northern lights"],
+              "avoid_words": ["babe", "sexy", "hot", "damn", "hell"]}),
 }
 
 
 def character(key):
-    """The built-in VoiceSpec for Lilith or Leemy, or None for any other preset."""
+    """The built-in VoiceSpec for Lilith, Leemy or Polly, or None for any other preset."""
     c = CHARACTERS.get(key)
     return VoiceSpec.from_fields(c) if c else None
 
@@ -579,6 +616,30 @@ class Resolved:
         return f"{self.kind}:{self.key}"
 
 
+def characters_of(prefs):
+    """The platform characters this member has added, in the platform's order. None (never chosen) is all four."""
+    raw = getattr(prefs, "my_characters", None)
+    if raw is None or not isinstance(raw, (list, tuple)):
+        return list(BUILT_INS)
+    return [k for k in BUILT_INS if k in raw]
+
+
+def clean_my_characters(raw):
+    """Validate a PATCH of my_characters: a list of the four keys. Raises Invalid; unknown keys are refused, not dropped."""
+    if raw is None:
+        return None
+    if not isinstance(raw, (list, tuple)):
+        raise Invalid("My characters has to be a list like [\"corey\", \"lilith\"].")
+    out = []
+    for k in raw:
+        k = str(k)
+        if k not in BUILT_INS:
+            raise Invalid(f"There's no character \"{k[:20]}\". The four are: {', '.join(PRESET_LABEL[b] for b in BUILT_INS)}.")
+        if k not in out:
+            out.append(k)
+    return [k for k in BUILT_INS if k in out]
+
+
 def _preset_for(surface, style):
     allowed = SURFACES[surface]["presets"]
     if style in allowed:
@@ -591,7 +652,7 @@ def resolve(user, surface, prefs=None):
     surface = surface if surface in SURFACES else "coach"
     try:
         if user is None or not getattr(user, "is_authenticated", False):
-            key = _preset_for(surface, "corey")
+            key = _preset_for(surface, SURFACES[surface]["default"] or "corey")
             return Resolved(surface, "preset", key, PRESET_LABEL[key])
         prefs = prefs or voice_prefs_for(user)
         d = SURFACES[surface]["default"]
@@ -602,6 +663,9 @@ def resolve(user, surface, prefs=None):
             return base
         kind, _, key = raw.partition(":")
         if kind == "preset":
+            if key in BUILT_INS and key not in characters_of(prefs):
+                base.note = "removed"
+                return base
             if key in SURFACES[surface]["presets"]:
                 return Resolved(surface, "preset", key, PRESET_LABEL[key], voice=character(key), follows_style=False)
             base.note = "invalid"
@@ -644,13 +708,14 @@ def _used_by(user):
 def _tail(surface, writer_stay):
     return {"coach": "Scores, dimension labels and prices stay exactly as they are.",
             "writer": f"{writer_stay} stay in their own register.",
-            "occ": "Prices, engines and the four rules stay exactly as they are."}[surface]
+            "occ": "Prices, engines and the four rules stay exactly as they are.",
+            "guide": "What an app does, what it costs and where it leads stay exactly as they are."}[surface]
 
 
 def _voice_phrase(kind, key, name):
     return f"your voice '{name}'" if kind == "custom" else {
         "corey": "Corey's voice", "standard": "a clear, neutral voice", "technical": "a terse, technical voice",
-        "lilith": "Lilith's voice", "leemy": "Leemy's voice"}[key]
+        "lilith": "Lilith's voice", "leemy": "Leemy's voice", "polly": "Polly's voice"}[key]
 
 
 def _writer_kinds():
@@ -667,6 +732,12 @@ def result_sentence(surface, kind, key, name=""):
         head = f"The coach will word the written part of every take's feedback in {who}."
     elif surface == "occ":
         head = f"OCC will word its replies in {who}."
+    elif surface == "guide" and kind == "custom":
+        head = (f"Each app's \"what it is\" card can be written in {who}. It is written once per app when you ask, "
+                "the price is on the button first, and it is kept so you never pay for the same card twice.")
+    elif surface == "guide":
+        head = ("Each app's \"what it is\" card is written in the standard voice, as your VoiceZ switches have it."
+                if key == "standard" else f"Each app's \"what it is\" card is written in {who}.")
     elif kind == "preset" and key in CHARACTERS:
         head = f"{', '.join(take[:-1])} and {take[-1]} will be written in {who}."
     elif kind == "preset" and key == "corey":
@@ -689,7 +760,15 @@ SURFACE_DESC = {
     "occ": ("OCC is the chat where you work with Claude on what you are building. A voice changes how its "
             "replies are worded. It does not change a price, an engine or the four rules, and code, names "
             "and numbers stay exactly as they are."),
+    "guide": ("The card at the top of an app that says what it is and what you get. A voice changes how those two "
+              "lines sound. The platform's characters are written by hand, so that costs nothing and no AI runs. "
+              "One of your own voices is written by AI once per app, only when you ask, with the price on the button, "
+              "and kept. The cost line is never reworded."),
 }
+
+
+_APPLIES = {"guide": ["What an app is and what you get"]}
+_STAYS = {"guide": ["What it costs", "Where it leads"]}
 
 
 def surfaces_payload(user):
@@ -700,13 +779,14 @@ def surfaces_payload(user):
     rows = []
     for key, cfg in SURFACES.items():
         r = resolve(user, key, prefs)
+        mine = characters_of(prefs)
         opts = [{"choice": f"preset:{p}", "label": PRESET_LABEL[p], "kind": "preset",
-                 "result": result_sentence(key, "preset", p)} for p in cfg["presets"]]
+                 "result": result_sentence(key, "preset", p)} for p in cfg["presets"] if p not in BUILT_INS or p in mine]
         opts += [{"choice": f"custom:{cv.pk}", "label": cv.name, "kind": "custom",
                   "result": result_sentence(key, "custom", str(cv.pk), cv.name)} for cv in voices]
         rows.append({"key": key, "label": cfg["label"], "desc": SURFACE_DESC[key],
-                     "applies": take if key == "writer" else (["The written feedback on a take"] if key == "coach" else ["OCC's replies"]),
-                     "stays": stay if key == "writer" else (["Scores", "Dimension labels", "Prices"] if key == "coach" else ["Prices", "Engines", "The four rules"]),
+                     "applies": _APPLIES.get(key) or (take if key == "writer" else (["The written feedback on a take"] if key == "coach" else ["OCC's replies"])),
+                     "stays": _STAYS.get(key) or (stay if key == "writer" else (["Scores", "Dimension labels", "Prices"] if key == "coach" else ["Prices", "Engines", "The four rules"])),
                      "choice": r.choice, "follows_style": r.follows_style, "paused": r.note == "paused",
                      "presets": list(cfg["presets"]), "options": opts,
                      "result": result_sentence(key, r.kind, r.key, r.label)})
@@ -724,6 +804,9 @@ def state_for(user):
     ceiling = custom_voice_limit(tier)
     return {
         "presets": PRESETS,
+        "characters": {"all": [p for p in PRESETS if p["key"] in BUILT_INS], "mine": characters_of(voice_prefs_for(user)),
+                       "note": "The four voices the platform makes. Add the ones you want; they are free at every tier, "
+                               "and your own voices sit beside them."},
         "voices": [voice_dict(cv, used_by.get(cv.pk, [])) for cv in owned],
         "surfaces": surfaces_payload(user),
         "limits": {"voices": None if CUSTOM_VOICE_LIMITS.get(tier, 0) is None else ceiling, "used": len(owned), "can_make": ok and len(owned) < ceiling,
@@ -839,13 +922,16 @@ def clean_surface_choices(user, raw):
     out = {}
     for s, val in raw.items():
         if s not in SURFACES:
-            raise Invalid(f"There's no \"{str(s)[:20]}\" surface; the surfaces are coach, writer and OCC.")
+            raise Invalid(f"There's no \"{str(s)[:20]}\" surface; the surfaces are coach, writer, OCC and app guides.")
         lab = SURFACES[s]["label"]
         if val in (None, ""):
             out[s] = None
             continue
         kind, _, key = str(val).partition(":")
         if kind == "preset" and key in SURFACES[s]["presets"]:
+            if key in BUILT_INS and key not in characters_of(voice_prefs_for(user)):
+                raise Invalid(f"{PRESET_LABEL[key]} isn't in your voices yet, so the {lab} can't speak in it. "
+                              "Add it to your voices first; it costs nothing.")
             out[s] = f"preset:{key}"
         elif kind == "custom" and key.isdigit():
             if not can_use_custom(user):
@@ -971,3 +1057,160 @@ class VoicePreviewView(APIView):
         else:
             msg, code, st = "The preview failed.", "backend_error", status.HTTP_503_SERVICE_UNAVAILABLE
         return _refuse(f"{msg} Nothing was charged; try again in a moment.", st, code=code, charged=0)
+
+
+# ---- the app cards, in one of the member's OWN voices
+GUIDE_FIELDS = ("does", "gets", "note")
+GUIDE_FIELD_MAX = 700
+GUIDE_ASK = (
+    "Reword the app description below in your voice. Keep EVERY fact, number, name, and what the app does and does "
+    "not do exactly: say the same things, never more. Do not add a price, a promise, a feature or advice. Keep it "
+    "about as long as the original, in plain prose, and keep the app and tab names (like VideoZ) as written. Reply "
+    "with ONLY a JSON object that has exactly the same keys as the input, and a string for each. Input:\n")
+
+
+def _digits(text):
+    return sorted(re.findall(r"\d+", str(text)))
+
+
+def clean_guide_source(raw):
+    """The plain card the member's client is asking to have reworded: {does, gets, note?} of short strings."""
+    if not isinstance(raw, dict):
+        raise Invalid("Send the card's text as {does, gets, note}.")
+    out = {}
+    for k in GUIDE_FIELDS:
+        v = raw.get(k)
+        if v in (None, ""):
+            continue
+        if not isinstance(v, str):
+            raise Invalid(f"The card's {k} has to be text.")
+        v = " ".join(_clean(v).split())
+        if len(v) > GUIDE_FIELD_MAX:
+            raise Invalid(f"A card's {k} can be up to {GUIDE_FIELD_MAX} characters.")
+        out[k] = v
+    if not out.get("does") or not out.get("gets"):
+        raise Invalid("A card needs both a \"does\" and a \"gets\" line.")
+    return out
+
+
+def check_rewrite(source, reply):
+    """The reworded card, or None when the model changed what it says. Facts are numbers here: a rewrite that adds,
+    drops or changes one is refused, as is anything with angle brackets, a missing field or a runaway length."""
+    if not isinstance(reply, dict):
+        return None
+    out = {}
+    for k, src in source.items():
+        v = reply.get(k)
+        if not isinstance(v, str) or not v.strip():
+            return None
+        v = " ".join(_clean(v).split())
+        if "<" in v or ">" in v or len(v) > max(80, int(len(src) * 2.2)) or _digits(v) != _digits(src):
+            return None
+        out[k] = v
+    return out
+
+
+class GuideRewriteView(APIView):
+    """GET → what is already written in this voice, and what a new one costs. POST → write one card, once, and keep it.
+
+    Only the member's OWN voices come here (the platform's characters are written by hand and cost nothing). It is never
+    automatic: the price is on the button before it is pressed, a card already written is free to show again, and a
+    failed or fact-changing rewrite is not charged.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def _voice(self, request, raw):
+        if not (isinstance(raw, str) and raw.startswith("custom:") and raw[7:].isdigit()):
+            return None, _refuse("Say which of your own voices: custom:<id>.")
+        if not can_use_custom(request.user):
+            return None, _refuse(NOT_STATZ, status.HTTP_403_FORBIDDEN)
+        cv = CustomVoice.objects.filter(pk=int(raw[7:]), user=request.user).first()
+        if not cv:
+            return None, _refuse("Not found.", status.HTTP_404_NOT_FOUND)
+        return cv, None
+
+    @staticmethod
+    def _stamp(cv):
+        return cv.updated_at.isoformat()
+
+    def _price(self, u):
+        spec = AI_MODELS["haiku"]
+        cost = spec["cost_cents"]
+        _, _, left = daily_prompt_state(u)
+        return {"cost_cents": cost, "free_today": left > 0 and daily_prompt_covers(cost), "daily_remaining": left,
+                "configured": anthropic_configured()}
+
+    def get(self, request):
+        from .models import GuideRewrite
+        cv, err = self._voice(request, request.query_params.get("voice"))
+        if err:
+            return err
+        rows = GuideRewrite.objects.filter(user=request.user, voice=cv, voice_stamp=self._stamp(cv))
+        return Response({"voice": cv.name, "rewrites": {r.app_key: {"source": r.source, "text": r.text} for r in rows},
+                         **self._price(request.user),
+                         "note": "Written once per app, only when you press it, and kept. A card that fails or that "
+                                 "would change what it says is not charged."})
+
+    def post(self, request):
+        from . import voice as voice_mod
+        from .models import GuideRewrite
+        from .views import credit_owner
+        u = request.user
+        data = request.data or {}
+        cv, err = self._voice(request, data.get("voice"))
+        if err:
+            return err
+        app = str(data.get("app") or "")
+        if not re.fullmatch(r"[a-z0-9_]{1,32}", app):
+            return _refuse("Say which app: its tab key, like videoz.")
+        try:
+            source = clean_guide_source(data.get("source"))
+        except Invalid as e:
+            return _refuse(str(e))
+        stamp = self._stamp(cv)
+        have = GuideRewrite.objects.filter(user=u, voice=cv, app_key=app, voice_stamp=stamp, source=source).first()
+        if have:
+            return Response({"app": app, "text": have.text, "source": have.source, "cached": True, "charged_cents": 0})
+        price = self._price(u)
+        if not price["configured"]:
+            return _refuse("Writing a card in your voice isn't switched on yet. Nothing was charged.",
+                           status.HTTP_503_SERVICE_UNAVAILABLE, code="not_configured", charged=0)
+        cost, free = price["cost_cents"], price["free_today"]
+        if cost and not free and not can_afford_ai(u, cost):
+            return _refuse(f"This costs {cost} {PROMPTZ} and today's free prompts are spent. Nothing was charged.",
+                           status.HTTP_402_PAYMENT_REQUIRED, cost_cents=cost, buy_in="membershipz", buy_target="promptz-door")
+        res = Resolved("guide", "custom", str(cv.pk), cv.name, VoiceSpec.from_row(cv), follows_style=False)
+        # No four-rules block: it is written for a reply that quotes prices and offers next steps, and a description
+        # of an app must not grow either. The rewrite rules above and the FRAME already in the voice block hold it.
+        system = voice_mod.system_for(u, res).replace(voice_mod.PARADIGM, "").rstrip()
+        spec = AI_MODELS["haiku"]
+        deadline = Deadline(PREVIEW_BUDGET_SECONDS)
+        try:
+            resp = _client().messages.create(model=spec["id"], max_tokens=700, system=system, timeout=deadline.remaining(),
+                                             messages=[{"role": "user", "content": GUIDE_ASK + json.dumps(source, ensure_ascii=False)}],
+                                             **spec.get("short", {}))
+        except Expired:
+            return _refuse("That took too long. Nothing was charged.", status.HTTP_504_GATEWAY_TIMEOUT, code="timed_out", charged=0)
+        except Exception as exc:
+            return VoicePreviewView._failed(exc)
+        if getattr(resp, "stop_reason", "") == "refusal":
+            return _refuse("The model declined that one. Nothing was charged.", status.HTTP_502_BAD_GATEWAY, code="refused", charged=0)
+        raw = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
+        raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M).strip()
+        try:
+            reply = json.loads(raw)
+        except ValueError:
+            reply = None
+        text = check_rewrite(source, reply)
+        if text is None:
+            return _refuse("It couldn't reword that without changing what the card says, so you keep the standard card. "
+                           "Nothing was charged.", status.HTTP_502_BAD_GATEWAY, code="changed_the_facts", charged=0)
+        left_after = charge_ai_usage(u, cost, note=f"App card in your voice · {cv.name}", count_daily=True)
+        if left_after is None:
+            return _refuse("Not enough PromptZ for this one.", status.HTTP_402_PAYMENT_REQUIRED, cost_cents=cost)
+        if cost and not free:
+            credit_owner(u, cost, f"App card in your voice · {cv.name}")
+        GuideRewrite.objects.update_or_create(voice=cv, app_key=app, defaults={
+            "user": u, "voice_stamp": stamp, "source": source, "text": text})
+        return Response({"app": app, "text": text, "source": source, "cached": False, "cost_cents": cost,
+                         "free_prompt": free, "charged_cents": 0 if free else cost})

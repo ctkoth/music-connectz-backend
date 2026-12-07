@@ -2757,6 +2757,10 @@ class VoicePrefs(models.Model):
     # this column keeps its voice. The ids are validated where they are read
     # (voice.resolve), never trusted from here.
     surface_voices = models.JSONField(default=dict, blank=True)
+    # Which of the platform's four characters (Corey, Lilith, Leemy, Polly) this member has added to THEIR voices.
+    # None means all four, which is what every member had before this existed; a list is their own pick, and []
+    # is a member who wants none. It only decides what the pickers OFFER: nothing is taken from anyone.
+    my_characters = models.JSONField(null=True, blank=True, default=None)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
@@ -2792,6 +2796,27 @@ class CustomVoice(models.Model):
 def voice_prefs_for(user):
     prefs, _ = VoicePrefs.objects.get_or_create(user=user)
     return prefs
+
+
+class GuideRewrite(models.Model):
+    """An app's "what it is" card, written once in a member's OWN voice, and kept.
+
+    The platform's four characters are written by hand; a voice a member made cannot be, so the card is reworded by a
+    model, once per app per voice, and the result is kept so it is paid for once and never again. `source` is the plain
+    text that was reworded, so a card whose plain wording later changed is shown plain and offered again; `voice_stamp`
+    is the voice's own `updated_at`, so editing the voice makes the old rewrites stale instead of silently wrong.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="guide_rewrites")
+    voice = models.ForeignKey(CustomVoice, on_delete=models.CASCADE, related_name="guide_rewrites")
+    app_key = models.CharField(max_length=32)
+    voice_stamp = models.CharField(max_length=40)
+    source = models.JSONField(default=dict)
+    text = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["voice", "app_key"], name="guide_rewrite_one_per_app")]
 
 
 # ---- Where an account was made from, and who else was there ----
