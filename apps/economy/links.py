@@ -227,8 +227,8 @@ class LinkClickView(APIView):
             return False
         # Through award_energy: an atomic add (two clicks finishing at once cannot overwrite each
         # other) and a LogZ line, which the old read-modify-write skipped.
-        from .models import award_energy
-        award_energy(user, LINK_CLICK_REWARD_ENERGY, "Link visit reward", app_key="profilez", target="profile-links")
+        from .models import earn_energy
+        earn_energy(user, LINK_CLICK_REWARD_ENERGY, "Link visit reward", app_key="profilez", target="profile-links")
         click.rewarded = True
         click.save(update_fields=["rewarded"])
         notify(owner, "like", f"@{user.username} visited your link 🔗", actor=user, item_id="link")

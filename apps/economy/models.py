@@ -235,6 +235,9 @@ class Transaction(models.Model):
     # that opens on the wrong screen, and the rule about not asserting what you
     # only inferred applies to navigation as much as to errors.
     app_key = models.CharField(max_length=24, blank=True, default="")
+    # True for ⚡ that was EARNED by doing something repeatable (a rating, a vote, a link visit...). It is what the
+    # shared daily ceiling counts, so a reset, a refund or a one-off reward never uses it up.
+    earned = models.BooleanField(default=False)
     target = models.CharField(max_length=60, blank=True, default="")
     # What this spend BOUGHT, as "<kind>:<id>" ("take:123", "sentence:45"). A
     # credit that leaves and buys nothing the ledger can point at is a fee; with
@@ -2216,6 +2219,37 @@ def award_energy(user, amount, note="", *, app_key="", target="", visibility="")
     return new
 
 
+# The most ⚡ one member can EARN in a UTC day from the repeatable sources (ratings, votes, cold replies, link visits,
+# SoundCloud engagement, comment karma). Each source keeps its own cap too; this one stops them adding up to a faucet.
+# Quests keep their own 150 cap and one-off rewards (onboarding, Lilith milestones) are not counted.
+EARN_ENERGY_DAILY_CEILING = 100
+
+
+def earned_energy_today(user):
+    from django.db.models import Sum
+    start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return Transaction.objects.filter(user=user, resource=Transaction.RES_ENERGY, earned=True,
+                                      created_at__gte=start).aggregate(n=Sum("amount"))["n"] or 0
+
+
+def earn_energy(user, amount, note="", *, app_key="", target="", visibility=""):
+    """Credit EARNED ⚡, held to the shared daily ceiling. Returns what actually landed (0 when the day's is used)."""
+    amount = int(amount or 0)
+    if not user or amount <= 0:
+        return 0
+    room = max(0, EARN_ENERGY_DAILY_CEILING - earned_energy_today(user))
+    granted = min(amount, room)
+    if granted <= 0:
+        return 0
+    wallet_for(user)
+    _bump_wallet(user, "energy", granted)
+    row = log_resource(user, Transaction.RES_ENERGY, granted, note or "Energy", app_key=app_key, target=target,
+                       visibility=visibility)
+    if row is not None:
+        Transaction.objects.filter(pk=row.pk).update(earned=True)
+    return granted
+
+
 def log_resource(user, resource, amount, note="", *, app_key="", target="", visibility=""):
     """One line in LogZ: what moved, which way, and when.
 
@@ -2349,7 +2383,7 @@ def reward_for_rating(user, what="", visibility="", collab_multiplier=1.0):
     total = RATING_REWARD_ENERGY * multiplier + (w.rating_carry or 0)
     awarded = int(total + 1e-9)
     Wallet.objects.filter(pk=w.pk).update(rating_carry=round(total - awarded, 6))
-    award_energy(user, awarded, note, visibility=visibility)
+    awarded = earn_energy(user, awarded, note, visibility=visibility)
 
     # ZodiacZ — Libra weighs things. This is the one funnel every paying rating
     # goes through, and `paid` is already the count of today's, so the fifth
