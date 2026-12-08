@@ -729,6 +729,19 @@ assert FOUNDING_MONTH_CENTS > PREMIUM_MONTH_CENTS and FOUNDING_YEAR_CENTS > PREM
 assert FOUNDING_PRICE_CENTS > PREMIUM_YEAR_CENTS, "The founding lifetime seat undercuts a year of Premium."
 
 
+# SpinaZ pays for a membership too (Corey, Dec 2026): 100 🍥 = $1, which is the 1¢-a-🍥 valuation
+# the rest of the economy is already read in. A 🍥 purchase buys a FIXED PERIOD, never a recurring
+# charge: a month is 30 days and a year is 365. Lifetime is forever, as it is on a card.
+SPINAZ_PER_DOLLAR = 100
+SPINAZ_PERIOD_DAYS = {"month": 30, "year": 365}
+
+
+def spinaz_for_cents(cents):
+    """What a cash price costs in 🍥 at the one rate. Rounded UP, so a price that is not a whole number
+    of 🍥 is never rounded in the member's favour at the platform's expense."""
+    return -(-int(cents) * SPINAZ_PER_DOLLAR // 100)
+
+
 def tier_year_cents():
     """What each public tier costs a year, in cents — the annual half of
     `tier_month_cents`, so no screen types "$90/yr"."""

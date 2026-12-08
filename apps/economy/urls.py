@@ -1,3 +1,4 @@
+from .spinaz_membership import SpinazMembershipView
 from .tabopens import TabOpenSummaryView, TabOpenView
 from django.urls import path, re_path
 
@@ -368,6 +369,7 @@ urlpatterns = [
     path("wallet/add/", AddFundsView.as_view(), name="economy-wallet-add"),
     path("owner/revenue/", OwnerRevenueView.as_view(), name="economy-owner-revenue"),
     path("membership/", MembershipView.as_view(), name="economy-membership"),
+    path("membership/spinaz/", SpinazMembershipView.as_view(), name="economy-membership-spinaz"),
     path("membership/refund/", MembershipRefundView.as_view(), name="economy-membership-refund"),
     path("owner/claim/", OwnerClaimView.as_view(), name="economy-owner-claim"),
     path("limits/", LimitsView.as_view(), name="economy-limits"),

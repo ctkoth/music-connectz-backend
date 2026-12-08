@@ -95,6 +95,9 @@ class Membership(models.Model):
     last_paid_at = models.DateTimeField(null=True, blank=True)
     last_payment_ref = models.CharField(max_length=64, blank=True, default="")   # PaymentIntent or Subscription id
     last_payment_kind = models.CharField(max_length=16, blank=True, default="")  # lifetime | year | month
+    # A tier bought with 🍥 runs to a date and is not billed again. Null means "not a 🍥 period": a card
+    # subscription, a lifetime seat, or Free. `membership_for` puts the member back on Free once it passes.
+    tier_until = models.DateTimeField(null=True, blank=True, db_index=True)
 
     @property
     def dev_tax_rate(self):
@@ -556,7 +559,23 @@ def membership_for(user):
     # Owner/staff default to StatZ on first touch (their editable god-mode is the
     # separate "debug" tier they can switch into from MembershipZ).
     default = TIER_STATZ if (user and (user.is_superuser or user.is_staff)) else TIER_FREE
-    return Membership.objects.get_or_create(user=user, defaults={"tier": default})[0]
+    m = Membership.objects.get_or_create(user=user, defaults={"tier": default})[0]
+    if m.tier_until and not m.lifetime and m.tier_until <= timezone.now():
+        lapse_spinaz_period(m)
+    return m
+
+
+def lapse_spinaz_period(m):
+    """A 🍥-bought period has run out: back to Free. A conditional update on the date, so two requests racing
+    over the same lapse do it once, and a renewal that landed in between is never undone. Founding stays — a
+    seat is a seat, as it already is when a card subscription ends."""
+    moved = Membership.objects.filter(pk=m.pk, tier_until=m.tier_until, lifetime=False).update(
+        tier=TIER_FREE, tier_until=None, updated_at=timezone.now())
+    if moved:
+        m.tier, m.tier_until = TIER_FREE, None
+    else:
+        m.refresh_from_db()
+    return bool(moved)
 
 
 def founding_status():

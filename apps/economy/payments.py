@@ -368,9 +368,10 @@ class MembershipRefundView(APIView):
         m.last_paid_at = None
         m.last_payment_ref = ""
         m.last_payment_kind = ""
+        m.tier_until = None
         m.save(update_fields=[
             "tier", "lifetime", "founding", "last_paid_at", "last_payment_ref",
-            "last_payment_kind", "updated_at",
+            "last_payment_kind", "tier_until", "updated_at",
         ])
         return Response({"downgraded": True, "refunded": refunded, "tier": m.tier, "note": note})
 
@@ -459,10 +460,11 @@ class StripeWebhookView(APIView):
                 m.last_paid_at = timezone.now()
                 m.last_payment_ref = obj.get("subscription") or ""
                 m.last_payment_kind = meta.get("plan") or "year"
+                m.tier_until = None   # a card subscription replaces any 🍥-bought period
                 # Founding Fifty lands with the subscription for the same
                 # reason it lands with the lifetime seat.
                 _recheck_badges(user)
-                m.save(update_fields=["tier", "founding", "stripe_customer_id", "last_paid_at", "last_payment_ref", "last_payment_kind", "updated_at"])
+                m.save(update_fields=["tier", "founding", "stripe_customer_id", "last_paid_at", "last_payment_ref", "last_payment_kind", "tier_until", "updated_at"])
             elif kind == "statz_sub" and user:
                 # Full-price StatZ subscription. Same shape as founding, minus
                 # the founding flag — these members pay the standing rate and
@@ -475,7 +477,8 @@ class StripeWebhookView(APIView):
                 m.last_paid_at = timezone.now()
                 m.last_payment_ref = obj.get("subscription") or ""
                 m.last_payment_kind = "statz_" + (meta.get("plan") or "month")
-                m.save(update_fields=["tier", "stripe_customer_id", "last_paid_at", "last_payment_ref", "last_payment_kind", "updated_at"])
+                m.tier_until = None   # a card subscription replaces any 🍥-bought period
+                m.save(update_fields=["tier", "stripe_customer_id", "last_paid_at", "last_payment_ref", "last_payment_kind", "tier_until", "updated_at"])
             elif kind == "premium_sub" and user:
                 # Premium subscription — grant the tier and remember the Stripe
                 # customer so a cancellation can downgrade the right user.
@@ -487,7 +490,8 @@ class StripeWebhookView(APIView):
                 m.last_paid_at = timezone.now()
                 m.last_payment_ref = obj.get("subscription") or ""
                 m.last_payment_kind = "premium_" + (meta.get("plan") or "month")
-                m.save(update_fields=["tier", "stripe_customer_id", "last_paid_at", "last_payment_ref", "last_payment_kind", "updated_at"])
+                m.tier_until = None   # a card subscription replaces any 🍥-bought period
+                m.save(update_fields=["tier", "stripe_customer_id", "last_paid_at", "last_payment_ref", "last_payment_kind", "tier_until", "updated_at"])
             else:
                 intent = PaymentIntent.objects.filter(
                     provider=PaymentIntent.PROVIDER_STRIPE, provider_ref=obj.get("id")
