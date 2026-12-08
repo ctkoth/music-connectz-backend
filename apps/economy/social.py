@@ -1074,6 +1074,7 @@ class SocialView(APIView):
         item = str((request.data or {}).get("item", "")).strip()[:160]
         if not item:
             return Response({"detail": "item required"}, status=status.HTTP_400_BAD_REQUEST)
+        promo_paid = 0  # 🍥 a promoted post paid for what this call did (see promoz); reported, never assumed
         if action == "listened":
             # A heartbeat from the player: "I played N more seconds of this".
             # Credited through record_listen, which clamps the claim to the
@@ -1085,10 +1086,12 @@ class SocialView(APIView):
             if row.finished or row.seconds >= 30:
                 from . import promoz
                 from .clientip import client_ip
-                promoz.on_action(request.user, item, "listen", client_ip(request) or "")
+                promo_paid = promoz.on_action(request.user, item, "listen", client_ip(request) or "")
             return Response({"item": item, "listened_sec": row.seconds,
                              "finished": row.finished,
-                             "listen_required_sec": LISTEN_REQUIRED_SEC})
+                             "listen_required_sec": LISTEN_REQUIRED_SEC,
+                             # What a promoted post ACTUALLY paid for this heartbeat (🍥), 0 when nothing.
+                             "promo_paid": promo_paid})
         if action == "mood":
             return self._mood(request, item)
         spec, exists, owner = item_kind(item)
@@ -1172,7 +1175,7 @@ class SocialView(APIView):
                 SocialComment.objects.create(user=request.user, item_id=item, body=body)
             from . import promoz
             from .clientip import client_ip
-            promoz.on_action(request.user, item, "comment", client_ip(request) or "", len(body))
+            promo_paid = promoz.on_action(request.user, item, "comment", client_ip(request) or "", len(body))
             self._notify_target(item, "comment", f"@{request.user.username} commented on your post 💬", request.user)
         elif action == "rate":
             try:
@@ -1247,7 +1250,10 @@ class SocialView(APIView):
                     self._rate_skills(item, request.user, score)
             else:
                 return Response({"detail": "score must be 1-10 (or 0 to clear)"}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(self._payload(item, request))
+        out = self._payload(item, request)
+        if promo_paid:
+            out["promo_paid"] = promo_paid
+        return Response(out)
 
 
 class ProfileView(APIView):

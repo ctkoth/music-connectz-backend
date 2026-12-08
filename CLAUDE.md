@@ -4497,3 +4497,4 @@ SoundCloud repost cannot be checked, so its credits are a promise. Here the same
 - **Feed cost:** one extra query per page (`promos_for`), two more only when a campaign exists on the page.
 - **Not built, on purpose:** paying for SoundCloud reposts (unverifiable), reposting on a member's SoundCloud account, a platform
   cut (0% for now), and a credit pack for 🍥 (it is earned, not sold).
+- **The answer says what was paid.** `social/comment/` and the `listened` heartbeat return `promo_paid` (🍥) when a promotion actually paid for that call, and omit it otherwise, so a screen reports the fact rather than the hope (`test_promoz`).

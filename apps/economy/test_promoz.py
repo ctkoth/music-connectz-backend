@@ -96,6 +96,19 @@ class PayingTests(Base):
         self.assertEqual(c.left, 197)
         self.assertEqual(c.budget - c.left, coins(self.fan))   # a transfer: nothing was created
 
+    def test_the_comment_answer_reports_what_was_actually_paid(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        Post.objects.filter(pk=self.post.pk).update(created_at=timezone.now() - timedelta(hours=1))
+        r = self.as_(self.fan).post("/api/economy/social/comment/", {"item": f"post:{self.post.pk}",
+                                    "body": "a proper comment, more than twenty characters"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data.get("promo_paid"), 2)
+        r = self.as_(self.fan).post("/api/economy/social/comment/", {"item": f"post:{self.post.pk}",
+                                    "body": "another comment, again well over twenty characters"}, format="json")
+        self.assertNotIn("promo_paid", r.data)   # already paid once: nothing is claimed
+        self.assertEqual(coins(self.fan), 2)
+
     def test_a_short_comment_pays_nothing_and_a_rating_is_never_paid(self):
         self.assertEqual(self.comment(self.fan, "nice"), 0)
         self.assertEqual(promoz.on_action(self.fan, f"post:{self.post.pk}", "rate"), 0)
