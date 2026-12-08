@@ -9571,3 +9571,17 @@ class WorkSave(models.Model):
     class Meta:
         unique_together = ("owner", "app", "wid")
         indexes = [models.Index(fields=["owner", "app"], name="work_save_owner_app")]
+
+
+class TabDay(models.Model):
+    """How many times a tab was opened on one day. A count and nothing else:
+    no user, no browser id, no device, so it cannot say who opened anything.
+    That is the whole point (CLAUDE.md: a count, never a person).
+    """
+    day = models.DateField(db_index=True)
+    app_key = models.CharField(max_length=24)
+    opens = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = (("day", "app_key"),)
+        ordering = ("-day", "app_key")

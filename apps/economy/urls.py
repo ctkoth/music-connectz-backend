@@ -1,3 +1,4 @@
+from .tabopens import TabOpenSummaryView, TabOpenView
 from django.urls import path, re_path
 
 from .bodiez_ai_view import BodieZAIDetailView, BodieZAIFormView, BodieZAIReadView, BodieZAIView
@@ -796,6 +797,8 @@ urlpatterns = [
     path("offerz/funnel/", FunnelOffersView.as_view(), name="economy-funnel-offers"),
     path("offerz/funnel/redeem/", FunnelOfferRedeemView.as_view(),
          name="economy-funnel-offer-redeem"),
+    path("tabopen/", TabOpenView.as_view(), name="economy-tabopen"),
+    path("tabopen/summary/", TabOpenSummaryView.as_view(), name="economy-tabopen-summary"),
     path("offerz/catalog/", FunnelCatalogView.as_view(),
          name="economy-funnel-catalog"),
     # One voice, set once and followed by every surface a model writes through.
