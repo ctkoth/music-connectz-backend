@@ -171,6 +171,7 @@ class SeenTests(Base):
         p.save()
         d = self.as_(self.fan).get("/api/economy/promoz/open/").data
         self.assertEqual(len(d["open"]), 1)
+        self.assertIn("you are paid", d["earn_note"])  # worded for the earner, not the promoter
         row = d["open"][0]
         self.assertEqual((row["listen"], row["comment"], row["author"]), (1, 2, "promoter"))
         self.assertEqual(row["open_in"], {"tab": "postz", "target": f"post:{self.post.pk}"})

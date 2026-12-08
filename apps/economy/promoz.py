@@ -62,6 +62,10 @@ NOTE = ("A budget of 🍥 you put in, paid out to members who listen for 30 seco
         "Nothing is created: they earn what you put in, and what is not spent comes back to you. "
         "Ratings are never paid, so the score on your track stays honest.")
 
+# The same rule, worded for the member who EARNS from a campaign (the open list reads this, not NOTE).
+EARN_NOTE = ("Promoters put a budget of 🍥 behind a track; you are paid out of it when you listen for 30 seconds or leave a "
+             "real comment, once each per track. Nothing is created from thin air, and ratings are never paid.")
+
 
 def _now():
     return timezone.now()
@@ -347,4 +351,4 @@ class PromoOpenView(APIView):
         rows = rows[:40]
         mine = [_campaign_dict(c) for c in PromoCampaign.objects.filter(owner=user).order_by("-created_at")[:10]]
         return Response({"open": rows, "mine": mine, "earned_today": _earned_today(user),
-                         "daily_cap": PROMO_DAILY_EARN_CAP, "pays": PAY, "note": NOTE})
+                         "daily_cap": PROMO_DAILY_EARN_CAP, "pays": PAY, "note": NOTE, "earn_note": EARN_NOTE})
