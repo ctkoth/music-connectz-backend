@@ -972,6 +972,14 @@ def set_mine(take, mine):
     if mine:
         take.range_ok = True
     take.save(update_fields=["not_mine", "not_mine_at", "range_ok"])
+    # A take scored from the member's own post: the post carries the same declaration, so it wears the disclaimer and
+    # stops showing a score as theirs (and comes back if they say it is theirs again).
+    if (take.ref or "").startswith("post:"):
+        try:
+            from .models import Post
+            Post.objects.filter(pk=int(take.ref.split(":", 1)[1]), author=take.user).update(not_mine=not mine)
+        except (ValueError, TypeError):
+            pass
     if take.share_token:
         if mine:
             ScoreShare.objects.filter(token=take.share_token, user__isnull=True).update(user=take.user)

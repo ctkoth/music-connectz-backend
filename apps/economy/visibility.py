@@ -84,6 +84,10 @@ DEFAULTS = {
     # post the member chose to share the read of — and private takes it off every card but their own.
     "coach_best": MEMBER,
 
+    # How recently the member was last here, as a coarse bucket (activity.py). Members by default; private takes it off
+    # every card but their own. Never a timestamp.
+    "last_active": MEMBER,
+
     # What a member's gear and clothes are WORTH (InVenTorieZ). Members only by
     # default, never the logged-out page: a price list beside "kept at home" is a
     # shopping list for a burglar, and the inventory itself is already public.

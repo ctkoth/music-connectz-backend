@@ -1,3 +1,5 @@
+from .spinaz_membership import SpinazMembershipView
+from .tabopens import TabOpenSummaryView, TabOpenView
 from django.urls import path, re_path
 
 from .bodiez_ai_view import BodieZAIDetailView, BodieZAIFormView, BodieZAIReadView, BodieZAIView
@@ -243,7 +245,7 @@ from .views import (
     LeaderboardsView,
     InstrumentLeaderboardView,
 )
-from .habits import HabitCreateView, HabitCompleteView
+from .habits import HabitCompleteView, HabitCreateView, HabitListView, HabitScheduleView
 from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
@@ -367,6 +369,7 @@ urlpatterns = [
     path("wallet/add/", AddFundsView.as_view(), name="economy-wallet-add"),
     path("owner/revenue/", OwnerRevenueView.as_view(), name="economy-owner-revenue"),
     path("membership/", MembershipView.as_view(), name="economy-membership"),
+    path("membership/spinaz/", SpinazMembershipView.as_view(), name="economy-membership-spinaz"),
     path("membership/refund/", MembershipRefundView.as_view(), name="economy-membership-refund"),
     path("owner/claim/", OwnerClaimView.as_view(), name="economy-owner-claim"),
     path("limits/", LimitsView.as_view(), name="economy-limits"),
@@ -515,6 +518,8 @@ urlpatterns = [
     path("messages/<int:pk>/pin/", MessagePinView.as_view(), name="economy-message-pin"),
     path("messages/<int:pk>/report/", MessageReportView.as_view(), name="economy-message-report"),
     path("habits/", HabitCreateView.as_view(), name="economy-habits"),
+    path("habits/list/", HabitListView.as_view(), name="economy-habits-list"),
+    path("habits/<int:habit_id>/schedule/", HabitScheduleView.as_view(), name="economy-habit-schedule"),
     path("habits/<int:habit_id>/complete/", HabitCompleteView.as_view(), name="economy-habit-complete"),
     path("logz/", LogZView.as_view(), name="economy-logz"),
     # A ledger you can read and not act on is the read-only surface the
@@ -800,6 +805,8 @@ urlpatterns = [
     path("offerz/funnel/", FunnelOffersView.as_view(), name="economy-funnel-offers"),
     path("offerz/funnel/redeem/", FunnelOfferRedeemView.as_view(),
          name="economy-funnel-offer-redeem"),
+    path("tabopen/", TabOpenView.as_view(), name="economy-tabopen"),
+    path("tabopen/summary/", TabOpenSummaryView.as_view(), name="economy-tabopen-summary"),
     path("offerz/catalog/", FunnelCatalogView.as_view(),
          name="economy-funnel-catalog"),
     # One voice, set once and followed by every surface a model writes through.

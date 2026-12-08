@@ -95,6 +95,9 @@ class Membership(models.Model):
     last_paid_at = models.DateTimeField(null=True, blank=True)
     last_payment_ref = models.CharField(max_length=64, blank=True, default="")   # PaymentIntent or Subscription id
     last_payment_kind = models.CharField(max_length=16, blank=True, default="")  # lifetime | year | month
+    # A tier bought with 🍥 runs to a date and is not billed again. Null means "not a 🍥 period": a card
+    # subscription, a lifetime seat, or Free. `membership_for` puts the member back on Free once it passes.
+    tier_until = models.DateTimeField(null=True, blank=True, db_index=True)
 
     @property
     def dev_tax_rate(self):
@@ -556,7 +559,23 @@ def membership_for(user):
     # Owner/staff default to StatZ on first touch (their editable god-mode is the
     # separate "debug" tier they can switch into from MembershipZ).
     default = TIER_STATZ if (user and (user.is_superuser or user.is_staff)) else TIER_FREE
-    return Membership.objects.get_or_create(user=user, defaults={"tier": default})[0]
+    m = Membership.objects.get_or_create(user=user, defaults={"tier": default})[0]
+    if m.tier_until and not m.lifetime and m.tier_until <= timezone.now():
+        lapse_spinaz_period(m)
+    return m
+
+
+def lapse_spinaz_period(m):
+    """A 🍥-bought period has run out: back to Free. A conditional update on the date, so two requests racing
+    over the same lapse do it once, and a renewal that landed in between is never undone. Founding stays — a
+    seat is a seat, as it already is when a card subscription ends."""
+    moved = Membership.objects.filter(pk=m.pk, tier_until=m.tier_until, lifetime=False).update(
+        tier=TIER_FREE, tier_until=None, updated_at=timezone.now())
+    if moved:
+        m.tier, m.tier_until = TIER_FREE, None
+    else:
+        m.refresh_from_db()
+    return bool(moved)
 
 
 def founding_status():
@@ -1168,6 +1187,9 @@ class Profile(models.Model):
     (sign, regions, gender, sober, attracted_to) let search match on metrics;
     the JSON fields carry the full display data."""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mcz_profile")
+    # When the member last loaded the app (activity.py). Shown to others only as a coarse bucket, never a time, and only
+    # if the member's `last_active` visibility setting lets that viewer see it.
+    last_active_at = models.DateTimeField(null=True, blank=True)
     avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)  # profile picture
     display_name = models.CharField(max_length=80, blank=True, default="")
     # Which marketplaces the coach's gear advice links to, a StatZ choice:
@@ -1868,6 +1890,9 @@ class Post(models.Model):
     # What the artist says the piece FEELS like (songmoods.py): up to three of the fifty moods, packed as "|cozy|fire|".
     # A declaration, never inferred, and it moves no rating, ranking, royalty or price.
     moods = models.CharField(max_length=48, blank=True, default="")
+    # The poster says this is somebody else's work. It then carries a disclaimer, shows no coach score as the poster's, and
+    # earns the poster nothing as author (see postz.NOT_MINE_POST_DISCLAIMER). A declaration, reversible.
+    not_mine = models.BooleanField(default=False)
     # 🆓 Freestyle — off the top, unwritten. Deliberately NOT a genre: a
     # freestyle is a way of making the thing, not a kind of music, so a freestyle
     # Trap verse and a freestyle Jazz solo are both freestyles and both keep
@@ -3238,6 +3263,7 @@ def settle_energy(user):
     now = timezone.now()
     if w.energy_accrued_at is not None and w.energy_accrued_at.date() >= now.date():
         return w
+    was_unset = w.energy_accrued_at is None
     target = energy_rate_per_hour(user) * ENERGY_RESET_HOURS
     # Claim the day first, by a conditional update, so two requests at once reset once.
     claimed = type(w).objects.filter(pk=w.pk, energy_accrued_at=w.energy_accrued_at).update(energy_accrued_at=now)
@@ -3245,7 +3271,10 @@ def settle_energy(user):
         w.refresh_from_db()
         return w
     w.refresh_from_db()
-    delta = target - (w.energy or 0)
+    # The very first settlement ADDS the day to what they arrived with (the welcome Energy), so a bonus is not wiped by
+    # the same call that opens the wallet; every later day resets to the day's amount.
+    first = was_unset
+    delta = target if first else target - (w.energy or 0)
     if delta:
         award_energy(user, delta, "New day — Energy reset to today's amount" if delta > 0
                      else "New day — yesterday's unused Energy expired")
@@ -6653,6 +6682,11 @@ class DrillTake(models.Model):
         return f"{self.user} drilled {self.weak_note} (acc {self.accuracy_percent}%)"
 
 
+def default_reminder_times():
+    """Existing habits were reminded once at 6pm; keep that until changed."""
+    return [18]
+
+
 class Habit(models.Model):
     """Daily/weekly habits for members. Converts trial users to active members."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="habits")
@@ -6660,6 +6694,11 @@ class Habit(models.Model):
     app_key = models.CharField(max_length=20, default="singz", help_text="singz, rapz, etc")
     FREQUENCY_CHOICES = [("daily", "Daily"), ("weekly", "Weekly")]
     frequency = models.CharField(max_length=10, choices=FREQUENCY_CHOICES, default="daily")
+    # When to be reminded. weekdays: 0=Mon..6=Sun, empty = every day.
+    # reminder_times: local hours 0-23, one reminder each per day it applies.
+    weekdays = models.JSONField(default=list, blank=True, help_text="0=Mon..6=Sun; empty = every day")
+    reminder_times = models.JSONField(default=default_reminder_times, blank=True,
+                                      help_text="Local hours 0-23 to remind at")
     last_completed = models.DateTimeField(null=True, blank=True, help_text="Last time user marked it done")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -9618,3 +9657,17 @@ def _refund_deleted_campaign(sender, instance, **kw):
         void_held(instance)
     except Exception:
         pass
+
+
+class TabDay(models.Model):
+    """How many times a tab was opened on one day. A count and nothing else:
+    no user, no browser id, no device, so it cannot say who opened anything.
+    That is the whole point (CLAUDE.md: a count, never a person).
+    """
+    day = models.DateField(db_index=True)
+    app_key = models.CharField(max_length=24)
+    opens = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = (("day", "app_key"),)
+        ordering = ("-day", "app_key")

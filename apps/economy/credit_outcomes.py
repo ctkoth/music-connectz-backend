@@ -258,6 +258,12 @@ CREDIT_OUTCOMES = {
         "outcomes": ["lucrative", "braggable", "shareable"],
         "lands_in": ["battlez", "postz"],
         "free_way": {"label": "Judging battles earns 🍥 and costs nothing.", "tab": "battlez"}},
+    "spinaz_membership": {
+        "resource": "spinaz", "label": "A membership paid in 🍥",
+        "buys": "Premium or StatZ for a fixed period (30 days a month, 365 a year) or for life, at 100 🍥 = $1, with the Founding 50's discount while a seat is left.",
+        "outcomes": ["tangible", "lucrative"],
+        "lands_in": ["membershipz"],
+        "free_way": {"label": "Free keeps every app and a plan only raises how much; rating, referring, AdZ and OfferZ earn 🍥, so a plan can be earned without a card.", "tab": "membershipz"}},
     "promoz": {
         "resource": "spinaz", "label": "Promote a post",
         "buys": "A budget of 🍥 paid out to members who really listen to your track or comment on it, with what is unspent returned.",

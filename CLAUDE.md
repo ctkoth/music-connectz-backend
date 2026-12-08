@@ -4514,3 +4514,34 @@ SoundCloud repost cannot be checked, so its credits are a promise. Here the same
   schedule to move. Held counts toward the daily 40 🍥 ceiling; void does not. The comment answer carries `promo_held` (never
   `promo_paid` for a comment) and `promo_why` when a comment was refused for not being one.
 
+
+
+## SpinaZ pays for a membership, at 100 🍥 = $1 — a period, never a subscription (Corey, Dec 2026)
+
+`apps/economy/spinaz_membership.py`, `Membership.tier_until` (migration 0287, additive), `GET/POST /api/economy/membership/spinaz/`. The rate is
+`catalog.SPINAZ_PER_DOLLAR` (100), the 1¢-a-🍥 valuation the economy is already read in; `spinaz_for_cents` rounds UP so no price rounds in the
+member's favour. Plans: Premium and StatZ by month (30 days) and year (365), StatZ lifetime, and the Founding 50's three plans.
+
+- **A period, not a charge.** `tier_until` is the date it ends; `membership_for` puts the member back on Free the moment it passes (a conditional
+  update, so racing requests lapse it once and a renewal that landed meanwhile is never undone), and the hourly `expire_spinaz_memberships` sweeps the
+  readers that do not go through it. Nothing can bill anybody again.
+- **The Founding 50 is a discount 🍥 can pay.** The founding plans are on offer while a seat is left and claim it, race-safely (the seat count is read
+  under `select_for_update`, in the same transaction as the spend and the grant, so a failed grant never leaves 🍥 taken). A member who already holds a
+  seat pays the founding price on every StatZ plan, which is what a founding rate is. Premium has no founding price. Like the card version, a seat stays
+  claimed when a period lapses (`founding` is a seat, not a status).
+- **Never stacked on a plan billed another way.** A card subscription (no `tier_until`) or a lifetime seat is refused with the reason, not silently
+  doubled. Going down while paid time remains is refused; going up starts now and the days left are not credited, said before the press
+  (`replaces_days`). At most three years ahead (`MAX_AHEAD_DAYS`).
+- **Not refundable, and it never opens the 10-day card refund window** (`last_payment_*` is untouched). A card checkout that later succeeds clears
+  `tier_until` (webhook and refund paths), or a stale 🍥 date would downgrade a paying member.
+- **Cost exposure, said plainly.** 🍥 are earned, so this makes a plan earnable. Premium a month is 700 🍥 and a founding StatZ month 1,050. The members-only
+  join reward (150 🍥, 40 joins a day per author, $60 a day) and referrals (300 🍥 each, 10 a month paid) are therefore cash-like, and the daily caps are
+  what bound it. Corey's call; watch `Transaction` rows with `app_key="membershipz"`.
+- Tested in `test_spinaz_membership` (25: the rate, the period and its end, stacking, up/down, card plans refused, the cap holding with the last seat
+  going to one buyer, a spend that cannot be made granting nothing).
+
+## FunnelZ `after_account`: what happens past "account created"
+
+`views._after_account` adds time to value (median minutes, scored and waiting counted apart), came back (accounts at least 7 days old seen at least 7 days
+after joining, off `Membership.last_seen`), invited (a `Referral` row) and on a paid plan today. One query for the window, no new tracking, counts of
+accounts and never who, `pct` None when nobody was eligible. Invites SENT are not recorded, so it is a share of joins and not a viral coefficient.

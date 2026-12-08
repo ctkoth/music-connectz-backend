@@ -654,6 +654,50 @@ class FunnelExcludeView(APIView):
         return Response(self._state(anon_id))
 
 
+def _ratio(label, frm, to, note):
+    """One measured ratio, in the shape the screen already draws `activation` in. `pct` is None, never 0, when
+    nobody was eligible: an empty measurement and a bad one need opposite responses."""
+    return {"label": label, "from": frm, "to": to,
+            "pct": round(100 * to / frm, 1) if frm else None, "note": note}
+
+
+def _after_account(people, now):
+    """What happens AFTER the account, for the accounts made in the window. `people` rows are
+    (date_joined, first_scored_take_at, last_seen, tier, referral_id).
+
+    The join funnel ends at "account created"; the book's other measures (time to value, whether people
+    come back, how many arrive on a member's invite, how many end up paying) all live past it. Every figure
+    is read off a row that already exists, so nothing new is tracked and nothing is estimated. Counts of
+    accounts, never who. Each note says what the figure IS, because "came back" and "paid" can each be
+    defined three ways and a number whose definition nobody can see is the substance rule's failure case.
+    """
+    import statistics
+    mins = sorted(max(0.0, (f - j).total_seconds() / 60) for j, f, _s, _t, _r in people if f)
+    waiting = sum(1 for _j, f, _s, _t, _r in people if not f)
+    ttv = {"label": "Time from joining to the first scored take",
+           "median_minutes": round(statistics.median(mins), 1) if mins else None,
+           "scored": len(mins), "waiting": waiting,
+           "note": ("The middle of the accounts that have had a take scored, in minutes from joining. "
+                    "Accounts that have not had one yet are counted apart and are not in the middle, "
+                    "so a slow tail shows as a growing 'waiting' rather than hiding in an average.")}
+    old = [(j, s) for j, _f, s, _t, _r in people if j <= now - timedelta(days=7)]
+    back = sum(1 for j, s in old if s and s >= j + timedelta(days=7))
+    came_back = _ratio(
+        "Still around a week after joining", len(old), back,
+        "Accounts at least 7 days old that were seen at least 7 days after they joined. Newer accounts are "
+        "not in it (they have not had the week yet), and 'seen' is the last time the app was open, so one "
+        "visit on day 9 counts.")
+    invited = _ratio(
+        "Joined on a member's invite", len(people), sum(1 for *_x, r in people if r is not None),
+        "Accounts in this window that were recorded against a member's invite. Invites SENT are not "
+        "recorded, so this is a share of joins, not a viral coefficient.")
+    paid = _ratio(
+        "On a paid plan now", len(people), sum(1 for _j, _f, _s, t, _r in people if t and t != "free"),
+        "Accounts made in this window that hold Premium or StatZ today. It is where they are now, not when "
+        "they upgraded, and it includes lifetime founding seats.")
+    return {"time_to_value": ttv, "came_back": came_back, "invited": invited, "paid": paid}
+
+
 class FunnelSummaryView(APIView):
     """Owner-only read of the join funnel counts: GET /api/auth/funnel/summary/.
 
@@ -872,16 +916,20 @@ class FunnelSummaryView(APIView):
         # move. Counted on accounts (not browsers): it is the step after the funnel, where there is a person.
         from django.contrib.auth import get_user_model
         from django.db.models import Min
-        joined = (get_user_model().objects.filter(date_joined__gte=since)
-                  .annotate(first=Min("take_scores__created_at")).values_list("date_joined", "first"))
-        joined = list(joined)
+        people = list(get_user_model().objects.filter(date_joined__gte=since)
+                      .annotate(first=Min("take_scores__created_at"))
+                      .values_list("date_joined", "first", "membership__last_seen",
+                                   "membership__tier", "referred_by__id"))
+        joined = [(j, f) for j, f, _s, _t, _r in people]
         activated = sum(1 for j, f in joined if f and f - j <= timedelta(hours=24))
+        after_account = _after_account(people, timezone.now())
         activation = {"label": "Joined → first scored take within 24h", "from": len(joined), "to": activated,
                       "pct": round(100 * activated / len(joined), 1) if joined else None,
                       "note": "Accounts made in this window that had a take scored within a day of joining."}
 
         return {
             "activation": activation,
+            "after_account": after_account,
             "reasons": reasons,
             "days": days,
             "since": since,
