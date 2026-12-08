@@ -2082,7 +2082,7 @@ class SingZCoachView(APIView):
         from .models import owns_post
         from django.utils import timezone
 
-        if not owns_post(post, user):
+        if not owns_post(post, user) or getattr(post, "not_mine", False):
             return False
         post.score = {**payload, "app_key": app_key,
                       "coached_by": user.username,

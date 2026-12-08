@@ -16,6 +16,9 @@ from django.db.models import Case, Count, IntegerField, Sum, When
 from django.utils import timezone
 
 from . import songmoods
+
+NOT_MINE_POST_DISCLAIMER = ("Not my work — posted to share, credit and talk about. I did not make or perform this, "
+                            "and it does not count toward my scores or earn me as its author.")
 from .catalog import (SUBMISSION_PACK, SUBMISSION_PACK_ENERGY, SUBMISSION_PACKS_MAX, BOOST_ENERGY, BOOST_HOURS, BOOST_MAX_AHEAD_HOURS, BOOST_SLOTS,
                       POST_ENERGY_FLOOR, edit_window_for)
 from .coachshare import clean_visibility, coach_read_for, for_new_post, legacy_score
@@ -225,7 +228,10 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         "slots": list(MEDIA_SLOTS),
         # The legacy key: the whole stored read, but only when `coach` says it
         # is shown. A viewer the read was refused gets nothing in either place.
-        "score": legacy_score(p, coach),
+        # Somebody else's work never shows a score as the poster's, and says so.
+        "score": None if p.not_mine else legacy_score(p, coach),
+        "not_mine": bool(p.not_mine),
+        "not_mine_note": NOT_MINE_POST_DISCLAIMER if p.not_mine else "",
         # {state: none|locked|shown, read?, reason?, visibility? (author only)}
         "coach": coach,
         "genre": p.genre,
@@ -663,6 +669,7 @@ def create_post(user, d, keep_skills=()):
         score=score, score_visibility=score_vis, visibility=vis, skill_cost_cents=cost,
         genre=str(d.get("genre", ""))[:40],
         moods=songmoods.pack(songmoods.clean_list(d.get("moods"))),
+        not_mine=bool(d.get("not_mine")),
         freestyle=freestyle,
         skills_used=skills,
         allow_in_playlists=bool(d.get("allow_in_playlists", True)),
@@ -1149,6 +1156,9 @@ class PostsView(APIView):
         if "moods" in d:
             p.moods = songmoods.pack(songmoods.clean_list(d.get("moods")))
             fields.append("moods")
+        if "not_mine" in d:
+            p.not_mine = bool(d.get("not_mine"))
+            fields.append("not_mine")
         if "skills_used" in d:
             new_skills = [str(x)[:60] for x in (d.get("skills_used") or [])
                           if isinstance(x, (str, int))][:40]

@@ -1168,6 +1168,9 @@ class Profile(models.Model):
     (sign, regions, gender, sober, attracted_to) let search match on metrics;
     the JSON fields carry the full display data."""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mcz_profile")
+    # When the member last loaded the app (activity.py). Shown to others only as a coarse bucket, never a time, and only
+    # if the member's `last_active` visibility setting lets that viewer see it.
+    last_active_at = models.DateTimeField(null=True, blank=True)
     avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)  # profile picture
     display_name = models.CharField(max_length=80, blank=True, default="")
     # Which marketplaces the coach's gear advice links to, a StatZ choice:
@@ -1868,6 +1871,9 @@ class Post(models.Model):
     # What the artist says the piece FEELS like (songmoods.py): up to three of the fifty moods, packed as "|cozy|fire|".
     # A declaration, never inferred, and it moves no rating, ranking, royalty or price.
     moods = models.CharField(max_length=48, blank=True, default="")
+    # The poster says this is somebody else's work. It then carries a disclaimer, shows no coach score as the poster's, and
+    # earns the poster nothing as author (see postz.NOT_MINE_POST_DISCLAIMER). A declaration, reversible.
+    not_mine = models.BooleanField(default=False)
     # 🆓 Freestyle — off the top, unwritten. Deliberately NOT a genre: a
     # freestyle is a way of making the thing, not a kind of music, so a freestyle
     # Trap verse and a freestyle Jazz solo are both freestyles and both keep
@@ -3238,6 +3244,7 @@ def settle_energy(user):
     now = timezone.now()
     if w.energy_accrued_at is not None and w.energy_accrued_at.date() >= now.date():
         return w
+    was_unset = w.energy_accrued_at is None
     target = energy_rate_per_hour(user) * ENERGY_RESET_HOURS
     # Claim the day first, by a conditional update, so two requests at once reset once.
     claimed = type(w).objects.filter(pk=w.pk, energy_accrued_at=w.energy_accrued_at).update(energy_accrued_at=now)
@@ -3245,7 +3252,10 @@ def settle_energy(user):
         w.refresh_from_db()
         return w
     w.refresh_from_db()
-    delta = target - (w.energy or 0)
+    # The very first settlement ADDS the day to what they arrived with (the welcome Energy), so a bonus is not wiped by
+    # the same call that opens the wallet; every later day resets to the day's amount.
+    first = was_unset
+    delta = target if first else target - (w.energy or 0)
     if delta:
         award_energy(user, delta, "New day — Energy reset to today's amount" if delta > 0
                      else "New day — yesterday's unused Energy expired")
@@ -9628,3 +9638,17 @@ def _refund_deleted_campaign(sender, instance, **kw):
         void_held(instance)
     except Exception:
         pass
+
+
+class TabDay(models.Model):
+    """How many times a tab was opened on one day. A count and nothing else:
+    no user, no browser id, no device, so it cannot say who opened anything.
+    That is the whole point (CLAUDE.md: a count, never a person).
+    """
+    day = models.DateField(db_index=True)
+    app_key = models.CharField(max_length=24)
+    opens = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = (("day", "app_key"),)
+        ordering = ("-day", "app_key")
