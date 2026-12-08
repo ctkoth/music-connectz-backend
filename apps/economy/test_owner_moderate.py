@@ -52,6 +52,11 @@ class OwnerModerateTests(TestCase):
         shown = got.get("/api/economy/social/?item=post:1").data
         mine = next(x for x in shown["comments"] if x["id"] == c.pk)
         self.assertTrue(mine["edited_by_owner"])
+        # The original is kept for the record but is NOT served to other members: a redaction that leaves the redacted
+        # text one request away is no redaction.
+        self.assertNotIn("rude words", str(shown))
+        self.assertEqual(mine["edit_history"][-1], {"at": mine["edit_history"][-1]["at"], "by": "owner"})
+        self.assertEqual(ModerationAction.objects.get().before["text"], "rude words")
 
     def test_a_comment_can_be_removed_and_the_row_keeps_what_it_said(self):
         r = self.act(f"comment:{self.comment.pk}", "delete", reason="Harassment")
@@ -131,6 +136,11 @@ class OwnerModerateTests(TestCase):
         self.assertEqual((p.description, p.title), ("clean text", "Song (fixed)"))
         self.assertEqual(p.edit_history[-1]["description"], "bad text")
         self.assertEqual(p.edit_history[-1]["by"], "boss")
+        # ...and what other members are served drops that earlier text.
+        from apps.economy.owner_moderate import public_history
+        self.assertNotIn("bad text", str(public_history(p.edit_history)))
+        # an author's own ordinary edit history is untouched
+        self.assertEqual(public_history([{"body": "mine", "at": "t"}]), [{"body": "mine", "at": "t"}])
         self.assertEqual(self.act(ref, "delete", reason="Stolen content").status_code, 200)
         self.assertFalse(Post.objects.filter(pk=self.post.pk).exists())
 

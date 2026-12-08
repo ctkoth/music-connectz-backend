@@ -4,6 +4,7 @@ Posting costs energy equal to the combined price of the skills used (in cents).
 Restricted posts reward the author 300 SpinAZ per valid join from a distinct,
 non-author visitor.
 """
+from .owner_moderate import public_history
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -301,7 +302,7 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         "rating": item_rating_median(f"post:{p.id}") if rating is _UNSET else rating,
         "created_at": p.created_at.isoformat(),
         "edited_at": p.edited_at.isoformat() if p.edited_at else None,
-        "edit_history": p.edit_history or [],
+        "edit_history": public_history(p.edit_history),
         # Who touched it last, when that wasn't the author. A post carries its
         # author's name; an edit by anybody else has to be visible on the post
         # itself, not buried in a history nobody opens.

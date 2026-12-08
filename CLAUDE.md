@@ -4566,3 +4566,11 @@ migration 0288). Both are owner-only on the SERVER (`is_owner`); a screen hiding
   and the member (the user links are SET_NULL). Acting resolves the reports on the item; dismissing changes nothing and tells nobody.
 - **The privacy policy should say it**: a reported message can be read and removed by the platform owner. That is a claim about this code, so check it before
   `public/privacy.html` is changed, and change it together with any widening of what is reachable.
+
+### A redacted comment must not serve the text it was redacted from
+
+`owner_moderate.public_history` is what other members are served as `edit_history` (comments in `social.py`, posts in `postz.py`): a moderation entry
+(`by: "owner"` on a comment, `moderated: True` on a post) says THAT it was edited and when, never what it said. The original stays in the entry and in
+`ModerationAction.before` for the record, but `edit_history` used to be served whole to every viewer, so a comment redacted for abuse was one request from being
+read again. A message's history is served only to its sender, and an author's ordinary edits are untouched. The privacy policy's sentence "the original is kept
+and not shown" depends on this, so change them together.

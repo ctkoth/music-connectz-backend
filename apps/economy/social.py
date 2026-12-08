@@ -4,6 +4,7 @@ Money moves between real users' wallets with the developer tax enforced
 server-side (via pay_between). Attractiveness is a community-aggregated median
 that gates venues, mirroring the collab/battle filter.
 """
+from .owner_moderate import public_history
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from rest_framework import status
@@ -968,7 +969,8 @@ class SocialView(APIView):
         comments = [
             {"id": c.id, "user": c.user.username, "body": c.body, "at": c.created_at.isoformat(),
              "edited_at": c.edited_at.isoformat() if c.edited_at else None,
-             "edit_history": c.edit_history or [],
+             # An owner's moderation edit is shown as having happened, never with the text it replaced.
+             "edit_history": public_history(c.edit_history),
              # The last change was the platform owner's (moderation), so it reads as that and not as the author's own edit.
              "edited_by_owner": bool(c.edit_history and (c.edit_history[-1] or {}).get("by") == "owner"),
              # Up and down on a comment, and this member's own vote. The same

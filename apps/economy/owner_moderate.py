@@ -49,6 +49,18 @@ def _owner_only(request):
     return None
 
 
+def public_history(entries):
+    """An edit history as OTHER members may read it. An owner's moderation edit keeps the original for the record
+    (`ModerationAction.before` and the entry itself), but serving it would defeat the edit: the abusive text a
+    comment was redacted from would be one request away. So a moderated entry says that it happened and when, and
+    nothing of what it said."""
+    out = []
+    for h in entries or []:
+        h = h or {}
+        out.append({"at": h.get("at"), "by": h.get("by")} if (h.get("by") == "owner" or h.get("moderated")) else h)
+    return out
+
+
 def parse_ref(ref):
     """'comment:12' -> ('comment', '12'). 'user:' is another name for 'profile:'. None when it is not a kind handled here."""
     kind, _, rest = str(ref or "").strip().partition(":")
@@ -212,7 +224,7 @@ class OwnerModerateView(APIView):
             if text is None and title is None:
                 return Response({"detail": "Give the new text or title."}, status=status.HTTP_400_BAD_REQUEST)
             fields = []
-            earlier = {"title": o.title, "description": o.description, "at": now.isoformat(), "by": owner.username}
+            earlier = {"title": o.title, "description": o.description, "at": now.isoformat(), "by": owner.username, "moderated": True}
             if text is not None:
                 o.description = text.strip()
                 fields.append("description")
