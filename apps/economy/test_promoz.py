@@ -43,8 +43,22 @@ class Base(TestCase):
     def listen(self, user, post=None):
         return promoz.on_action(user, f"post:{(post or self.post).pk}", "listen", "1.2.3.4")
 
+    def comment_result(self, user, text="a proper comment, more than twenty characters", post=None):
+        """Make a real comment, then hand it to the promotion as the view does. Returns the result dict."""
+        from .models import SocialComment
+        post = post or self.post
+        made = SocialComment.objects.create(user=user, item_id=f"post:{post.pk}", body=text)
+        res = promoz.on_action_result(user, f"post:{post.pk}", "comment", "1.2.3.4", len(text), text, made.pk)
+        res["comment"] = made
+        return res
+
     def comment(self, user, text="a proper comment, more than twenty characters"):
-        return promoz.on_action(user, f"post:{self.post.pk}", "comment", "1.2.3.4", len(text))
+        """The 🍥 RESERVED for the comment (a comment is held, so nothing is paid until release)."""
+        return self.comment_result(user, text)["held"]
+
+    def release(self, minutes=promoz.HOLD_MINUTES + 1):
+        PromoPayout.objects.filter(state="held").update(release_at=timezone.now() - timedelta(minutes=1))
+        return promoz.release_due()
 
 
 class StartingTests(Base):
@@ -90,24 +104,114 @@ class PayingTests(Base):
         self.assertEqual(self.listen(self.fan), 1)
         self.assertEqual(self.listen(self.fan), 0)
         self.assertEqual(self.comment(self.fan), 2)
-        self.assertEqual(self.comment(self.fan), 0)
+        self.assertEqual(coins(self.fan), 1)          # the comment is HELD: only the listen has paid
+        self.assertEqual(self.comment(self.fan, "and a second comment, about something else"), 0)
+        self.release()
         self.assertEqual(coins(self.fan), 3)
         c = PromoCampaign.objects.get()
         self.assertEqual(c.left, 197)
         self.assertEqual(c.budget - c.left, coins(self.fan))   # a transfer: nothing was created
 
-    def test_the_comment_answer_reports_what_was_actually_paid(self):
-        from datetime import timedelta
-        from django.utils import timezone
+    def test_the_comment_answer_says_what_is_held_not_paid(self):
         Post.objects.filter(pk=self.post.pk).update(created_at=timezone.now() - timedelta(hours=1))
         r = self.as_(self.fan).post("/api/economy/social/comment/", {"item": f"post:{self.post.pk}",
                                     "body": "a proper comment, more than twenty characters"}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
-        self.assertEqual(r.data.get("promo_paid"), 2)
+        self.assertEqual(r.data.get("promo_held"), 2)
+        self.assertEqual(r.data.get("promo_hold_minutes"), promoz.HOLD_MINUTES)
+        self.assertNotIn("promo_paid", r.data)        # nothing has been paid yet, and the answer does not claim it
+        self.assertEqual(coins(self.fan), 0)
         r = self.as_(self.fan).post("/api/economy/social/comment/", {"item": f"post:{self.post.pk}",
                                     "body": "another comment, again well over twenty characters"}, format="json")
-        self.assertNotIn("promo_paid", r.data)   # already paid once: nothing is claimed
+        self.assertNotIn("promo_held", r.data)        # already counted once: nothing is claimed
+        self.release()
         self.assertEqual(coins(self.fan), 2)
+
+    def test_a_comment_that_is_not_a_comment_reserves_nothing_and_says_why(self):
+        for text, bit in (("aaaaaaaaaaaaaaaaaaaaaaaa", "words"), ("asdf asdf asdf asdf asdf", "filler")):
+            res = self.comment_result(self.fan, text)
+            self.assertEqual((res["paid"], res["held"]), (0, 0))
+            self.assertIn(bit, res["why"])
+        self.assertEqual(PromoCampaign.objects.get().left, 200)      # no budget was reserved
+        first = self.comment_result(self.fan, "love the bounce on this one, properly")
+        self.assertEqual(first["held"], 2)
+        # repeating is checked per member (two people may both say "love this track"); the same member repeating is caught, in any case
+        other = User.objects.create_user("copier", "c2@x.test", PW)
+        give(other, 0)
+        self.assertEqual(self.comment_result(other, "love the bounce on this one, properly")["held"], 2)
+        again = self.comment_result(self.fan, "Love the bounce on this one, properly")
+        self.assertEqual(again["held"], 0)
+
+    def test_a_removed_comment_never_pays_and_its_budget_comes_back(self):
+        res = self.comment_result(self.fan)
+        self.assertEqual(PromoCampaign.objects.get().left, 198)
+        res["comment"].delete()
+        self.assertEqual(self.release(), 1)
+        self.assertEqual(coins(self.fan), 0)
+        self.assertEqual(PromoCampaign.objects.get().left, 200)
+        self.assertEqual(PromoPayout.objects.get().state, "void")
+
+    def test_nothing_is_released_before_the_hold_ends_and_never_twice(self):
+        self.comment(self.fan)
+        self.assertEqual(promoz.release_due(), 0)
+        self.assertEqual(coins(self.fan), 0)
+        self.assertEqual(self.release(), 1)
+        self.assertEqual(self.release(), 0)
+        self.assertEqual(coins(self.fan), 2)
+
+    def test_the_promoter_can_decline_a_held_comment_and_only_a_held_one(self):
+        self.comment(self.fan)
+        st = self.as_(self.author).get(f"/api/economy/postz/{self.post.pk}/promote/").data
+        held = st["held_comments"]
+        self.assertEqual((len(held), held[0]["user"], held[0]["amount"]), (1, "fan", 2))
+        self.assertIn("proper comment", held[0]["body"])
+        pid = held[0]["id"]
+        # a stranger cannot decline it
+        r = self.as_(self.fan).post(f"/api/economy/postz/{self.post.pk}/promote/decline/", {"payout": pid}, format="json")
+        self.assertEqual(r.status_code, 404)
+        r = self.as_(self.author).post(f"/api/economy/postz/{self.post.pk}/promote/decline/", {"payout": pid}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(PromoCampaign.objects.get().left, 200)
+        self.assertEqual(coins(self.fan), 0)
+        self.assertEqual(self.release(), 0)                            # nothing left to pay
+        self.assertEqual(self.as_(self.author).post(f"/api/economy/postz/{self.post.pk}/promote/decline/",
+                                                    {"payout": pid}, format="json").status_code, 409)
+        from .models import SocialComment
+        self.assertEqual(SocialComment.objects.filter(user=self.fan).count(), 1)   # the comment itself stays
+        # and the next member sees how many were declined before they comment
+        other = User.objects.create_user("later", "l@x.test", PW)
+        card = promoz.promos_for([self.post], other)[self.post.pk]
+        self.assertEqual((card["comments_declined"], card["comments_total"]), (1, 1))
+
+    def test_declining_after_the_campaign_closed_hands_the_budget_to_the_promoter(self):
+        self.comment(self.fan)
+        before = coins(self.author)
+        c = PromoCampaign.objects.get()
+        promoz.close(c, PromoCampaign.STOPPED)                         # hands back `left` (198), not the held 2
+        self.assertEqual(coins(self.author), before + 198)
+        pid = PromoPayout.objects.get().pk
+        ok, _ = promoz.decline(self.author, self.post, pid)
+        self.assertTrue(ok)
+        self.assertEqual(coins(self.author), before + 200)             # the held 2 came back too: nothing was lost
+
+    def test_deleting_the_post_returns_what_was_held(self):
+        self.comment(self.fan)
+        before = coins(self.author)
+        self.post.delete()
+        self.assertEqual(coins(self.author), before + 200)
+        self.assertEqual(coins(self.fan), 0)
+
+    def test_held_counts_toward_the_daily_ceiling_and_a_void_one_does_not(self):
+        self.comment(self.fan)
+        self.assertEqual(promoz._earned_today(self.fan), 2)
+        PromoPayout.objects.update(state="void")
+        self.assertEqual(promoz._earned_today(self.fan), 0)
+
+    def test_the_owner_reads_held_apart_from_paid(self):
+        self.listen(self.fan)
+        self.comment(self.fan)
+        c = promoz._campaign_dict(PromoCampaign.objects.get())
+        self.assertEqual((c["paid"], c["held"], c["comments"], c["declined"]), (1, 2, 1, 0))
 
     def test_a_short_comment_pays_nothing_and_a_rating_is_never_paid(self):
         self.assertEqual(self.comment(self.fan, "nice"), 0)

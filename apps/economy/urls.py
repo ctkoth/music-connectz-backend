@@ -11,7 +11,7 @@ from .journalz import (JournalDetailView, JournalsView, JournalCostView, Journal
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_insight import JournalCalendarView, JournalStatsView, JournalTagsView
 from .embedplays import EmbedPlayView
-from .promoz import PromoOpenView, PromoteView
+from .promoz import PromoDeclineView, PromoOpenView, PromoteView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
 from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
@@ -608,6 +608,7 @@ urlpatterns = [
     # each before it is spent.
     path("postz/<int:pk>/embed-play/", EmbedPlayView.as_view(), name="economy-postz-embed-play"),
     path("postz/<int:pk>/promote/", PromoteView.as_view(), name="economy-postz-promote"),
+    path("postz/<int:pk>/promote/decline/", PromoDeclineView.as_view(), name="economy-postz-promote-decline"),
     path("promoz/open/", PromoOpenView.as_view(), name="economy-promoz-open"),
     path("postz/<int:pk>/open/", PostOpenView.as_view(), name="economy-postz-open"),
     path("postz/<int:pk>/join/", PostJoinView.as_view(), name="economy-postz-join"),

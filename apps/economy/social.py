@@ -896,6 +896,11 @@ def item_kind(item):
     return spec, exists, owner
 
 
+def promoz_hold_minutes():
+    from .promoz import HOLD_MINUTES
+    return HOLD_MINUTES
+
+
 class SocialView(APIView):
     """Cross-user reactions + comments for any item.
 
@@ -1074,7 +1079,8 @@ class SocialView(APIView):
         item = str((request.data or {}).get("item", "")).strip()[:160]
         if not item:
             return Response({"detail": "item required"}, status=status.HTTP_400_BAD_REQUEST)
-        promo_paid = 0  # 🍥 a promoted post paid for what this call did (see promoz); reported, never assumed
+        promo_paid = promo_held = 0  # 🍥 a promoted post paid / is holding for what this call did (see promoz); reported, never assumed
+        promo_why = ""
         if action == "listened":
             # A heartbeat from the player: "I played N more seconds of this".
             # Credited through record_listen, which clamps the claim to the
@@ -1172,10 +1178,11 @@ class SocialView(APIView):
                         "insufficient": True, "resource": "energy",
                         "cost": {"resource": "energy", "amount": cost},
                     }, status=status.HTTP_402_PAYMENT_REQUIRED)
-                SocialComment.objects.create(user=request.user, item_id=item, body=body)
+                made = SocialComment.objects.create(user=request.user, item_id=item, body=body)
             from . import promoz
             from .clientip import client_ip
-            promo_paid = promoz.on_action(request.user, item, "comment", client_ip(request) or "", len(body))
+            got = promoz.on_action_result(request.user, item, "comment", client_ip(request) or "", len(body), body, made.pk)
+            promo_paid, promo_held, promo_why = got["paid"], got["held"], got["why"]
             self._notify_target(item, "comment", f"@{request.user.username} commented on your post 💬", request.user)
         elif action == "rate":
             try:
@@ -1253,6 +1260,11 @@ class SocialView(APIView):
         out = self._payload(item, request)
         if promo_paid:
             out["promo_paid"] = promo_paid
+        if promo_held:
+            out["promo_held"] = promo_held
+            out["promo_hold_minutes"] = promoz_hold_minutes()
+        if promo_why:
+            out["promo_why"] = promo_why
         return Response(out)
 
 

@@ -4498,3 +4498,19 @@ SoundCloud repost cannot be checked, so its credits are a promise. Here the same
 - **Not built, on purpose:** paying for SoundCloud reposts (unverifiable), reposting on a member's SoundCloud account, a platform
   cut (0% for now), and a credit pack for 🍥 (it is earned, not sold).
 - **The answer says what was paid.** `social/comment/` and the `listened` heartbeat return `promo_paid` (🍥) when a promotion actually paid for that call, and omit it otherwise, so a screen reports the fact rather than the hope (`test_promoz`).
+- **A comment is held, then paid if it stands — the answer to "people will type nonsense to farm" (Corey, Dec 2026).** A listen is
+  the wall clock's and pays at once. A comment is only text, so `_pay` reserves its 🍥 out of the campaign's `left` straight away
+  (`PromoPayout.state = "held"`, `release_at`, `comment_id`; migration 0282) and `release_due` pays it `HOLD_MINUTES` (10) later **only
+  if the comment is still there**. It never pays when it is not a comment (`comment_problem`: under 3 words, under 8 different
+  characters, or the same member already wrote exactly that), when it was removed, or when the promoter **declines** it
+  (`POST postz/<id>/promote/decline/`; their 🍥, their call). A declined or removed payout is `void` and its 🍥 go back to the campaign
+  if it is still running, else straight to the promoter (a closed campaign already handed back its `left`; `void_held` does the same
+  when the post is deleted) — so a held amount is never lost and never minted. A void row still blocks a second try
+  (`unique_together`), so deleting and re-commenting is not a retry.
+  **No model judges comments, on purpose:** a Haiku call per comment is about 0.1¢ against 2¢ paid, but a plausible sentence is trivial
+  to generate, so a judge stops honest short comments and not farmers; time, repetition and an owner with money at stake are what is
+  hard to fake cheaply. A promoter who declines everything is visible: the card carries `comments_declined` / `comments_total`.
+  `release_due` runs from the hourly cron (`release_promo_payouts`, in `render.yaml`) and from every promoz screen, so no state needs a
+  schedule to move. Held counts toward the daily 40 🍥 ceiling; void does not. The comment answer carries `promo_held` (never
+  `promo_paid` for a comment) and `promo_why` when a comment was refused for not being one.
+

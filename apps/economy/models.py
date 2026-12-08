@@ -9598,6 +9598,12 @@ class PromoPayout(models.Model):
     amount = models.PositiveSmallIntegerField()
     ip = models.GenericIPAddressField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # A comment is HELD before it pays (promoz.HOLD_MINUTES): its budget is already out of the campaign's `left`,
+    # and it is paid to the member only if the comment still stands when the hold ends. `void` = it never paid
+    # (the promoter declined it, the comment was removed, or the campaign's post was deleted) and the 🍥 went back.
+    state = models.CharField(max_length=6, default="paid")       # paid | held | void
+    release_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    comment_id = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         unique_together = ("campaign", "user", "kind")
@@ -9605,9 +9611,10 @@ class PromoPayout(models.Model):
 
 @receiver(models.signals.pre_delete, sender=PromoCampaign)
 def _refund_deleted_campaign(sender, instance, **kw):
-    """A deleted post must not eat its promoter's budget."""
+    """A deleted post must not eat its promoter's budget — including what is held for comments not yet paid."""
     try:
-        from .promoz import close
+        from .promoz import close, void_held
         close(instance, PromoCampaign.STOPPED)
+        void_held(instance)
     except Exception:
         pass
