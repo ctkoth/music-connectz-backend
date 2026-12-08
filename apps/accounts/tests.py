@@ -94,7 +94,8 @@ class AuthFlowTests(TestCase):
         # already read the tier and the rate takes it from there. The number is a
         # ceiling on fan-out, so it may rise when a field genuinely adds a read and
         # must never rise because a field started reading per row.
-        self.assertLessEqual(len(queries), 10, [q["sql"] for q in queries])
+        # +1 for the throttled presence stamp (economy/activity.py): one UPDATE, at most every few minutes.
+        self.assertLessEqual(len(queries), 11, [q["sql"] for q in queries])
 
     def test_connections_is_one_query_however_many_are_linked(self):
         """The ceiling above only means something if it holds at three links as
