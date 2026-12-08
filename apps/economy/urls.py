@@ -1,3 +1,5 @@
+from .owner_moderate import OwnerModerateView
+from .owner_grant import OwnerGrantView
 from .spinaz_membership import SpinazMembershipView
 from .tabopens import TabOpenSummaryView, TabOpenView
 from django.urls import path, re_path
@@ -367,6 +369,8 @@ urlpatterns = [
     path("keyz/transcribe/", KeyTranscribeView.as_view(), name="economy-keyz-transcribe"),
     path("keyz/speak/", KeySpeakView.as_view(), name="economy-keyz-speak"),
     path("wallet/add/", AddFundsView.as_view(), name="economy-wallet-add"),
+    path("owner/moderate/", OwnerModerateView.as_view(), name="economy-owner-moderate"),
+    path("owner/grant/", OwnerGrantView.as_view(), name="economy-owner-grant"),
     path("owner/revenue/", OwnerRevenueView.as_view(), name="economy-owner-revenue"),
     path("membership/", MembershipView.as_view(), name="economy-membership"),
     path("membership/spinaz/", SpinazMembershipView.as_view(), name="economy-membership-spinaz"),

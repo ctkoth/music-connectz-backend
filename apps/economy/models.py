@@ -3026,6 +3026,27 @@ class MessageReaction(models.Model):
 
 
 # ---- Moderation: report content + block users ----
+class ModerationAction(models.Model):
+    """What the owner did to somebody's content, kept for good.
+
+    A report queue that edits and deletes needs a record that outlives what it acted on: the content is gone or changed,
+    the author was told why, and a later "what happened to my comment" has an answer. `before` is the full earlier
+    content (it is the evidence a report pointed at), `after` what it became, and nothing here is ever deleted by a
+    member's deletion: the user links are SET_NULL so the record survives an account that does not."""
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="moderation_done")
+    target_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="moderation_received")
+    ref = models.CharField(max_length=160, db_index=True)            # "comment:12", "message:5", "post:7", "profile:name"
+    kind = models.CharField(max_length=10)
+    action = models.CharField(max_length=10)                         # edit | delete | dismiss
+    reason = models.CharField(max_length=200, blank=True, default="")
+    before = models.JSONField(default=dict, blank=True)
+    after = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+
 class Report(models.Model):
     """A user report on any item (post, profile, comment…). Owner reviews these."""
     REASONS = [

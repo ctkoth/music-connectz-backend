@@ -66,6 +66,7 @@ def _msg(m, me, extra=None):
         "at": m.created_at.isoformat(),
         "edited_at": m.edited_at.isoformat() if m.edited_at else None,
         "edit_history": m.edit_history or [] if m.sender_id == me.id else [],
+        "edited_by_owner": bool(m.edit_history and (m.edit_history[-1] or {}).get("by") == "owner"),
         # Seconds left to edit it (0 = closed), so the screen says "edit for 12 more minutes" BEFORE the member tries.
         "edit_seconds_left": mine_edit_left,
         "status": _status(m, me, extra.get("receipts", {})),

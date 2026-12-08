@@ -4545,3 +4545,24 @@ member's favour. Plans: Premium and StatZ by month (30 days) and year (365), Sta
 `views._after_account` adds time to value (median minutes, scored and waiting counted apart), came back (accounts at least 7 days old seen at least 7 days
 after joining, off `Membership.last_seen`), invited (a `Referral` row) and on a paid plan today. One query for the window, no new tracking, counts of
 accounts and never who, `pct` None when nobody was eligible. Invites SENT are not recorded, so it is a share of joins and not a viral coefficient.
+
+## The owner gives resources and moderates content, with a reason, a record, and the author told (Corey, Dec 2026)
+
+`apps/economy/owner_grant.py` (`POST/GET owner/grant/`) and `apps/economy/owner_moderate.py` (`GET/POST owner/moderate/`, `ModerationAction`,
+migration 0288). Both are owner-only on the SERVER (`is_owner`); a screen hiding a button is a courtesy, not the lock.
+
+- **A gift costs the owner nothing and says so.** Energy, SpinaZ, PromptZ and money are created for the member, each with its own ledger row written
+  in the same transaction ("Gift from @owner: <message>", `app_key="ownergift"`), and the member is notified with the message. **XP is refused with
+  its reason**: progress is effort, and a gifted amount would be progress nobody made (the substance rule; ratings and skill levels the same). One gift
+  is bounded per resource (`CEILING`, $1,000 of cash) as a typo guard, and a fractional or non-numeric amount is refused rather than rounded: a gift
+  quietly rounded is one nobody typed (a test caught `1.5` becoming 1).
+- **Moderation has no time limit, because a report has none.** The owner edits or removes any comment, post, or a profile's PUBLIC text at any age. A
+  **private message opens only once somebody has reported it** (`message:<id>`), so this acts on a complaint and cannot browse conversations.
+  Profile edits cover name, headline, bio, location and the like; what a member DECLARED about themselves (substances, orientation, birthday, gender,
+  personality) is not rewritten by the owner, and deleting a whole account stays the existing Delete account.
+- **A reason is required and the author is told it, never who reported.** An edit is never silent: the earlier text stays in `edit_history` with
+  `by: "owner"` and `edited_at`, and comment and message payloads carry `edited_by_owner` so it reads "edited by the platform owner" instead of being
+  passed off as the author's own edit. Every action also writes a `ModerationAction` (the full `before`, the `after`, the reason) that outlives the content
+  and the member (the user links are SET_NULL). Acting resolves the reports on the item; dismissing changes nothing and tells nobody.
+- **The privacy policy should say it**: a reported message can be read and removed by the platform owner. That is a claim about this code, so check it before
+  `public/privacy.html` is changed, and change it together with any widening of what is reachable.

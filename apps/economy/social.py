@@ -969,6 +969,8 @@ class SocialView(APIView):
             {"id": c.id, "user": c.user.username, "body": c.body, "at": c.created_at.isoformat(),
              "edited_at": c.edited_at.isoformat() if c.edited_at else None,
              "edit_history": c.edit_history or [],
+             # The last change was the platform owner's (moderation), so it reads as that and not as the author's own edit.
+             "edited_by_owner": bool(c.edit_history and (c.edit_history[-1] or {}).get("by") == "owner"),
              # Up and down on a comment, and this member's own vote. The same
              # Reaction table a post's votes live in, keyed "comment:<id>" —
              # not a second vote model.
