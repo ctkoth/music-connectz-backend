@@ -147,6 +147,21 @@ class EqBandTests(TestCase):
     def test_eq_bands_are_coreys_numbers(self):
         self.assertEqual([limits_for(t)["eq_bands"] for t in ("free", "premium", "statz")], [3, 6, None])
 
+    def test_a_preset_keeps_the_cuts_notch_and_slope(self):
+        """Saved before the cuts existed they were dropped on save; a preset with one must come back with it."""
+        chain = clean_chain([{"type": "eq", "params": {}, "bands": [
+            {"type": "highpass", "f": 80, "slope": 24}, {"type": "lowpass", "f": 9000, "slope": 12, "gain": 5},
+            {"type": "notch", "f": 1000, "q": 4, "gain": 3}, {"type": "evil", "f": 1}]}])
+        bands = chain[0]["bands"]
+        self.assertEqual(bands[0], {"type": "highpass", "f": 80.0, "slope": 24.0})
+        self.assertEqual(bands[1], {"type": "lowpass", "f": 9000.0, "slope": 12.0, "gain": 5.0})
+        self.assertEqual(bands[2], {"type": "notch", "f": 1000.0, "gain": 3.0, "q": 4.0})
+        self.assertEqual(len(bands), 3)
+
+    def test_a_filter_effect_keeps_its_slope(self):
+        chain = clean_chain([{"type": "filter", "params": {"mode": 1, "freq": 80, "q": 0.7, "slope": 24}}])
+        self.assertEqual(chain[0]["params"]["slope"], 24.0)
+
     def test_a_preset_keeps_its_eq_bands_cleaned(self):
         chain = clean_chain([{"type": "eq", "params": {}, "bands": [
             {"type": "peaking", "f": 1000, "gain": -3, "q": 1}, {"type": "evil", "f": 1}, {"type": "lowshelf", "gain": 2},
