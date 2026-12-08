@@ -1,20 +1,20 @@
-"""Daily habit reminders, at the member's own evening.
+"""Habit reminders, on each habit's own days and times.
 
-Runs HOURLY (render.yaml's cron). Each run reminds the members whose local
-hour is REMINDER_HOUR and who have a daily habit not done today — so the
-reminder lands at 6pm wherever they are, once a day. It used to run once at
-08:00 UTC, which is 1am in California and 4am in New York: a reminder that
-arrives while somebody is asleep is one they swipe away unread.
+Runs HOURLY (render.yaml's cron). A habit carries `reminder_times` (local
+hours) and `weekdays` (0=Mon..6=Sun, empty = every day). Each run reminds a
+member once for every hour that matches their own clock right now, and only
+while the habit is not already done today. Times and days are the member's
+own, so a reminder lands at their chosen hour wherever they are.
 
-A member with no timezone on file yet is treated as US Eastern (New York /
-Connecticut) — push.DEFAULT_TZ — rather than UTC, which put the reminder in
-the American middle of the night.
+A member with no timezone on file is treated as US Eastern (push.DEFAULT_TZ),
+rather than UTC, which put reminders in the American middle of the night.
 
-The reminder is an in-app Notification, and push.py's signal turns it into a
-push for anybody who allowed one — so this command never talks to a push
-service itself.
+Each reminder is an in-app Notification. push.py's signal turns it into a
+push for anybody who allowed one, under its own daily allowance
+(push.HABIT_DAILY_CAP), so this command never talks to a push service.
 
 Usage: python manage.py check_habits_and_notify [--dry-run] [--hour N]
+  --hour N   remind at hour N for every habit, ignoring its own times (testing)
 """
 from datetime import timedelta
 
@@ -24,7 +24,9 @@ from django.utils import timezone
 from apps.economy.models import Habit, Notification, UserPreferences
 from apps.economy.push import tz_of
 
-REMINDER_HOUR = 18
+# A slot's reminder is never repeated inside this window, even if the cron
+# fires twice in an hour. Shorter than an hour, so the next slot is never blocked.
+SLOT_WINDOW = timedelta(minutes=50)
 
 
 def _local_now(prefs, now):
@@ -32,17 +34,17 @@ def _local_now(prefs, now):
 
 
 class Command(BaseCommand):
-    help = "Remind members of today's unfinished daily habits at 6pm their time (run hourly)"
+    help = "Remind members of unfinished habits at the hours and days they chose (run hourly)"
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true",
                             help="Show what would be sent without creating notifications")
-        parser.add_argument("--hour", type=int, default=REMINDER_HOUR,
-                            help="Local hour to remind at (default 18)")
+        parser.add_argument("--hour", type=int, default=None,
+                            help="Remind at this local hour for every habit, ignoring each habit's times")
 
     def handle(self, *args, **options):
         dry = options["dry_run"]
-        hour = options["hour"]
+        forced_hour = options["hour"]
         now = timezone.now()
         sent = skipped = 0
 
@@ -56,7 +58,11 @@ class Command(BaseCommand):
                 skipped += 1
                 continue
             local = _local_now(prefs, now)
-            if local.hour != hour:
+            times = [forced_hour] if forced_hour is not None else (habit.reminder_times or [])
+            if local.hour not in times:
+                skipped += 1
+                continue
+            if habit.weekdays and local.weekday() not in habit.weekdays:
                 skipped += 1
                 continue
             local_midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -64,9 +70,9 @@ class Command(BaseCommand):
                 skipped += 1
                 continue
             item = f"habit:{habit.id}"
-            # Once a day, even if the cron fires twice in the hour.
+            # One reminder per slot: a repeat inside the slot window is the same slot.
             if Notification.objects.filter(user=habit.user, kind="habit_reminder", item_id=item,
-                                           created_at__gte=now - timedelta(hours=20)).exists():
+                                           created_at__gte=now - SLOT_WINDOW).exists():
                 skipped += 1
                 continue
             text = f"Still on for today: {habit.title}"

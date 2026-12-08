@@ -50,6 +50,11 @@ from .models import Notification, PushLog, PushSubscription, UserPreferences
 logger = logging.getLogger(__name__)
 
 DAILY_CAP = 3
+# Habit reminders have their own allowance, so a member with several habits on
+# several times a day is not silenced by the everything-else cap, and a habit
+# schedule can't crowd out a rating or a message. Sized to the most a habit can
+# carry in a day (habits.MAX_TIMES), so a full schedule always fits.
+HABIT_DAILY_CAP = 6
 # When a member's own timezone isn't known yet: US Eastern (New York /
 # Connecticut), where most of this platform's members are — Corey's call.
 # Quiet hours and the 6pm habit reminder both use it, so an unknown zone gets
@@ -138,7 +143,12 @@ def should_send(user, kind, now=None):
     if _quiet_now(prefs, now):
         return "quiet hours"
     since = (now or timezone.now()) - timedelta(hours=24)
-    if PushLog.objects.filter(user=user, sent_at__gte=since).count() >= DAILY_CAP:
+    logs = PushLog.objects.filter(user=user, sent_at__gte=since)
+    if kind == "habit_reminder":
+        if logs.filter(kind="habit_reminder").count() >= HABIT_DAILY_CAP:
+            return "daily cap"
+        return None
+    if logs.exclude(kind="habit_reminder").count() >= DAILY_CAP:
         return "daily cap"
     return None
 

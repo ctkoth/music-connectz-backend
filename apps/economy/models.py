@@ -6653,6 +6653,11 @@ class DrillTake(models.Model):
         return f"{self.user} drilled {self.weak_note} (acc {self.accuracy_percent}%)"
 
 
+def default_reminder_times():
+    """Existing habits were reminded once at 6pm; keep that until changed."""
+    return [18]
+
+
 class Habit(models.Model):
     """Daily/weekly habits for members. Converts trial users to active members."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="habits")
@@ -6660,6 +6665,11 @@ class Habit(models.Model):
     app_key = models.CharField(max_length=20, default="singz", help_text="singz, rapz, etc")
     FREQUENCY_CHOICES = [("daily", "Daily"), ("weekly", "Weekly")]
     frequency = models.CharField(max_length=10, choices=FREQUENCY_CHOICES, default="daily")
+    # When to be reminded. weekdays: 0=Mon..6=Sun, empty = every day.
+    # reminder_times: local hours 0-23, one reminder each per day it applies.
+    weekdays = models.JSONField(default=list, blank=True, help_text="0=Mon..6=Sun; empty = every day")
+    reminder_times = models.JSONField(default=default_reminder_times, blank=True,
+                                      help_text="Local hours 0-23 to remind at")
     last_completed = models.DateTimeField(null=True, blank=True, help_text="Last time user marked it done")
     created_at = models.DateTimeField(auto_now_add=True)
 

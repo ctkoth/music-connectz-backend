@@ -243,7 +243,7 @@ from .views import (
     LeaderboardsView,
     InstrumentLeaderboardView,
 )
-from .habits import HabitCreateView, HabitCompleteView
+from .habits import HabitCompleteView, HabitCreateView, HabitListView, HabitScheduleView
 from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
@@ -515,6 +515,8 @@ urlpatterns = [
     path("messages/<int:pk>/pin/", MessagePinView.as_view(), name="economy-message-pin"),
     path("messages/<int:pk>/report/", MessageReportView.as_view(), name="economy-message-report"),
     path("habits/", HabitCreateView.as_view(), name="economy-habits"),
+    path("habits/list/", HabitListView.as_view(), name="economy-habits-list"),
+    path("habits/<int:habit_id>/schedule/", HabitScheduleView.as_view(), name="economy-habit-schedule"),
     path("habits/<int:habit_id>/complete/", HabitCompleteView.as_view(), name="economy-habit-complete"),
     path("logz/", LogZView.as_view(), name="economy-logz"),
     # A ledger you can read and not act on is the read-only surface the
