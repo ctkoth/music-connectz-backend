@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("economy", "0282_promoz_comment_hold"),
+        ("economy", "0285_tabday"),
     ]
 
     operations = [
