@@ -33,8 +33,15 @@ class WhatAUsernameMayBeTests(TestCase):
         from apps.economy.models import Transaction, wallet_for
         self.assertEqual(self.reg("newbie").status_code, 201)
         u = User.objects.get(username="newbie")
-        self.assertEqual(wallet_for(u).energy, SIGNUP_WELCOME_ENERGY)
-        self.assertTrue(Transaction.objects.filter(user=u, resource="energy", note__icontains="welcome").exists())
+        # The welcome grant is paid and logged with its reason...
+        self.assertTrue(Transaction.objects.filter(user=u, resource="energy", note__icontains="welcome",
+                                                   amount=SIGNUP_WELCOME_ENERGY).exists())
+        # ...but Energy is reset to the day's amount on the first touch of each UTC day, and
+        # registering IS that touch (the response reads the balance). So what a new member
+        # holds is the tier's day, not the day plus the grant, and LogZ says why it moved.
+        from apps.economy.models import ENERGY_RESET_HOURS, energy_rate_per_hour
+        self.assertEqual(wallet_for(u).energy, energy_rate_per_hour(u) * ENERGY_RESET_HOURS)
+        self.assertTrue(Transaction.objects.filter(user=u, resource="energy", note__icontains="New day").exists())
 
     def test_a_handle_that_breaks_its_own_url_is_refused(self):
         """"a/b" registered, and their public profile 404'd — an account no
