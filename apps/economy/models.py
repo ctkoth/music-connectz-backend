@@ -1871,6 +1871,9 @@ class Post(models.Model):
     # What the artist says the piece FEELS like (songmoods.py): up to three of the fifty moods, packed as "|cozy|fire|".
     # A declaration, never inferred, and it moves no rating, ranking, royalty or price.
     moods = models.CharField(max_length=48, blank=True, default="")
+    # The poster says this is somebody else's work. It then carries a disclaimer, shows no coach score as the poster's, and
+    # earns the poster nothing as author (see postz.NOT_MINE_POST_DISCLAIMER). A declaration, reversible.
+    not_mine = models.BooleanField(default=False)
     # 🆓 Freestyle — off the top, unwritten. Deliberately NOT a genre: a
     # freestyle is a way of making the thing, not a kind of music, so a freestyle
     # Trap verse and a freestyle Jazz solo are both freestyles and both keep

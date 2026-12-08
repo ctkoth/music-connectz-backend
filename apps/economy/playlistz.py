@@ -647,6 +647,10 @@ def accrue_playlist_royalties_for_date(target_date):
 
         post = posts_by_id[post_id]
 
+        # Somebody else's work posted with the "not mine" disclaimer earns its poster nothing as author.
+        if getattr(post, "not_mine", False):
+            continue
+
         # Skip if the listener is the creator — or anyone credited on the post,
         # since every one of them is now paid from its plays.
         if listen.user_id == post.author_id or listen.user.username in {
