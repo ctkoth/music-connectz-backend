@@ -33,7 +33,10 @@ class WhatAUsernameMayBeTests(TestCase):
         from apps.economy.models import Transaction, wallet_for
         self.assertEqual(self.reg("newbie").status_code, 201)
         u = User.objects.get(username="newbie")
-        self.assertEqual(wallet_for(u).energy, SIGNUP_WELCOME_ENERGY)
+        # The welcome Energy is kept, and the first day's allowance is added to it (the daily reset only resets
+        # LATER days), so the bonus is not wiped by the call that opens the wallet.
+        from apps.economy.models import ENERGY_RESET_HOURS, energy_rate_per_hour
+        self.assertEqual(wallet_for(u).energy, SIGNUP_WELCOME_ENERGY + energy_rate_per_hour(u) * ENERGY_RESET_HOURS)
         self.assertTrue(Transaction.objects.filter(user=u, resource="energy", note__icontains="welcome").exists())
 
     def test_a_handle_that_breaks_its_own_url_is_refused(self):

@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import activity
 from .audience import Audience
 from .visibility import can_see, redact
 from .models import (RATING_REWARD_ENERGY, 
@@ -752,6 +753,8 @@ def _profile_full(p, request, recheck=False):
         "badges_open_in": "badgez",
         # The best score each coach has given them; redacted below unless their setting lets this viewer see it.
         "coach_best": best_scores(p.user),
+        # Coarse recency, redacted below unless the member's `last_active` setting lets this viewer see it.
+        "last_active": activity.bucket(p.last_active_at),
     })
     # The keys added just above (substances, birthday, location) went on AFTER
     # `_profile_card` ran `redact`, so for anybody who was not the owner they
