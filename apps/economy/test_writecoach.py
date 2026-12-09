@@ -52,3 +52,11 @@ class WriteCoachTests(TestCase):
         self.assertEqual(r.status_code, 502)
         self.assertEqual(wallet_for(self.u).promptz, before)
         self.assertEqual(WriteScore.objects.count(), 0)
+
+    def test_the_lens_changes_the_prompt_and_each_number_says_what_it_is(self):
+        from apps.economy.writecoach import prompt
+        self.assertIn("SUNG", prompt("x", "singz"))
+        self.assertIn("RAPPED", prompt("x", "rapz"))
+        self.assertNotIn("SUNG", prompt("x"))
+        out = parse(json.dumps({"score": 6, "scores": {"rhyme": 7, "punchlines": 4, "story": 6, "imagery": 8, "freshness": 5}}))
+        self.assertTrue(all(d["what"] for d in out["dimensions"]))

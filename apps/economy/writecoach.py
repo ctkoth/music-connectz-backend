@@ -32,13 +32,28 @@ MAX_CHARS = 6000
 # Lyric dimension -> the Sentence ConnectZ fixer that writes for it.
 FIXER_FOR = {"rhyme": "rhymes", "punchlines": "punchlines", "story": "storybeats",
              "imagery": "imagery", "freshness": "freshangles"}
+# WHAT each number measures, said beside it (the model gives the why and the how).
+WHAT = {
+    "rhyme": "How the rhymes are built and placed: end and inside rhymes, and whether they bend the line to fit.",
+    "punchlines": "Whether lines set something up and pay it off.",
+    "story": "Whether the song goes somewhere, section by section.",
+    "imagery": "What a listener can see, hear or touch in the words.",
+    "freshness": "How much is said your own way rather than the expected way.",
+}
+# Which ears read it. The words are the same; what counts as working differs between rapping and singing them.
+LENSES = {
+    "rapz": ("RapZ 🎤", "They will be RAPPED. Read for bar structure, syllable pocket, internal rhyme and punchline timing."),
+    "singz": ("SingZ 🎙️", "They will be SUNG. Read for singable vowels, repeatable hooks, phrase length a breath can hold and "
+              "verse-to-chorus lift. Dense rhyme is not required and its absence alone is not a fault."),
+}
 
 
-def prompt(text):
+def prompt(text, lens=""):
     dims = "\n".join(f'- "{k}": {v}' for k, v in LYRIC_SCORE.items())
     return (
-        "You are a lyric-writing coach for a developing songwriter or rapper. Score the WRITTEN "
+        "You are a ghostwriter coaching a developing songwriter or rapper. Score the WRITTEN "
         "lyrics below — the words on the page, not a performance.\n"
+        + (LENSES[lens][1] + "\n" if lens in LENSES else "") +
         f"Dimensions:\n{dims}\n"
         "THE SCALE, for every number: 1-2 not yet working, 3-4 a real attempt mostly getting away, "
         "5-7 solid and ordinary (6 is normal for a developing writer), 8-9 strong, 10 exceptional. "
@@ -77,7 +92,7 @@ def parse(raw):
         "score": round(overall), "score_exact": round(overall, 1),
         "verdict": str(d.get("verdict") or "")[:300],
         "strengths": [str(x)[:140] for x in (d.get("strengths") or [])][:2],
-        "dimensions": [{"key": k, "label": LYRIC_SCORE[k], "score": scores[k],
+        "dimensions": [{"key": k, "label": LYRIC_SCORE[k], "what": WHAT[k], "score": scores[k],
                         "why": str(reasons.get(k) or "")[:300], "fix": str(fixes.get(k) or "")[:300],
                         **({"fixer": FIXER_FOR[k]} if scores[k] < FIX_BELOW and k in FIXER_FOR else {})}
                        for k in LYRIC_SCORE],
@@ -91,6 +106,7 @@ def price_for(user):
             "daily_remaining": left, "affordable": can_afford_ai(user, cost) or left > 0,
             "configured": bool(_key()), "max_chars": MAX_CHARS, "fix_below": FIX_BELOW,
             "dimensions": LYRIC_SCORE,
+            "lenses": {k: v[0] for k, v in LENSES.items()},
             "caveat": "One read of the words on the page. How they land performed is the voice coach's job."}
 
 
@@ -114,6 +130,8 @@ class WriteCoachView(APIView):
         if len(text) > MAX_CHARS:
             return Response({"detail": f"Up to {MAX_CHARS:,} characters in one read — score a verse at a time."},
                             status=status.HTTP_400_BAD_REQUEST)
+        lens = str(request.data.get("lens") or "")
+        lens = lens if lens in LENSES else ""
         key = _key()
         if not key:
             return Response({"detail": "The writing coach isn't switched on yet."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -121,7 +139,7 @@ class WriteCoachView(APIView):
         if not p["affordable"]:
             return Response({"detail": "Not enough PromptZ or balance for this one.", "cost_cents": p["cost_cents"]},
                             status=status.HTTP_402_PAYMENT_REQUIRED)
-        body = {"contents": [{"parts": [{"text": prompt(text)}]}],
+        body = {"contents": [{"parts": [{"text": prompt(text, lens)}]}],
                 "generationConfig": {"temperature": 0.3, "responseMimeType": "application/json"}}
         try:
             resp, _ = generate_content("text", body, key=key, timeout=60, label="WriteCoach")
@@ -145,12 +163,12 @@ class WriteCoachView(APIView):
         row = WriteScore.objects.create(
             user=request.user, title=str(request.data.get("title") or "")[:120], text=text,
             overall=out["score_exact"], scores={d["key"]: d["score"] for d in out["dimensions"]},
-            read={k: out[k] for k in ("verdict", "strengths", "dimensions")})
+            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions")}, "lens": lens})
         try:
             prof, _ = TrainingProfile.objects.get_or_create(user=request.user, app_key="sentencez")
             out["xp_awarded"] = prof.add_xp(coach_xp_base(out["score_exact"]))
             prof.save(update_fields=["xp"])
         except Exception:                                  # pragma: no cover
             logger.exception("WriteCoach XP failed")
-        return Response({**out, "id": row.id, "charged_cents": charged, "fix_below": FIX_BELOW},
+        return Response({**out, "lens": lens, "id": row.id, "charged_cents": charged, "fix_below": FIX_BELOW},
                         status=status.HTTP_201_CREATED)
