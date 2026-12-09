@@ -188,8 +188,10 @@ class MessagesView(APIView):
                 return Response({"detail": "unknown user"}, status=status.HTTP_404_NOT_FOUND)
             thread = Message.objects.filter(
                 Q(sender=me, recipient=other) | Q(sender=other, recipient=me)
-            ).select_related("sender", "recipient", "reply_to", "reply_to__sender")[:200]
-            thread = list(thread)
+            ).select_related("sender", "recipient", "reply_to", "reply_to__sender").order_by("-created_at", "-id")
+            # The NEWEST 200, drawn oldest first. Slicing the default order kept the first 200 ever, so a long chat
+            # stopped showing anything new.
+            thread = list(thread[:200])[::-1]
             # Mark their messages to me as read, with when (shown to them only if both have receipts on).
             Message.objects.filter(sender=other, recipient=me, read=False).update(read=True, read_at=timezone.now())
             extra = _thread_extra(thread, me, other)
