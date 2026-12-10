@@ -70,3 +70,31 @@ class WriteCoachTests(TestCase):
         out = parse(raw, "I'm cold, like January.")
         self.assertEqual([d["key"] for d in out["devices"]], ["simile"])
         self.assertEqual([d["key"] for d in out["suggestions"]], ["bandwagon"])
+
+    @patch("apps.economy.writecoach._key", return_value="k")
+    @patch("apps.economy.gemini.requests.post", return_value=reply())
+    def test_the_same_words_again_cost_nothing(self, post, _k):
+        body = {"text": "my bars\nmore bars"}
+        self.c.post("/api/economy/writecoach/", body, format="json")
+        before = wallet_for(self.u).promptz
+        r = self.c.post("/api/economy/writecoach/", body, format="json")
+        self.assertEqual((r.status_code, r.data["cached"], r.data["charged_cents"]), (200, True, 0))
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(wallet_for(self.u).promptz, before)
+        self.assertEqual(WriteScore.objects.count(), 1)
+        self.c.post("/api/economy/writecoach/", {**body, "lens": "rapz"}, format="json")
+        self.assertEqual(post.call_count, 2)
+
+    def test_every_use_is_scored_and_gains_stay_inside_the_room_left(self):
+        raw = json.dumps({"score": 9, "potential": 14, "gains": {"rhyme": 99, "story": -2},
+                          "scores": {"rhyme": 7, "punchlines": 4, "story": 6, "imagery": 8, "freshness": 5},
+                          "devices": [{"key": "simile", "score": 8, "quote": "like ice", "gain": 5},
+                                      {"key": "simile", "score": 6, "quote": "like fire"},
+                                      {"key": "simile", "score": 6, "quote": "like fire"}],
+                          "suggestions": [{"key": "pun", "gain": 3}]})
+        out = parse(raw, "like ice, like fire")
+        self.assertEqual([(d["score"], d["gain"]) for d in out["devices"]], [(8, 2.0), (6, None)])
+        self.assertEqual(out["suggestions"][0]["gain"], 1.0)
+        gains = {d["key"]: d["gain"] for d in out["dimensions"]}
+        self.assertEqual((gains["rhyme"], gains["story"], gains["imagery"]), (3.0, 0.0, None))
+        self.assertEqual(out["potential"], 10.0)

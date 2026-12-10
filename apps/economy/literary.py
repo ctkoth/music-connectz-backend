@@ -48,16 +48,26 @@ DEVICES = {
 }
 
 MAX_SUGGESTIONS = 8
+MAX_USES = 24
+
+
+def gain(value, room):
+    """The model's estimate of points to be won, held between 0 and the points that are left. None if it gave none."""
+    try:
+        return round(max(0.0, min(float(room), float(value))), 1)
+    except (TypeError, ValueError):
+        return None
 
 
 def ask():
     keys = ", ".join(f"{k} ({v[0]})" for k, v in DEVICES.items())
     return (
         "ALSO read for these literary devices: " + keys + ".\n"
-        "Add to the JSON: \"devices\": [for each one the lyrics REALLY use: {\"key\", \"score\": <1-10 how well it works>, "
-        "\"quote\": <the exact words from the lyrics>, \"why\": <one sentence>, \"try\": <one sentence: how to make it hit harder>}], "
+        "Add to the JSON: \"devices\": [one row for EVERY time the lyrics REALLY use one (a device used three times is three rows): {\"key\", \"score\": <1-10 how well it works>, "
+        "\"quote\": <the exact words from the lyrics>, \"why\": <one sentence>, \"try\": <one sentence: how to make it hit harder>, \"gain\": <points that change would add to this use's score>}], "
         f"\"suggestions\": [up to {MAX_SUGGESTIONS} devices NOT used that would fit this song: {{\"key\", \"why\", "
-        "\"try\": <an example line written for this song>}]. Never claim a device that isn't there. These do not change the overall.\n"
+        "\"try\": <an example line written for this song>, \"gain\": <points, to one decimal, adding it would add to the overall>}]. "
+        "Be honest with every gain: 0 is a valid answer. Never claim a device that isn't there. The devices used do not change the overall.\n"
     )
 
 
@@ -65,7 +75,7 @@ def _flat(s):
     return " ".join(re.findall(r"[a-z0-9']+", str(s).lower().replace("’", "'")))
 
 
-def read(d, text):
+def read(d, text, overall=10):
     """The model's devices, kept only where the key is ours and the quote is really in the lyrics."""
     def meta(k):
         name, group, what = DEVICES[k]
@@ -79,15 +89,16 @@ def read(d, text):
             score = max(1, min(10, int(round(float(row["score"])))))
         except (KeyError, TypeError, ValueError):
             continue
-        if k in seen or k not in DEVICES or not _flat(quote) or f" {_flat(quote)} " not in words:
+        if len(used) >= MAX_USES or (k, _flat(quote)) in seen or k not in DEVICES or not _flat(quote) or f" {_flat(quote)} " not in words:
             continue
-        seen.add(k)
-        used.append({**meta(k), "score": score, "quote": quote[:200],
+        seen.add((k, _flat(quote)))
+        used.append({**meta(k), "score": score, "gain": gain(row.get("gain"), 10 - score), "quote": quote[:200],
                      "why": str(row.get("why") or "")[:300], "try": str(row.get("try") or "")[:300]})
     ideas = []
+    seen = {u["key"] for u in used}
     for row in d.get("suggestions") if isinstance(d.get("suggestions"), list) else []:
         k = row.get("key") if isinstance(row, dict) else None
         if k in DEVICES and k not in seen and len(ideas) < MAX_SUGGESTIONS:
             seen.add(k)
-            ideas.append({**meta(k), "why": str(row.get("why") or "")[:300], "try": str(row.get("try") or "")[:300]})
+            ideas.append({**meta(k), "gain": gain(row.get("gain"), 10 - overall), "why": str(row.get("why") or "")[:300], "try": str(row.get("try") or "")[:300]})
     return {"devices": used, "suggestions": ideas}

@@ -29,6 +29,7 @@ from .models import WriteScore, can_afford_ai, daily_prompt_covers, daily_prompt
 logger = logging.getLogger(__name__)
 
 FIX_BELOW = 6
+READ_VERSION = 2      # bump when a read gains fields, so an old saved read is not handed back as a new one
 MAX_CHARS = 6000
 # Lyric dimension -> the Sentence ConnectZ fixer that writes for it.
 FIXER_FOR = {"rhyme": "rhymes", "punchlines": "punchlines", "story": "storybeats",
@@ -65,10 +66,27 @@ def prompt(text, lens=""):
         "Answer ONLY with JSON: {\"score\": <overall 1-10 number>, \"verdict\": <one sentence>, "
         "\"scores\": {<each key above>: <1-10 integer>}, \"reasons\": {<each key>: <one sentence: why that "
         "number, quoting a line where you can>}, \"fixes\": {<each key>: <one sentence: the one change>}, "
-        "\"strengths\": [<up to 2 short strings>]}. If there are no lyrics to read, answer {\"score\": null}.\n\n"
+        "\"strengths\": [<up to 2 short strings>], \"gains\": {<each key>: <points, 0 or more, that fix would add to that "
+        "dimension>}, \"potential\": <the overall if every fix were made well>}. If there are no lyrics to read, answer {\"score\": null}.\n\n"
         + literary.ask() +
         f"LYRICS:\n{text}"
     )
+
+
+def _potential(value, overall):
+    """The estimated overall with the fixes made: never under today's number, never over 10. None if not given."""
+    extra = literary.gain(None if value is None else value, 10)
+    return None if extra is None else round(max(overall, extra), 1)
+
+
+def saved_read(user, text, lens):
+    """An earlier read of exactly these words through the same ears, so asking again spends nothing."""
+    for row in WriteScore.objects.filter(user=user, text=text)[:10]:
+        read = row.read or {}
+        if read.get("v") == READ_VERSION and read.get("lens") == lens:
+            return {**read, "score": round(row.overall), "score_exact": row.overall, "id": row.id,
+                    "charged_cents": 0, "cached": True, "fix_below": FIX_BELOW}
+    return None
 
 
 def parse(raw, text=""):
@@ -92,11 +110,13 @@ def parse(raw, text=""):
     reasons, fixes = d.get("reasons") or {}, d.get("fixes") or {}
     return {
         "score": round(overall), "score_exact": round(overall, 1),
-        **literary.read(d, text),
+        **literary.read(d, text, overall),
+        "potential": _potential(d.get("potential"), overall),
         "verdict": str(d.get("verdict") or "")[:300],
         "strengths": [str(x)[:140] for x in (d.get("strengths") or [])][:2],
         "dimensions": [{"key": k, "label": LYRIC_SCORE[k], "what": WHAT[k], "score": scores[k],
                         "why": str(reasons.get(k) or "")[:300], "fix": str(fixes.get(k) or "")[:300],
+                        "gain": literary.gain((d.get("gains") or {}).get(k), 10 - scores[k]),
                         **({"fixer": FIXER_FOR[k]} if scores[k] < FIX_BELOW and k in FIXER_FOR else {})}
                        for k in LYRIC_SCORE],
     }
@@ -136,6 +156,9 @@ class WriteCoachView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         lens = str(request.data.get("lens") or "")
         lens = lens if lens in LENSES else ""
+        again = saved_read(request.user, text, lens)
+        if again:
+            return Response(again)
         key = _key()
         if not key:
             return Response({"detail": "The writing coach isn't switched on yet."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -167,7 +190,8 @@ class WriteCoachView(APIView):
         row = WriteScore.objects.create(
             user=request.user, title=str(request.data.get("title") or "")[:120], text=text,
             overall=out["score_exact"], scores={d["key"]: d["score"] for d in out["dimensions"]},
-            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions")}, "lens": lens})
+            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions", "potential")},
+                  "lens": lens, "v": READ_VERSION})
         try:
             prof, _ = TrainingProfile.objects.get_or_create(user=request.user, app_key="sentencez")
             out["xp_awarded"] = prof.add_xp(coach_xp_base(out["score_exact"]))
