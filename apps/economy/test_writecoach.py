@@ -60,3 +60,13 @@ class WriteCoachTests(TestCase):
         self.assertNotIn("SUNG", prompt("x"))
         out = parse(json.dumps({"score": 6, "scores": {"rhyme": 7, "punchlines": 4, "story": 6, "imagery": 8, "freshness": 5}}))
         self.assertTrue(all(d["what"] for d in out["dimensions"]))
+
+    def test_a_device_is_only_credited_where_the_words_are(self):
+        raw = json.dumps({"score": 6, "scores": {"rhyme": 7, "punchlines": 4, "story": 6, "imagery": 8, "freshness": 5},
+                          "devices": [{"key": "simile", "score": 8, "quote": "Cold like January"},
+                                      {"key": "pun", "score": 9, "quote": "words never written"},
+                                      {"key": "made_up", "score": 9, "quote": "cold"}],
+                          "suggestions": [{"key": "simile", "try": "x"}, {"key": "bandwagon", "try": "everybody up"}]})
+        out = parse(raw, "I'm cold, like January.")
+        self.assertEqual([d["key"] for d in out["devices"]], ["simile"])
+        self.assertEqual([d["key"] for d in out["suggestions"]], ["bandwagon"])

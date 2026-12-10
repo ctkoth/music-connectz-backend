@@ -20,6 +20,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import literary
 from .catalog import ai_cost
 from .gemini import _bill, _key, generate_content
 from .instruments import LYRIC_SCORE
@@ -65,11 +66,12 @@ def prompt(text, lens=""):
         "\"scores\": {<each key above>: <1-10 integer>}, \"reasons\": {<each key>: <one sentence: why that "
         "number, quoting a line where you can>}, \"fixes\": {<each key>: <one sentence: the one change>}, "
         "\"strengths\": [<up to 2 short strings>]}. If there are no lyrics to read, answer {\"score\": null}.\n\n"
+        + literary.ask() +
         f"LYRICS:\n{text}"
     )
 
 
-def parse(raw):
+def parse(raw, text=""):
     try:
         start, end = raw.index("{"), raw.rindex("}") + 1
         d = json.loads(raw[start:end])
@@ -90,6 +92,7 @@ def parse(raw):
     reasons, fixes = d.get("reasons") or {}, d.get("fixes") or {}
     return {
         "score": round(overall), "score_exact": round(overall, 1),
+        **literary.read(d, text),
         "verdict": str(d.get("verdict") or "")[:300],
         "strengths": [str(x)[:140] for x in (d.get("strengths") or [])][:2],
         "dimensions": [{"key": k, "label": LYRIC_SCORE[k], "what": WHAT[k], "score": scores[k],
@@ -106,6 +109,7 @@ def price_for(user):
             "daily_remaining": left, "affordable": can_afford_ai(user, cost) or left > 0,
             "configured": bool(_key()), "max_chars": MAX_CHARS, "fix_below": FIX_BELOW,
             "dimensions": LYRIC_SCORE,
+            "devices": [{"key": k, "name": n, "group": g, "what": w} for k, (n, g, w) in literary.DEVICES.items()],
             "lenses": {k: v[0] for k, v in LENSES.items()},
             "caveat": "One read of the words on the page. How they land performed is the voice coach's job."}
 
@@ -152,7 +156,7 @@ class WriteCoachView(APIView):
                 raw = "".join(str(x.get("text", "")) for x in resp.json()["candidates"][0]["content"]["parts"])
             except Exception:
                 raw = ""
-        out = parse(raw)
+        out = parse(raw, text)
         if out is None:
             return Response({"detail": "The coach couldn't read lyrics in that. Nothing was charged."},
                             status=status.HTTP_502_BAD_GATEWAY)
@@ -163,7 +167,7 @@ class WriteCoachView(APIView):
         row = WriteScore.objects.create(
             user=request.user, title=str(request.data.get("title") or "")[:120], text=text,
             overall=out["score_exact"], scores={d["key"]: d["score"] for d in out["dimensions"]},
-            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions")}, "lens": lens})
+            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions")}, "lens": lens})
         try:
             prof, _ = TrainingProfile.objects.get_or_create(user=request.user, app_key="sentencez")
             out["xp_awarded"] = prof.add_xp(coach_xp_base(out["score_exact"]))
