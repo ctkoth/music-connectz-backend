@@ -29,7 +29,7 @@ from .models import WriteScore, can_afford_ai, daily_prompt_covers, daily_prompt
 logger = logging.getLogger(__name__)
 
 FIX_BELOW = 6
-READ_VERSION = 2      # bump when a read gains fields, so an old saved read is not handed back as a new one
+READ_VERSION = 3      # bump when a read gains fields, so an old saved read is not handed back as a new one
 MAX_CHARS = 6000
 # Lyric dimension -> the Sentence ConnectZ fixer that writes for it.
 FIXER_FOR = {"rhyme": "rhymes", "punchlines": "punchlines", "story": "storybeats",
@@ -190,7 +190,7 @@ class WriteCoachView(APIView):
         row = WriteScore.objects.create(
             user=request.user, title=str(request.data.get("title") or "")[:120], text=text,
             overall=out["score_exact"], scores={d["key"]: d["score"] for d in out["dimensions"]},
-            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions", "potential")},
+            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions", "combos", "potential")},
                   "lens": lens, "v": READ_VERSION})
         try:
             prof, _ = TrainingProfile.objects.get_or_create(user=request.user, app_key="sentencez")

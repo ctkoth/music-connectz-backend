@@ -98,3 +98,13 @@ class WriteCoachTests(TestCase):
         gains = {d["key"]: d["gain"] for d in out["dimensions"]}
         self.assertEqual((gains["rhyme"], gains["story"], gains["imagery"]), (3.0, 0.0, None))
         self.assertEqual(out["potential"], 10.0)
+
+    def test_devices_on_the_same_words_earn_a_bonus_and_weak_ones_do_not(self):
+        from apps.economy.literary import read
+        text = "I'm about to buy a girl, I'm bi"
+        row = lambda k, s, q: {"key": k, "score": s, "quote": q}
+        out = read({"devices": [row("homophone", 8, "buy a girl"), row("double_meaning", 7, "about to buy a girl"),
+                                row("pun", 4, "buy"), row("alliteration", 7, "I'm bi")]}, text)
+        self.assertEqual(len(out["combos"]), 1)
+        self.assertEqual((out["combos"][0]["bonus"], out["combos"][0]["score"]), (0.5, 8.5))
+        self.assertEqual(len(out["combos"][0]["names"]), 2)
