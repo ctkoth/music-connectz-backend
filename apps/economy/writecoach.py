@@ -13,6 +13,7 @@ ConnectZ fixer for that dimension, WITH the member's words — this coach has th
 """
 import json
 import logging
+import re
 
 import requests
 from rest_framework import status
@@ -29,8 +30,11 @@ from .models import WriteScore, can_afford_ai, daily_prompt_covers, daily_prompt
 logger = logging.getLogger(__name__)
 
 FIX_BELOW = 6
-READ_VERSION = 3      # bump when a read gains fields, so an old saved read is not handed back as a new one
+READ_VERSION = 4      # bump when a read gains fields, so an old saved read is not handed back as a new one
 MAX_CHARS = 6000
+MAX_CORRECTIONS = 20
+# Shown, never scored: lyrics are heard, and bent spelling or grammar is often the craft.
+SPELLING_NOTE = "Spelling and grammar take no points off lyrics. Skip any you meant."
 # Lyric dimension -> the Sentence ConnectZ fixer that writes for it.
 FIXER_FOR = {"rhyme": "rhymes", "punchlines": "punchlines", "story": "storybeats",
              "imagery": "imagery", "freshness": "freshangles"}
@@ -68,6 +72,9 @@ def prompt(text, lens=""):
         "number, quoting a line where you can>}, \"fixes\": {<each key>: <one sentence: the one change>}, "
         "\"strengths\": [<up to 2 short strings>], \"gains\": {<each key>: <points, 0 or more, that fix would add to that "
         "dimension>}, \"potential\": <the overall if every fix were made well>}. If there are no lyrics to read, answer {\"score\": null}.\n\n"
+        "Also add \"corrections\": [{\"wrong\": <exact word or short phrase as written>, \"right\": <proper form>}] for real "
+        "spelling or grammar slips, including names, places and heritage words typed the way they sound. Leave out slang, "
+        "dialect, rhyme-driven spellings and deliberate wordplay. Corrections never change any number.\n"
         + literary.ask() +
         f"LYRICS:\n{text}"
     )
@@ -77,6 +84,21 @@ def _potential(value, overall):
     """The estimated overall with the fixes made: never under today's number, never over 10. None if not given."""
     extra = literary.gain(None if value is None else value, 10)
     return None if extra is None else round(max(overall, extra), 1)
+
+
+def corrections(rows, text):
+    """Only slips that are really on the page, as whole words, once each."""
+    out, seen = [], set()
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            wrong, right = str(row["wrong"]).strip()[:80], str(row["right"]).strip()[:80]
+        except (KeyError, TypeError):
+            continue
+        if (wrong and right and wrong != right and wrong not in seen and len(out) < MAX_CORRECTIONS
+                and re.search(rf"(?<!\w){re.escape(wrong)}(?!\w)", text)):
+            seen.add(wrong)
+            out.append({"wrong": wrong, "right": right})
+    return out
 
 
 def saved_read(user, text, lens):
@@ -111,6 +133,7 @@ def parse(raw, text=""):
     return {
         "score": round(overall), "score_exact": round(overall, 1),
         **literary.read(d, text, overall),
+        "corrections": corrections(d.get("corrections"), text), "spelling_note": SPELLING_NOTE,
         "potential": _potential(d.get("potential"), overall),
         "verdict": str(d.get("verdict") or "")[:300],
         "strengths": [str(x)[:140] for x in (d.get("strengths") or [])][:2],
@@ -190,7 +213,7 @@ class WriteCoachView(APIView):
         row = WriteScore.objects.create(
             user=request.user, title=str(request.data.get("title") or "")[:120], text=text,
             overall=out["score_exact"], scores={d["key"]: d["score"] for d in out["dimensions"]},
-            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions", "combos", "potential")},
+            read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions", "combos", "potential", "corrections", "spelling_note")},
                   "lens": lens, "v": READ_VERSION})
         try:
             prof, _ = TrainingProfile.objects.get_or_create(user=request.user, app_key="sentencez")

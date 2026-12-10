@@ -108,3 +108,9 @@ class WriteCoachTests(TestCase):
         self.assertEqual(len(out["combos"]), 1)
         self.assertEqual((out["combos"][0]["bonus"], out["combos"][0]["score"]), (0.5, 8.5))
         self.assertEqual(len(out["combos"][0]["names"]), 2)
+
+    def test_spelling_is_shown_only_if_on_the_page_and_never_scored(self):
+        from apps.economy.writecoach import corrections
+        rows = [{"wrong": "ashekenazi", "right": "Ashkenazi"}, {"wrong": "ash", "right": "x"},
+                {"wrong": "missing", "right": "y"}, {"wrong": "ashekenazi", "right": "Ashkenazi"}, "junk"]
+        self.assertEqual(corrections(rows, "polish, ashekenazi jew"), [{"wrong": "ashekenazi", "right": "Ashkenazi"}])
