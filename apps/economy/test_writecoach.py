@@ -114,3 +114,19 @@ class WriteCoachTests(TestCase):
         rows = [{"wrong": "ashekenazi", "right": "Ashkenazi"}, {"wrong": "ash", "right": "x"},
                 {"wrong": "missing", "right": "y"}, {"wrong": "ashekenazi", "right": "Ashkenazi"}, "junk"]
         self.assertEqual(corrections(rows, "polish, ashekenazi jew"), [{"wrong": "ashekenazi", "right": "Ashkenazi"}])
+
+    def test_boards_are_opt_in_best_per_member_and_never_show_words(self):
+        from apps.economy.models import Block
+        other = User.objects.create_user("x", "x@e.com", "pw12345678")
+        words = "one two three four five six seven eight nine ten " * 2
+        def row(user, score, text=words, ranked=True, genre="Trap"):
+            return WriteScore.objects.create(user=user, text=text, overall=score, read={
+                "ranked": ranked, "genre": genre, "devices": [{"key": "pun", "score": int(score)}]})
+        row(self.u, 6); row(self.u, 7, words + "more"); row(other, 9, words + "mine", ranked=False)
+        row(other, 9, words)                                   # copied words count for the first writer only
+        data = self.c.get("/api/economy/ghostboard/?genre=Trap").data
+        self.assertEqual([(x["username"], x["score"]) for x in data["rows"]], [("w", 7)])
+        self.assertNotIn("seven", json.dumps(data["rows"]))
+        self.assertEqual(self.c.get("/api/economy/ghostboard/?device=pun").data["mine"]["score"], 7)
+        short = row(self.u, 8, "too short", ranked=False)
+        self.assertEqual(self.c.post(f"/api/economy/writecoach/{short.id}/rank/", {"on": True}, format="json").status_code, 400)

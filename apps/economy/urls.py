@@ -29,6 +29,7 @@ from .publicz import PublicBrowseView, PublicPostView, PublicProfileView
 from .gallery import GalleryView
 from .aienergy import AiEnergyView
 from .writecoach import WriteCoachView
+from .ghostboard import GhostBoardView, GhostRankView
 from .characterz import CharacterDetailView, CharactersView
 from .mangaz import MangaPageView, MangaPagesView, MangaPanelDrawView
 from .statshare import FunnelShareView, ViewShareView
@@ -625,6 +626,8 @@ urlpatterns = [
     path("public/browse/", PublicBrowseView.as_view(), name="economy-public-browse"),
     path("gallery/<str:username>/", GalleryView.as_view(), name="economy-gallery"),
     path("ai/energy/", AiEnergyView.as_view(), name="economy-ai-energy"),
+    path("ghostboard/", GhostBoardView.as_view(), name="economy-ghostboard"),
+    path("writecoach/<int:pk>/rank/", GhostRankView.as_view(), name="economy-writecoach-rank"),
     path("writecoach/", WriteCoachView.as_view(), name="economy-writecoach"),
     path("characterz/", CharactersView.as_view(), name="economy-characterz"),
     path("characterz/<int:pk>/", CharacterDetailView.as_view(), name="economy-character"),

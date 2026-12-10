@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import literary
+from .ghostboard import GENRES
 from .catalog import ai_cost
 from .gemini import _bill, _key, generate_content
 from .instruments import LYRIC_SCORE
@@ -30,7 +31,7 @@ from .models import WriteScore, can_afford_ai, daily_prompt_covers, daily_prompt
 logger = logging.getLogger(__name__)
 
 FIX_BELOW = 6
-READ_VERSION = 4      # bump when a read gains fields, so an old saved read is not handed back as a new one
+READ_VERSION = 5      # bump when a read gains fields, so an old saved read is not handed back as a new one
 MAX_CHARS = 6000
 MAX_CORRECTIONS = 20
 # Shown, never scored: lyrics are heard, and bent spelling or grammar is often the craft.
@@ -54,12 +55,13 @@ LENSES = {
 }
 
 
-def prompt(text, lens=""):
+def prompt(text, lens="", genre=""):
     dims = "\n".join(f'- "{k}": {v}' for k, v in LYRIC_SCORE.items())
     return (
         "You are a ghostwriter coaching a developing songwriter or rapper. Score the WRITTEN "
         "lyrics below — the words on the page, not a performance.\n"
         + (LENSES[lens][1] + "\n" if lens in LENSES else "") +
+        (f"The writer calls the genre {genre}. Judge it as that genre.\n" if genre else "") +
         f"Dimensions:\n{dims}\n"
         "THE SCALE, for every number: 1-2 not yet working, 3-4 a real attempt mostly getting away, "
         "5-7 solid and ordinary (6 is normal for a developing writer), 8-9 strong, 10 exceptional. "
@@ -101,11 +103,11 @@ def corrections(rows, text):
     return out
 
 
-def saved_read(user, text, lens):
+def saved_read(user, text, lens, genre=""):
     """An earlier read of exactly these words through the same ears, so asking again spends nothing."""
     for row in WriteScore.objects.filter(user=user, text=text)[:10]:
         read = row.read or {}
-        if read.get("v") == READ_VERSION and read.get("lens") == lens:
+        if read.get("v") == READ_VERSION and read.get("lens") == lens and read.get("genre", "") == genre:
             return {**read, "score": round(row.overall), "score_exact": row.overall, "id": row.id,
                     "charged_cents": 0, "cached": True, "fix_below": FIX_BELOW}
     return None
@@ -153,7 +155,7 @@ def price_for(user):
             "configured": bool(_key()), "max_chars": MAX_CHARS, "fix_below": FIX_BELOW,
             "dimensions": LYRIC_SCORE,
             "devices": [{"key": k, "name": n, "group": g, "what": w} for k, (n, g, w) in literary.DEVICES.items()],
-            "lenses": {k: v[0] for k, v in LENSES.items()},
+            "lenses": {k: v[0] for k, v in LENSES.items()}, "genres": GENRES,
             "caveat": "One read of the words on the page. How they land performed is the voice coach's job."}
 
 
@@ -179,7 +181,9 @@ class WriteCoachView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         lens = str(request.data.get("lens") or "")
         lens = lens if lens in LENSES else ""
-        again = saved_read(request.user, text, lens)
+        genre = str(request.data.get("genre") or "")
+        genre = genre if genre in GENRES else ""
+        again = saved_read(request.user, text, lens, genre)
         if again:
             return Response(again)
         key = _key()
@@ -189,7 +193,7 @@ class WriteCoachView(APIView):
         if not p["affordable"]:
             return Response({"detail": "Not enough PromptZ or balance for this one.", "cost_cents": p["cost_cents"]},
                             status=status.HTTP_402_PAYMENT_REQUIRED)
-        body = {"contents": [{"parts": [{"text": prompt(text, lens)}]}],
+        body = {"contents": [{"parts": [{"text": prompt(text, lens, genre)}]}],
                 "generationConfig": {"temperature": 0.3, "responseMimeType": "application/json"}}
         try:
             resp, _ = generate_content("text", body, key=key, timeout=60, label="WriteCoach")
@@ -214,12 +218,12 @@ class WriteCoachView(APIView):
             user=request.user, title=str(request.data.get("title") or "")[:120], text=text,
             overall=out["score_exact"], scores={d["key"]: d["score"] for d in out["dimensions"]},
             read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions", "combos", "potential", "corrections", "spelling_note")},
-                  "lens": lens, "v": READ_VERSION})
+                  "lens": lens, "genre": genre, "v": READ_VERSION})
         try:
             prof, _ = TrainingProfile.objects.get_or_create(user=request.user, app_key="sentencez")
             out["xp_awarded"] = prof.add_xp(coach_xp_base(out["score_exact"]))
             prof.save(update_fields=["xp"])
         except Exception:                                  # pragma: no cover
             logger.exception("WriteCoach XP failed")
-        return Response({**out, "lens": lens, "id": row.id, "charged_cents": charged, "fix_below": FIX_BELOW},
+        return Response({**out, "lens": lens, "genre": genre, "id": row.id, "charged_cents": charged, "fix_below": FIX_BELOW},
                         status=status.HTTP_201_CREATED)
