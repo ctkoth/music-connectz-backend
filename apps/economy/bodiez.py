@@ -1172,7 +1172,15 @@ class BodieZSessionsView(APIView):
         if BodieZSession.objects.filter(user=request.user, ended_at__isnull=True).exists():
             return Response({"detail": "You already have a session in progress."},
                              status=status.HTTP_409_CONFLICT)
-        sess = BodieZSession.objects.create(user=request.user, routine=routine)
+        # Supersets are remembered: a routine's session opens with the pairs the member last made in it, so they are
+        # not rebuilt every time. Pairs naming a lift nobody logs this time end with the session, as ever.
+        inherited = []
+        if routine is not None:
+            last = (BodieZSession.objects.filter(user=request.user, routine=routine, ended_at__isnull=False)
+                    .exclude(superset_pairs=[]).order_by("-ended_at").first())
+            if last is not None:
+                inherited = list(last.superset_pairs or [])[:MAX_PAIRS]
+        sess = BodieZSession.objects.create(user=request.user, routine=routine, superset_pairs=inherited)
         return Response(_session_dict(sess), status=status.HTTP_201_CREATED)
 
 
@@ -1797,6 +1805,17 @@ class BodieZSessionDetailView(APIView):
         if notes is not None:
             sess.notes = notes
         sess.save()
+        if request.data.get("finish") and sess.routine_id and sess.superset_pairs:
+            # The routine remembers the pairs made in it, so RoutineZ shows them too. Only lifts the routine already has
+            # are paired (pair_session_rows skips the rest); swallowed, because a finished workout must never fail on this.
+            try:
+                rows = list(sess.routine.exercises or [])
+                paired = pair_session_rows(rows, sess.superset_pairs)
+                if paired != rows:
+                    sess.routine.exercises = paired
+                    sess.routine.save(update_fields=["exercises", "updated_at"])
+            except Exception:
+                pass
         if request.data.get("finish"):
             # The Thorough ladder moves when a session finishes, so the mark is
             # right the moment the work is done. Swallowed: a badge must never
