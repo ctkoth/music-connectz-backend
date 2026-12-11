@@ -9692,3 +9692,15 @@ class TabDay(models.Model):
     class Meta:
         unique_together = (("day", "app_key"),)
         ordering = ("-day", "app_key")
+
+
+class NextTakeNudge(models.Model):
+    """A member's opt-in to ONE gentle note when a while has passed since their last scored take.
+
+    `sent_for` is the time of the take the last note was about, so a lapse earns one note and the next
+    note needs a newer take first: nothing here can repeat, count days or build a streak to lose.
+    """
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="next_take_nudge")
+    on = models.BooleanField(default=False)
+    sent_for = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)

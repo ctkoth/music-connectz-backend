@@ -1,6 +1,7 @@
 from .owner_moderate import OwnerModerateView
 from .owner_grant import OwnerGrantView
 from .spinaz_membership import SpinazMembershipView
+from .nexttake import NextTakeView
 from .tabopens import TabOpenSummaryView, TabOpenView
 from django.urls import path, re_path
 
@@ -809,6 +810,7 @@ urlpatterns = [
     path("offerz/funnel/", FunnelOffersView.as_view(), name="economy-funnel-offers"),
     path("offerz/funnel/redeem/", FunnelOfferRedeemView.as_view(),
          name="economy-funnel-offer-redeem"),
+    path("nexttake/", NextTakeView.as_view(), name="economy-nexttake"),
     path("tabopen/", TabOpenView.as_view(), name="economy-tabopen"),
     path("tabopen/summary/", TabOpenSummaryView.as_view(), name="economy-tabopen-summary"),
     path("offerz/catalog/", FunnelCatalogView.as_view(),
