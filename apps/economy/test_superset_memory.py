@@ -41,3 +41,30 @@ class SupersetMemoryTests(TestCase):
         self.assertFalse(any(r.get("group") for r in self.routine.exercises))
         again = self.c.post("/api/economy/bodiez/sessions/", {"routine_id": self.routine.id}, format="json").json()
         self.assertEqual(again["superset_pairs"], [])
+
+
+class CoachAddedMemoryTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("lifter2", "l2@x.test", "pw-Long-enough-1")
+        self.c = APIClient()
+        self.c.force_authenticate(self.user)
+        self.a = BodieZExercise.objects.get(name="Bench Press", created_by__isnull=True).id
+        self.f = BodieZExercise.objects.get(name="Dumbbell Fly", created_by__isnull=True).id
+        self.g = BodieZExercise.objects.get(name="Barbell Row", created_by__isnull=True).id
+        self.routine = BodieZRoutine.objects.create(user=self.user, title="Push", exercises=[
+            {"exercise_id": self.a, "sets": 3, "reps": 10, "order": 0}])
+
+    def test_a_coach_added_lift_that_was_done_stays_in_the_routine_and_one_that_was_not_does_not(self):
+        s = self.c.post("/api/economy/bodiez/sessions/", {"routine_id": self.routine.id}, format="json").json()
+        sid = s["id"]
+        self.c.patch(f"/api/economy/bodiez/sessions/{sid}/", {"plan_state": {"added": [
+            {"exercise_id": self.f, "sets": 4, "reps": 12}, {"exercise_id": self.g, "sets": 3, "reps": 8}]}}, format="json")
+        self.c.post(f"/api/economy/bodiez/sessions/{sid}/sets/", {"exercise_id": self.f, "reps": 12, "weight_kg": 10}, format="json")
+        r = self.c.patch(f"/api/economy/bodiez/sessions/{sid}/", {"finish": True}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.routine.refresh_from_db()
+        ids = [e["exercise_id"] for e in self.routine.exercises]
+        self.assertIn(self.f, ids)
+        self.assertNotIn(self.g, ids)
+        fly = next(e for e in self.routine.exercises if e["exercise_id"] == self.f)
+        self.assertEqual((fly["sets"], fly["reps"]), (4, 12))

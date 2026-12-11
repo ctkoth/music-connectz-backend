@@ -1805,6 +1805,24 @@ class BodieZSessionDetailView(APIView):
         if notes is not None:
             sess.notes = notes
         sess.save()
+        if request.data.get("finish") and sess.routine_id:
+            # Lifts the Coach added to today's session and the member then DID are kept in the routine, so they are not
+            # added again every time. A lift added and never logged is not kept (it was not done). Swallowed like the pairs.
+            try:
+                plan = sess.plan_state if isinstance(sess.plan_state, dict) else {}
+                done = set(sess.sets.values_list("exercise_id", flat=True))
+                rows = list(sess.routine.exercises or [])
+                have = {r.get("exercise_id") for r in rows}
+                fresh = [a for a in (plan.get("added") or []) if isinstance(a, dict)
+                         and a.get("exercise_id") in done and a.get("exercise_id") not in have]
+                if fresh:
+                    for a in fresh:
+                        rows.append({"exercise_id": a["exercise_id"], "sets": a.get("sets") or 3,
+                                     "reps": a.get("reps") or 10, "order": len(rows)})
+                    sess.routine.exercises = rows
+                    sess.routine.save(update_fields=["exercises", "updated_at"])
+            except Exception:
+                pass
         if request.data.get("finish") and sess.routine_id and sess.superset_pairs:
             # The routine remembers the pairs made in it, so RoutineZ shows them too. Only lifts the routine already has
             # are paired (pair_session_rows skips the rest); swallowed, because a finished workout must never fail on this.
