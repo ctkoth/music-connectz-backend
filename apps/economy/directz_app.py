@@ -453,3 +453,69 @@ class DirectZCopyrightView(APIView):
         w.copyright_claim = claim
         w.save(update_fields=["copyright_claim"])
         return Response(_work_dict(w, request)["copyright"])
+
+
+class PostDirectZView(APIView):
+    """POST /api/economy/postz/<id>/directz/ {duration_sec, fmt?} — put a post's
+    own video into DirectZ as a work, by LINK: the same file, no second upload.
+
+    Author only. The video must be a file the member uploaded (never a pasted
+    address), so the work can only ever point at media they own. The length is
+    measured on the device and sent, exactly as DirectZ's own form sends it;
+    nothing is stored on the Upload to check it against. The band is the one
+    the length fits unless `fmt` names one it fits. Free: posting to DirectZ
+    costs nothing, and the craft rating stays the separate, asked-for paid step.
+    Posting the same video into the same format again returns the work already
+    made rather than a copy.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        from .models import Post
+        from .postz import media_slots
+
+        post = Post.objects.filter(pk=pk).first()
+        if post is None or post.author_id != request.user.id:
+            return Response({"detail": "That post isn't yours to put in DirectZ."}, status=status.HTTP_404_NOT_FOUND)
+        video = media_slots(post)["video"]
+        if not video:
+            return Response({"detail": "This post has no video to put in DirectZ."}, status=status.HTTP_400_BAD_REQUEST)
+        if not _find_upload(request.user, video):
+            return Response({"detail": "Only a video you uploaded can go into DirectZ. A linked video stays where it is."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            duration_sec = int(request.data.get("duration_sec") or 0)
+        except (TypeError, ValueError):
+            duration_sec = 0
+        if duration_sec <= 0:
+            return Response({"detail": "Measure the video's length first, then try again."}, status=status.HTTP_400_BAD_REQUEST)
+        fmt = str(request.data.get("fmt") or directz_band_for(duration_sec) or "").lower()
+        if fmt not in VALID_FMT:
+            return Response({"detail": "That length doesn't fit a DirectZ band (ReelZ 30s–30 min, EpisodeZ 30–60 min, MovieZ 1–3 h)."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        lo, hi = DIRECTZ_BANDS[fmt]
+        if not (lo <= duration_sec <= hi):
+            fits = directz_band_for(duration_sec)
+            return Response({"detail": f"That length doesn't fit {FMT_LABEL[fmt]}. "
+                                       + (f"It fits {fits}." if fits else "It's outside all DirectZ length bands (30s–3h)."),
+                             "code": "duration_out_of_band", "fmt": fmt, "fits": fits},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        existing = DirectZWork.objects.filter(owner=request.user, media_url=video, fmt=fmt).order_by("-id").first()
+        if existing is not None:
+            return Response(_work_dict(existing, request), status=status.HTTP_200_OK)
+
+        w = DirectZWork.objects.create(
+            owner=request.user,
+            fmt=fmt,
+            title=post.title[:160],
+            description=(post.description or "")[:4000],
+            duration_sec=duration_sec,
+            media_url=video[:500],
+            media_type="video",
+            contributors=[],
+        )
+        _apply_copyright_check(w, request.user)
+        w.rating_note = "no craft rating asked for"
+        w.save(update_fields=["rating_note"])
+        return Response(_work_dict(w, request), status=status.HTTP_201_CREATED)

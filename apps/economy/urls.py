@@ -6,7 +6,7 @@ from django.urls import path, re_path
 
 from .bodiez_ai_view import BodieZAIDetailView, BodieZAIFormView, BodieZAIReadView, BodieZAIView
 from .directz_app import (DirectZCopyrightView, DirectZWorksView,
-                          DirectZRateView)
+                          DirectZRateView, PostDirectZView)
 from .media import MediaFileView
 from .uploadcheck import UploadCheckView
 from .uploadrestore import UploadRestoreView
@@ -434,6 +434,7 @@ urlpatterns = [
     # `posts/<id>/coach/` is the same view under the name the screens were
     # briefed with; `postz/` is where every other PostZ route lives.
     path("postz/<int:pk>/coach/", PostCoachView.as_view(), name="economy-postz-coach"),
+    path("postz/<int:pk>/directz/", PostDirectZView.as_view(), name="economy-postz-directz"),
     path("postz/<int:pk>/boost/", PostBoostView.as_view(), name="economy-postz-boost"),
     path("posts/<int:pk>/coach/", PostCoachView.as_view(), name="economy-posts-coach"),
     path("postz/<int:pk>/coach-card.png", post_coach_card, name="economy-postz-coach-card"),
