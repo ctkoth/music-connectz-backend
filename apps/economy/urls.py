@@ -259,7 +259,7 @@ from .healthsync import HealthLinkView, HealthPairView, HealthStateView, HealthS
 from .bodiez import (
     BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZRoutineThoroughView, BodieZRoutineAddLiftsView, BodieZSessionAddLiftsView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
     BodieZGoalDetailView, BodieZGoalsView, BodieZRecoveryView, BodieZRoutinesView,
-    BodieZRoutineDetailView, BodieZRoutineCopyView, BodieZRoutineShareView, BodieZRoutineRedeemView, BodieZSessionRoutineView, BodieZSessionsView, BodieZSessionDetailView, BodieZSessionSummaryView, BodieZSessionWriteView, BodieZSessionAICoachView, BodieZSetsView, BodieZSetDetailView, BodieZSetOrderView, BodieZLbFixView,
+    BodieZRoutineDetailView, BodieZRoutineCopyView, BodieZRoutineShareView, BodieZRoutineRedeemView, BodieZSessionRoutineView, BodieZSessionsView, BodieZSessionPingView, BodieZSessionDetailView, BodieZSessionSummaryView, BodieZSessionWriteView, BodieZSessionAICoachView, BodieZSetsView, BodieZSetDetailView, BodieZSetOrderView, BodieZLbFixView,
     BodieZProgressView, BodieZWeightLogView,
 )
 from .lessonz import (
@@ -762,6 +762,7 @@ urlpatterns = [
     path("health/pair/", HealthPairView.as_view(), name="economy-health-pair"),
     path("health/link/", HealthLinkView.as_view(), name="economy-health-link"),
     path("health/steps/", HealthStepsView.as_view(), name="economy-health-steps"),
+    path("bodiez/sessions/<int:session_id>/ping/", BodieZSessionPingView.as_view(), name="economy-bodiez-session-ping"),
     path("bodiez/sessions/<int:session_id>/float/", BodieZSessionFloatView.as_view(), name="economy-bodiez-session-float"),
     path("bodiez/autotrim/", BodieZAutoTrimStateView.as_view(), name="economy-bodiez-autotrim"),
     path("bodiez/sessions/<int:session_id>/autotrim/", BodieZSessionAutoTrimView.as_view(), name="economy-bodiez-session-autotrim"),

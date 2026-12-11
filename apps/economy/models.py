@@ -7256,6 +7256,9 @@ class BodieZSession(models.Model):
     # Today's plan on this session: the drag order, the set targets put over the routine's, and which targets auto-trim
     # set (`bodiez.clean_plan_state`). On the account so a phone and a laptop open the session as it was left.
     plan_state = models.JSONField(default=dict, blank=True)
+    # The last time the screen said this open workout was still being used (`ping`) or a change was saved to it.
+    # Idle-end reads it beside the latest logged set (bodiez.close_idle_sessions).
+    last_active_at = models.DateTimeField(null=True, blank=True)
     # When the member chose to keep THIS session running on screen over other apps (`bodiez_float`). Null = never
     # chosen. Set once, by a conditional update, and never cleared: it is the row the tier's daily number counts,
     # and a counter you can reset is not a count. See `bodiez_float.py`.

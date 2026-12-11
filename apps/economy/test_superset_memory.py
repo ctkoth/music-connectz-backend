@@ -68,3 +68,49 @@ class CoachAddedMemoryTests(TestCase):
         self.assertNotIn(self.g, ids)
         fly = next(e for e in self.routine.exercises if e["exercise_id"] == self.f)
         self.assertEqual((fly["sets"], fly["reps"]), (4, 12))
+
+
+class IdleEndTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        self.td = timedelta
+        self.user = User.objects.create_user("idler", "i@x.test", "pw-Long-enough-1")
+        self.c = APIClient()
+        self.c.force_authenticate(self.user)
+        self.a = BodieZExercise.objects.get(name="Bench Press", created_by__isnull=True).id
+
+    def _start(self):
+        return self.c.post("/api/economy/bodiez/sessions/", {}, format="json").json()["id"]
+
+    def _age(self, sid, minutes):
+        from django.utils import timezone
+        from apps.economy.models import BodieZSession, BodieZSet
+        t = timezone.now() - self.td(minutes=minutes)
+        BodieZSession.objects.filter(id=sid).update(started_at=t)
+        BodieZSet.objects.filter(session_id=sid).update(created_at=t)
+
+    def test_an_empty_session_idle_for_five_minutes_is_removed(self):
+        from apps.economy.models import BodieZSession
+        sid = self._start()
+        self._age(sid, 6)
+        self.c.get("/api/economy/bodiez/sessions/")
+        self.assertFalse(BodieZSession.objects.filter(id=sid).exists())
+
+    def test_a_session_with_sets_ends_at_its_last_activity(self):
+        from apps.economy.models import BodieZSession
+        sid = self._start()
+        self.c.post(f"/api/economy/bodiez/sessions/{sid}/sets/", {"exercise_id": self.a, "reps": 5, "weight_kg": 20}, format="json")
+        self._age(sid, 9)
+        self.c.get("/api/economy/bodiez/sessions/")
+        s = BodieZSession.objects.get(id=sid)
+        self.assertIsNotNone(s.ended_at)
+        self.assertLess((s.ended_at - s.started_at).total_seconds(), 5)
+
+    def test_a_ping_keeps_it_open_and_a_fresh_session_is_left_alone(self):
+        from apps.economy.models import BodieZSession
+        sid = self._start()
+        self.c.post(f"/api/economy/bodiez/sessions/{sid}/sets/", {"exercise_id": self.a, "reps": 5, "weight_kg": 20}, format="json")
+        self._age(sid, 9)
+        self.assertTrue(self.c.post(f"/api/economy/bodiez/sessions/{sid}/ping/").json()["ok"])
+        self.c.get("/api/economy/bodiez/sessions/")
+        self.assertIsNone(BodieZSession.objects.get(id=sid).ended_at)
