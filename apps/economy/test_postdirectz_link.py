@@ -47,3 +47,9 @@ class PostDirectZTests(TestCase):
         r = self.c.post(self.path(self.post.pk), {"duration_sec": 210}, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertEqual(DirectZWork.objects.count(), 0)
+
+    def test_a_music_video_longer_than_reelz_is_refused_not_moved(self):
+        r = self.c.post(self.path(self.post.pk), {"duration_sec": 2000, "fmt": "episodez"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("ReelZ", r.json()["detail"])
+        self.assertEqual(DirectZWork.objects.count(), 0)

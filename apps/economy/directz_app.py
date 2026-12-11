@@ -456,14 +456,14 @@ class DirectZCopyrightView(APIView):
 
 
 class PostDirectZView(APIView):
-    """POST /api/economy/postz/<id>/directz/ {duration_sec, fmt?} — put a post's
+    """POST /api/economy/postz/<id>/directz/ {duration_sec} — put a post's
     own video into DirectZ as a work, by LINK: the same file, no second upload.
 
     Author only. The video must be a file the member uploaded (never a pasted
     address), so the work can only ever point at media they own. The length is
     measured on the device and sent, exactly as DirectZ's own form sends it;
-    nothing is stored on the Upload to check it against. The band is the one
-    the length fits unless `fmt` names one it fits. Free: posting to DirectZ
+    nothing is stored on the Upload to check it against. It always goes in ReelZ,
+    since music videos sit in that band. Free: posting to DirectZ
     costs nothing, and the craft rating stays the separate, asked-for paid step.
     Posting the same video into the same format again returns the work already
     made rather than a copy.
@@ -489,15 +489,14 @@ class PostDirectZView(APIView):
             duration_sec = 0
         if duration_sec <= 0:
             return Response({"detail": "Measure the video's length first, then try again."}, status=status.HTTP_400_BAD_REQUEST)
-        fmt = str(request.data.get("fmt") or directz_band_for(duration_sec) or "").lower()
-        if fmt not in VALID_FMT:
-            return Response({"detail": "That length doesn't fit a DirectZ band (ReelZ 30s–30 min, EpisodeZ 30–60 min, MovieZ 1–3 h)."},
-                            status=status.HTTP_400_BAD_REQUEST)
+        # Music videos are always ReelZ: the band is ReelZ's own, and a length
+        # outside it is refused with the reason rather than moved to another format.
+        fmt = "reelz"
         lo, hi = DIRECTZ_BANDS[fmt]
         if not (lo <= duration_sec <= hi):
             fits = directz_band_for(duration_sec)
-            return Response({"detail": f"That length doesn't fit {FMT_LABEL[fmt]}. "
-                                       + (f"It fits {fits}." if fits else "It's outside all DirectZ length bands (30s–3h)."),
+            return Response({"detail": "A music video goes in ReelZ, which takes 30 seconds to 30 minutes. "
+                                       + (f"This one is {fits}." if fits else "This one is outside every DirectZ band (30s–3h)."),
                              "code": "duration_out_of_band", "fmt": fmt, "fits": fits},
                             status=status.HTTP_400_BAD_REQUEST)
 
