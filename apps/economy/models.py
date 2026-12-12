@@ -9731,3 +9731,36 @@ class BoardPost(models.Model):
     class Meta:
         ordering = ("created_at",)
         indexes = [models.Index(fields=["board", "parent", "adult_group", "-last_activity_at"])]
+
+
+
+class InfernoProfile(models.Model):
+    """A member's opt-in to InfernoZ and what they are open to there. Nobody is in the deck until they turn it on."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno")
+    on = models.BooleanField(default=False)
+    intents = models.JSONField(default=list, blank=True)       # a subset of inferno.INTENTS
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class InfernoSwipe(models.Model):
+    """One member's answer to one other member's card. A pass is silent and never shown to the other person."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_swipes")
+    target = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_seen_by")
+    like = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "target")
+        indexes = [models.Index(fields=["user", "like", "-created_at"])]
+
+
+class InfernoMatch(models.Model):
+    """Two members who both said yes. An ordered pair (a_id < b_id), so one row and never two that disagree."""
+    a = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_matches_a")
+    b = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_matches_b")
+    intents = models.JSONField(default=list, blank=True)       # what they had in common when they matched
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("a", "b")
+        ordering = ("-created_at",)
