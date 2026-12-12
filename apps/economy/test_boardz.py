@@ -105,3 +105,17 @@ class ServiceBoardTests(TestCase):
         self.assertTrue(all(len(b["key"]) <= 16 for b in boards))
         self.assertEqual(ca.post("/api/economy/boardz/spotify/", {"title": "Playlist pitching", "body": "What worked?"},
                                  format="json").status_code, 201)
+
+
+class MineFlagTests(TestCase):
+    def test_every_row_says_whether_it_is_mine(self):
+        a, ca = member("ann")
+        b, cb = member("bob")
+        tid = ca.post("/api/economy/boardz/general/", {"title": "Hello there", "body": "hi"}, format="json").json()["id"]
+        cb.post(f"/api/economy/boardz/thread/{tid}/", {"body": "yo"}, format="json")
+        mine = ca.get(f"/api/economy/boardz/thread/{tid}/").json()
+        self.assertTrue(mine["thread"]["mine"])
+        self.assertFalse(mine["replies"][0]["mine"])
+        theirs = cb.get(f"/api/economy/boardz/thread/{tid}/").json()
+        self.assertFalse(theirs["thread"]["mine"])
+        self.assertTrue(theirs["replies"][0]["mine"])

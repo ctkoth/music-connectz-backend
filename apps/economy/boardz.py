@@ -55,8 +55,8 @@ NOTE = ("Free, and it pays nothing. Boards are shown to members in your age grou
         "right; the platform owner can remove it.")
 
 
-def _row(p, author_name):
-    return {"id": p.id, "user": author_name, "title": p.title, "body": p.body, "at": p.created_at.isoformat(),
+def _row(p, author_name, uid=None):
+    return {"mine": p.user_id == uid, "id": p.id, "user": author_name, "title": p.title, "body": p.body, "at": p.created_at.isoformat(),
             "edited_by_owner": bool(p.edit_history and any(e.get("by") == "owner" for e in p.edit_history)),
             "report": f"board:{p.id}"}
 
@@ -98,7 +98,7 @@ class BoardView(APIView):
               .order_by("-last_activity_at"))
         rows = list(qs[offset:offset + PAGE + 1])
         return Response({"board": next(b for b in BOARDS if b["key"] == key),
-                         "threads": [dict(_row(p, p.user.username), replies=p.replies_n,
+                         "threads": [dict(_row(p, p.user.username, request.user.id), replies=p.replies_n,
                                           last_activity=p.last_activity_at.isoformat()) for p in rows[:PAGE]],
                          "next_offset": offset + PAGE if len(rows) > PAGE else None, "note": NOTE})
 
@@ -127,7 +127,7 @@ def _create(request, key, parent, title=""):
                                  adult_group=_group(request.user))
     if parent is not None:
         BoardPost.objects.filter(pk=parent.pk).update(last_activity_at=timezone.now())
-    return Response(_row(p, request.user.username), status=status.HTTP_201_CREATED)
+    return Response(_row(p, request.user.username, request.user.id), status=status.HTTP_201_CREATED)
 
 
 def _visible_thread(request, pk):
@@ -148,8 +148,8 @@ class BoardThreadView(APIView):
         blocked = blocked_user_ids(request.user)
         replies = list(t.replies.filter(adult_group=t.adult_group).exclude(user_id__in=blocked)
                        .select_related("user").order_by("created_at")[:REPLY_MAX])
-        return Response({"thread": _row(t, t.user.username), "board": t.board, "replies": [_row(r, r.user.username) for r in replies],
-                         "mine": t.user_id == request.user.id, "note": NOTE})
+        return Response({"thread": _row(t, t.user.username, request.user.id), "board": t.board,
+                         "replies": [_row(r, r.user.username, request.user.id) for r in replies], "note": NOTE})
 
     def post(self, request, pk):
         t = _visible_thread(request, pk)
