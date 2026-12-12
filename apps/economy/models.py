@@ -9707,3 +9707,27 @@ class NextTakeNudge(models.Model):
     on = models.BooleanField(default=False)
     sent_for = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+
+class BoardPost(models.Model):
+    """One post on a BoardZ board: a thread (no `parent`, has a title) or a reply to one.
+
+    One table for both, so a report, an owner removal and a member's own delete are the same thing for either. `adult_group`
+    is who the author was when they posted (True = not a known minor), and a board is only ever shown inside one group:
+    boards are a place strangers meet, which is exactly what the age rule exists for. It is stamped at write time, so a
+    member who turns 18 keeps their old posts in the old group. Pays nothing and costs nothing (`boardz.py` says why)."""
+    board = models.CharField(max_length=16, db_index=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_posts")
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="replies")
+    title = models.CharField(max_length=120, blank=True, default="")
+    body = models.TextField()
+    adult_group = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_activity_at = models.DateTimeField(default=timezone.now, db_index=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edit_history = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        indexes = [models.Index(fields=["board", "parent", "adult_group", "-last_activity_at"])]
