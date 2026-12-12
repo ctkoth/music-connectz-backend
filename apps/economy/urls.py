@@ -251,6 +251,7 @@ from .views import (
 from .habits import HabitCompleteView, HabitCreateView, HabitListView, HabitScheduleView
 from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
+from .calendarz import CalendarView
 from .boardz import BoardListView, BoardPostDeleteView, BoardThreadView, BoardView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
 from .bodiez_autotrim import BodieZAutoTrimStateView, BodieZSessionAutoTrimView
@@ -535,6 +536,7 @@ urlpatterns = [
     path("observationz/", ObservationZView.as_view(), name="economy-observationz"),
     path("observationz/consent/", ObservationConsentView.as_view(), name="economy-observationz-consent"),
     path("report/", ReportView.as_view(), name="economy-report"),
+    path("calendarz/", CalendarView.as_view(), name="economy-calendarz"),
     path("boardz/", BoardListView.as_view(), name="economy-boardz"),
     path("boardz/thread/<int:pk>/", BoardThreadView.as_view(), name="economy-boardz-thread"),
     path("boardz/post/<int:pk>/", BoardPostDeleteView.as_view(), name="economy-boardz-post"),
