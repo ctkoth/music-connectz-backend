@@ -1332,6 +1332,8 @@ class Profile(models.Model):
     # them is a measurement and none moves a rating.
     pronouns = models.CharField(max_length=24, blank=True, default="")
     headline = models.CharField(max_length=100, blank=True, default="")
+    # What the member is up to right now, one short line the member writes and changes whenever. Declared, never inferred.
+    status = models.CharField(max_length=60, blank=True, default="")
     genres = models.JSONField(default=list, blank=True)
     influences = models.JSONField(default=list, blank=True)
     gear = models.JSONField(default=list, blank=True)

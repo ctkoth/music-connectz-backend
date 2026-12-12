@@ -553,7 +553,7 @@ class MeView(APIView):
             changed.append("personality")
         # Popular-site profile fields — one cleaner, shared with ProfileView.
         from apps.economy.social import clean_profile_field
-        for f in ("pronouns", "headline", "genres", "influences", "gear",
+        for f in ("pronouns", "headline", "status", "genres", "influences", "gear",
                   "label", "timezone", "pinned_post_id", "cover_url"):
             if f in data:
                 setattr(p, f, clean_profile_field(f, data[f]))
