@@ -206,7 +206,7 @@ class MessagesView(APIView):
         for m in msgs:
             other = m.recipient if m.sender_id == me.id else m.sender
             if other.id not in convos:
-                convos[other.id] = {"user": other.username, "last": m.body[:80], "at": m.created_at.isoformat(), "unread": 0}
+                convos[other.id] = {"user": other.username, "last": m.body[:80], "at": m.created_at.isoformat(), "unread": 0, "last_mine": m.sender_id == me.id}
             if m.recipient_id == me.id and not m.read:
                 convos[other.id]["unread"] += 1
 

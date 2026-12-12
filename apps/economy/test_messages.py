@@ -91,6 +91,12 @@ class MessagesShapeTests(TestCase):
         self.assertEqual(len(data["conversations"]), 1)
         self.assertEqual(data["conversations"][0]["user"], "peer")
 
+    def test_a_conversation_says_whether_the_last_message_was_mine(self):
+        Message.objects.create(sender=self.peer, recipient=self.me, body="hi")
+        self.assertFalse(self.client.get(URL).data["conversations"][0]["last_mine"])
+        Message.objects.create(sender=self.me, recipient=self.peer, body="hey")
+        self.assertTrue(self.client.get(URL).data["conversations"][0]["last_mine"])
+
     def test_sending_returns_a_row_of_the_same_shape(self):
         resp = self.client.post(URL, {"to": "peer", "body": "yo"}, format="json")
         self.assertEqual(resp.status_code, 201, resp.content)
