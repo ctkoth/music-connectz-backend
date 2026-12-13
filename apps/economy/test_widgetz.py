@@ -253,9 +253,9 @@ class WidgetCountLadderTests(TestCase):
         from apps.economy.catalog import limits_for
         from apps.economy.models import TIER_FREE, TIER_PREMIUM, TIER_STATZ
         free = limits_for(TIER_FREE)["widgets_open"]
-        # `useScreenShape` caps the grid at 4 lanes, so a ceiling under 4 would
-        # be a limit nobody on a phone could even reach — a taste, not a board.
-        self.assertGreaterEqual(free, 4)
+        # Free is the rung's 3 (Corey, Dec 2026). A phone shows one or two lanes, so 3 is reachable on every screen;
+        # it is the same number every other Free count has, and a board of three is a board, not a taste.
+        self.assertEqual(free, 3)
         self.assertLess(free, limits_for(TIER_PREMIUM)["widgets_open"])
         self.assertLess(limits_for(TIER_PREMIUM)["widgets_open"],
                         limits_for(TIER_STATZ)["widgets_open"])
@@ -269,7 +269,7 @@ class WidgetCountLadderTests(TestCase):
         r = c.get("/api/economy/widgetz/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIn("widgets_open", r.data)
-        self.assertGreaterEqual(r.data["widgets_open"], 4)
+        self.assertEqual(r.data["widgets_open"], 3)
 
     def test_the_count_is_not_the_page_gate(self):
         """Raising the count must never hand a lower tier a page frame."""

@@ -707,14 +707,15 @@ class CustomGroupLadderTests(TestCase):
     def test_free_gets_one_which_is_a_ladder_not_a_wall(self):
         from .catalog import limits_for
         from .models import TIER_FREE
-        self.assertEqual(limits_for(TIER_FREE)["custom_groups"], 1)
+        self.assertEqual(limits_for(TIER_FREE)["custom_groups"], 3)
         self.assertEqual(self._make("mine").status_code, 201)
 
     def test_the_ceiling_names_itself_and_says_what_lifts_it(self):
-        self._make("one")
-        r = self._make("two")
+        for n in ("one", "two", "three"):
+            self._make(n)
+        r = self._make("four")
         self.assertEqual(r.status_code, 403, r.content)
-        self.assertEqual(r.data["custom_groups"], 1)
+        self.assertEqual(r.data["custom_groups"], 3)
         self.assertIn("tier up", r.data["detail"])
         # and it says the derived lists are not eating the allowance
         self.assertIn("PartnerZ", r.data["detail"])
@@ -724,7 +725,7 @@ class CustomGroupLadderTests(TestCase):
         from .models import TIER_FREE, TIER_PREMIUM, TIER_STATZ
         self.assertEqual(
             [limits_for(t)["custom_groups"] for t in (TIER_FREE, TIER_PREMIUM, TIER_STATZ)],
-            [1, 5, 12])
+            [3, 6, 12])
 
     def test_premium_may_set_an_icon(self):
         from .models import TIER_PREMIUM, Group
@@ -740,7 +741,8 @@ class CustomGroupLadderTests(TestCase):
         self.assertEqual(Group.objects.get(owner=self.me, title="plain").emoji, "")
 
     def test_the_derived_lists_do_not_count_toward_the_ceiling(self):
-        self._make("one")                      # free ceiling now reached
+        for n in ("one", "two", "three"):
+            self._make(n)                      # free ceiling now reached
         for kind in ("friends", "fans", "partners", "blocked"):
             r = self.c.post("/api/groupz/", {"kind": kind}, format="json")
             self.assertEqual(r.status_code, 200, f"{kind}: {r.content}")
@@ -755,6 +757,6 @@ class CustomGroupLadderTests(TestCase):
     def test_limits_publishes_the_ceiling_before_the_button(self):
         r = self.c.get("/api/economy/limits/")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.data["custom_groups"], 1)
+        self.assertEqual(r.data["custom_groups"], 3)
         self.assertEqual(r.data["custom_groups_used"], 0)
         self.assertFalse(r.data["can_set_emoji"])

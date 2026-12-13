@@ -200,7 +200,7 @@ class ShareTests(WorkzBase):
         # Media counts against the tier's daily submission cap, exactly as it
         # would if the member had posted it by hand.
         as_tier(self.user, TIER_FREE)
-        for _ in range(5):
+        for _ in range(3):
             w = self.make(media_type="audio", media_url="/u/x.mp3")
             self.assertEqual(
                 self.client.post(f"{WORKZ}{w['id']}/share/", {}, format="json").status_code,

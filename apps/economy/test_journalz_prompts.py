@@ -135,7 +135,7 @@ class TemplateTests(Base):
 
     def test_tags_are_cleaned_like_an_entrys_and_capped_by_the_tier(self):
         r = self.make("Tagged", tags=["#Gig", "gig", "a", "b", "c", "d", "e"])
-        self.assertEqual(r.data["template"]["tags"], ["gig", "a", "b", "c", "d"])   # free keeps five
+        self.assertEqual(r.data["template"]["tags"], ["gig", "a", "b"])   # free keeps three
 
     def test_a_template_carries_text_only(self):
         r = self.c.post(TEMPLATES, {"name": "Sneaky", "body": "x", "people": ["witness"], "visibility": "public",
