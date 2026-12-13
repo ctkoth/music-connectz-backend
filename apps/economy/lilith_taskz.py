@@ -126,6 +126,11 @@ def routines_full(count, limits):
     return limits["routines"] is not None and count >= limits["routines"]
 
 
+def max_lines(t):
+    from .lilith_checklist import max_lines as m
+    return m(t)
+
+
 def tier_limits(tier):
     """What each tier gets, per the blueprint's automation boundaries.
 
@@ -143,6 +148,8 @@ def tier_limits(tier):
         # Corey's numbers (Nov 2026): Free 3, Premium 6, StatZ 12. The ceiling only stops a NEW routine: a member
         # already over it keeps every one, keeps them running, and can move, trash and restore them under the count.
         "routines": {"free": 3, "premium": 6, "statz": 12}.get(t),
+        # Lines in ONE task's checklist: a volume number inside a task, not a count of tasks (lilith_checklist.py).
+        "checklist_lines": max_lines(t),
 
         # These five were `t == "statz"` — five booleans directly under a
         # docstring promising a ladder of how many and how clever, "never
@@ -757,6 +764,21 @@ def _action_bits(obj, progress):
             "progress": (progress or {}).get(("task" if isinstance(obj, LilithTask) else "routine", obj.pk))}
 
 
+def _due_day(t):
+    from .lilith_checklist import due_day
+    return due_day(t)
+
+
+def _overdue(t):
+    from .lilith_checklist import overdue
+    return overdue(t)
+
+
+def _check_summary(t):
+    from .lilith_checklist import summary
+    return summary(t)
+
+
 def _task_dict(t, progress=None):
     return {**_action_bits(t, progress),
         "id": t.pk, "title": t.title, "note": t.note, "kind": t.kind,
@@ -764,6 +786,8 @@ def _task_dict(t, progress=None):
         "app_key": t.app_key, "target": t.target,
         "cost_cents": t.cost_cents, "budget_category": t.budget_category,
         "due": t.due.isoformat() if t.due else None,
+        "due_day": _due_day(t), "overdue": _overdue(t),
+        **_check_summary(t),
         "routine_id": t.routine_id,
         "done_at": t.done_at.isoformat() if t.done_at else None,
         # What ticking THIS one pays, on the row, before it is ticked. A board
@@ -866,7 +890,7 @@ def board(user):
     except Exception:           # an automation must never take the board down
         auto_added = []
 
-    tasks = list(LilithTask.objects.filter(user=user).select_related()[:500])
+    tasks = list(LilithTask.objects.filter(user=user).prefetch_related("checks")[:500])
     open_list = [t for t in tasks if not t.done_at and t.bucket != "trash"]
     buckets = {key: [] for key, _ in BUCKETS}
     for t in tasks:
@@ -976,12 +1000,17 @@ class LilithTaskListView(APIView):
             spec = A.specs()[action]
             app_key, target, source = spec["app_key"], spec["target"], "platform"
 
+        from .lilith_checklist import clean_due
+        try:
+            due = clean_due(d.get("due"))
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=400)
         t = LilithTask.objects.create(
             user=request.user, title=title[:140],
             note=str(d.get("note") or "")[:2000],
             kind=kind, bucket=bucket, source=source,
             app_key=app_key, target=target, action=action, goal=goal,
-            due=d.get("due") or None,
+            due=due,
             cost_cents=_cost_cents(d.get("cost")), budget_category=str(d.get("budget_category") or "")[:40],
         )
         return Response(_task_dict(t), status=status.HTTP_201_CREATED)
@@ -1015,7 +1044,11 @@ class LilithTaskDetailView(APIView):
             t.kind = d["kind"]
             fields.append("kind")
         if "due" in d:
-            t.due = d["due"] or None
+            from .lilith_checklist import clean_due
+            try:
+                t.due = clean_due(d["due"])
+            except ValueError as e:
+                return Response({"detail": str(e)}, status=400)
             fields.append("due")
         if "cost" in d:
             t.cost_cents = _cost_cents(d["cost"])

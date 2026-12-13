@@ -112,6 +112,7 @@ def _rows():
         ("Organise", "bodiez_float", "BodieZ sessions kept on screen over other apps, a day", "bodiez", "today-float", _lim("bodiez_float"), "", "tier_limits:bodiez_float"),
         ("Organise", "lilith_routines", "Lilith routines", "lilith", "", lambda t: lilith(t)["routines"], "", "lilith.routines"),
         ("Organise", "lilith_tasks", "Lilith open tasks", "lilith", "", lambda t: lilith(t)["active_tasks"], "", "lilith.active_tasks"),
+        ("Organise", "lilith_checklist", "Lines in one Lilith task's checklist", "lilith", "", lambda t: lilith(t)["checklist_lines"], "", "lilith_checklist.MAX_LINES"),
         ("Organise", "sonday_boards", "Sonday boards", "sonday", "", lambda t: SONDAY.get(t), "", "sonday.BOARDS"),
         ("Organise", "sonday_fields", "Custom fields on a Sonday board (its owner's plan)", "sonday", "sonday-fields", lambda t: SONDAY_FIELDS.get(t), "", "sonday_fields.FIELDS"),
         ("Organise", "sonday_forms", "Forms on a Sonday board (its owner's plan)", "sonday", "sonday-forms", lambda t: SONDAY_FORMS.get(t), "", "sonday_forms.FORMS"),

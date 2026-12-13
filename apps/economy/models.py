@@ -7761,6 +7761,25 @@ class LilithTask(models.Model):
         return f"{self.title[:40]} ({self.bucket})"
 
 
+class LilithCheckItem(models.Model):
+    """One line of a task's checklist (lilith_checklist.py).
+
+    A step inside a task, not a task: it pays nothing, counts toward no cap
+    on open tasks and verifies nothing, so splitting a chore into twelve lines
+    buys nothing but being able to see how far along it is.
+    """
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="lilith_check_items")
+    task = models.ForeignKey("LilithTask", on_delete=models.CASCADE, related_name="checks")
+    text = models.CharField(max_length=140)
+    done = models.BooleanField(default=False)
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("position", "id")
+
+
 class LilithTag(models.Model):
     """One more door on a task: a tab and the control on it, the same pair a
     task's own `app_key`/`target` names, for work that happens in more than one

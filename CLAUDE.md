@@ -4639,3 +4639,24 @@ session lives on the owner's device, another app keeps its own, and the server h
 - **Lilith** has a verified action, `credit_confirmed` ("Get a credit on your work confirmed"): rows where the caller is the OWNER and the other member accepted. Naming alone never counts (it is one request, free to
   farm); it takes somebody else's answer. Effort XP only, like every verified action.
 - Not built yet: CollabZ filling a deal's participants from a work's confirmed credits, BattleZ showing them on an entry, and the coach reading them. `accepted_for` is the seam for all three.
+
+## Lilith wave 1: a checklist inside a task, and a due date that has to be a date (against Things)
+
+`lilith_checklist.py`, `LilithCheckItem` (migration 0296, additive), `POST lilith/tasks/<id>/checklist/ {text}`,
+`PATCH/DELETE .../checklist/<item>/ {text?, done?}`. The board and every task row carry `checklist`, `check_done`,
+`check_total`, `due_day` and `overdue`; the board's limits carry `checklist_lines`. Free at every tier; nothing is spent or earned.
+
+- **A checklist line pays nothing and finishing them does not tick the task.** Ticking stays the member's press (and Lilith's, for
+  a verified task). A line that paid, or a task that ticked itself, would make "split the chore into twelve" a wage, the faucet
+  `test_lilith_taskz` exists to shut. A test fails if a line moves a wallet or writes a `LilithPayout`.
+- **How many lines is a per-task volume, off the 3 / 6 / 12 rung on purpose** (like the files inside one OCC project): Free 12,
+  Premium 24, StatZ 48 (`MAX_LINES`, a LadderZ row, the owner's tier reads StatZ's). The ceiling only refuses a NEW line (402, with
+  the number); nothing already there is taken back, and an over-ceiling task can still tick, edit and delete its lines.
+- **A due date is parsed, never stored raw.** `due` used to be written as whatever string arrived, so a junk value was a 400-less
+  write and a 500 on the next read. `clean_due` takes a date or an ISO time, refuses junk and years outside 2000-2100 with a 400, and
+  clears on blank. A date-only value is kept at noon UTC so no time zone can move it to the day before; `due_day` is that day.
+- **`overdue` is a fact about an OPEN task**: the day has passed and it is not finished or trashed. A finished or trashed task is
+  never late, and no date is never late. It is the server's UTC day, as Sonday's is.
+- The board reads every task's lines in one prefetch (query count flat, pinned). `CalendarZ` already read `due`, so a date set here shows there.
+- Not built, and why: repeating tasks (that is what routines are), reminders (nothing here sends a notification on a schedule),
+  and a "when" date separate from the deadline.
