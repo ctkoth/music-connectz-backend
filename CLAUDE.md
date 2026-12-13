@@ -4574,3 +4574,27 @@ migration 0288). Both are owner-only on the SERVER (`is_owner`); a screen hiding
 `ModerationAction.before` for the record, but `edit_history` used to be served whole to every viewer, so a comment redacted for abuse was one request from being
 read again. A message's history is served only to its sender, and an author's ordinary edits are untouched. The privacy policy's sentence "the original is kept
 and not shown" depends on this, so change them together.
+
+## JournalZ wave 3: prompts and templates — a list people wrote, chosen by the date, and a skeleton that carries no sharing
+
+`journalz_prompts.py`, `JournalTemplate` (migration 0294, additive), `GET journalz/prompts/[?category=]`, `GET/POST journalz/templates/`,
+`DELETE journalz/templates/<id>/`. Day One's prompts and templates, free at every tier and spending nothing.
+
+- **Prompts are a closed list in code (32, six categories), never a model's guess.** "Today's prompt" is `PROMPTS[date.toordinal() % len]`: the same for
+  everybody and derived from the date alone. **Nothing a member wrote picks one** — choosing by mood, tag or word would be a diary being read to
+  decide what to say to its author, and a test fails if the module's code names `JournalEntry` or `journal_entries`. A junk `category` is a 400, not "all".
+- **A prompt is text the member copies into their own entry.** It is not stored on the entry, not counted and not scored: no "prompts answered", no
+  streak of them, no badge (a test asserts `JournalEntry` has no `prompt` field). An entry that began as one is an ordinary entry, which is the
+  same rule as "words written is not counted": a number on how many questions somebody answered teaches answering questions.
+- **Keys are stable.** Add to the end of a category; never reword a prompt into a different question under the same key.
+- **Starters are code (7: check-in, three good things, weekly review, practice log, gig debrief, songwriting scratchpad, dream log)** — free, every tier,
+  never counted. A member's own template is a row: name (40), title (160), body, tags. **It holds text only** — no people, place, attachments or
+  visibility — so an entry made from it is private like any other and a template cannot widen what is shared (a test posts the sneaky fields and
+  asserts they are not kept).
+- **`journal_templates` is 3 / 6 / 12 (owner unlimited), a LadderZ row.** Over the count every template stays and stays editable and deletable; only
+  a NEW name is refused, with what the tiers above keep. **Saving under a name you already have always updates it** (case-insensitive, at any count), as
+  Parcel Primate's templates do. A starter's name cannot be taken (it would be two things called the same).
+- **The body answers to the tier's character limit (`over_char_limit`)**, because a template becomes an entry's body: one the member could save and
+  never use would be a trap. Tags go through `clean_tags` at the tier's tag count.
+- A body or title is required (an empty template starts nothing). Deleting a template touches no entry — nothing links an entry to the template it
+  started from. The list costs the same queries for one template or many (pinned).

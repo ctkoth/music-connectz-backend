@@ -6271,6 +6271,29 @@ class Journal(models.Model):
         return f"{self.name} <{self.owner}>"
 
 
+class JournalTemplate(models.Model):
+    """A member's own entry skeleton: a title, some body and tags to start an entry from (`journal_templates`: Free 3,
+    Premium 6, StatZ 12, beside the built-in starters, which are code and never counted).
+
+    It is text the member wrote to write FROM, so it holds no people, place, attachments or visibility: an entry made
+    from it is private like any other, and a template can never widen anything.
+    """
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="journal_templates")
+    name = models.CharField(max_length=40)
+    title = models.CharField(max_length=160, blank=True, default="")
+    body = models.TextField(blank=True, default="")
+    tags = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [models.UniqueConstraint(Lower("name"), "owner", name="uniq_journal_template_name_per_owner")]
+
+    def __str__(self):
+        return f"{self.name} <{self.owner}>"
+
+
 class JournalEntry(models.Model):
     """One day, written down. Private by default — see the module note above."""
 

@@ -15,6 +15,7 @@ from .questz import QuestBoardView, QuestClaimView
 from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_insight import JournalCalendarView, JournalStatsView, JournalTagsView
+from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
 from .embedplays import EmbedPlayView
 from .promoz import PromoDeclineView, PromoOpenView, PromoteView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
@@ -661,6 +662,9 @@ urlpatterns = [
     path("journalz/calendar/", JournalCalendarView.as_view(), name="economy-journalz-calendar"),
     path("journalz/stats/", JournalStatsView.as_view(), name="economy-journalz-stats"),
     path("journalz/tags/", JournalTagsView.as_view(), name="economy-journalz-tags"),
+    path("journalz/prompts/", JournalPromptsView.as_view(), name="economy-journalz-prompts"),
+    path("journalz/templates/", JournalTemplatesView.as_view(), name="economy-journalz-templates"),
+    path("journalz/templates/<int:pk>/", JournalTemplateDetailView.as_view(), name="economy-journalz-template"),
     path("journalz/<int:pk>/", JournalEntryView.as_view(), name="economy-journalz-entry"),
     path("journalz/<int:pk>/share/", JournalShareView.as_view(), name="economy-journalz-share"),
     # QuestZ — the Energy on-ramp for members who have no reach yet.
