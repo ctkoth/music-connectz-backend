@@ -109,6 +109,8 @@ def _specs():
                                qs=lambda u: M.CollabDeal.objects.filter(initiator=u), time="created_at"),
         "battle_entered": dict(label="Enter a battle", unit="entry", app_key="battlez", target="battlez-list",
                                qs=lambda u: M.BattleEntry.objects.filter(user=u), time="created_at"),
+        "credit_confirmed": dict(label="Get a credit on your work confirmed", unit="confirmed credit", app_key="arsenal", target="",
+                                 qs=lambda u: M.PartCredit.objects.filter(owner=u, status="accepted", decided_at__isnull=False), time="decided_at"),
         "lesson_booked": dict(label="Book a lesson", unit="booking", app_key="lessonz", target="",
                               qs=lambda u: L.LessonBooking.objects.filter(student=u), time="created_at"),
         "lesson_offered": dict(label="Offer a lesson", unit="offer", app_key="lessonz", target="",

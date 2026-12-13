@@ -15,6 +15,7 @@ from .questz import QuestBoardView, QuestClaimView
 from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_insight import JournalCalendarView, JournalStatsView, JournalTagsView
+from .partcredit import PartCreditDetailView, PartCreditWorkView, PartCreditsView
 from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
 from .embedplays import EmbedPlayView
 from .promoz import PromoDeclineView, PromoOpenView, PromoteView
@@ -676,6 +677,9 @@ urlpatterns = [
     path("journalz/stats/", JournalStatsView.as_view(), name="economy-journalz-stats"),
     path("journalz/tags/", JournalTagsView.as_view(), name="economy-journalz-tags"),
     path("journalz/prompts/", JournalPromptsView.as_view(), name="economy-journalz-prompts"),
+    path("partcredit/", PartCreditsView.as_view(), name="economy-partcredit"),
+    path("partcredit/work/<str:app>/<str:work>/", PartCreditWorkView.as_view(), name="economy-partcredit-work"),
+    path("partcredit/<int:pk>/", PartCreditDetailView.as_view(), name="economy-partcredit-detail"),
     path("journalz/templates/", JournalTemplatesView.as_view(), name="economy-journalz-templates"),
     path("journalz/templates/<int:pk>/", JournalTemplateDetailView.as_view(), name="economy-journalz-template"),
     path("journalz/<int:pk>/", JournalEntryView.as_view(), name="economy-journalz-entry"),

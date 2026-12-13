@@ -4622,3 +4622,20 @@ Corey's call to make, and he made it.
   read aloud (`KEY_*`, `COACH_SPEAK_*`: each is money), `coach_opus_monthly` (5, a model-cost number) and `PARCEL_PER_WEEK`
   (1/7/12: it is how many times a member may message their followers, and tripling Free's would be a reach decision).
   Moving any of them is one line; they are listed so the next reader knows they were looked at.
+
+## Part credits: who made which part of ANY work, said by the owner and confirmed by the member named
+
+`apps/economy/partcredit.py`, `PartCredit` (migration 0295, additive), `GET/POST /api/economy/partcredit/`, `GET /partcredit/work/<app>/<work>/`, `POST/DELETE /partcredit/<id>/`.
+Corey: parts should be labelled by their makers so CollabZ and BattleZ (and the coach) know who did what, and not only for DAWs. So a credit names an **app** (`APPS`: dawz, videoz, imagez, mangaz,
+post, collabz, battlez, other) and the client's id for the **work**, plus a **part** key and a closed **role** (made, played, wrote, produced, mixed, sang). The server never reads the work; a DAW
+session lives on the owner's device, another app keeps its own, and the server holds plain strings. `session` in a request body is still read as the work of a DAWs session, for older callers.
+
+- **Naming is not consent.** A credit is `pending` until the NAMED member answers, the same rule as a collab deal. Only `accepted` ones mean "who made this": `partcredit.accepted_for(app, work)` is the one reader
+  other apps use. They may change their answer whenever they like (the owner is told only of the first); the owner may remove a credit whenever they like.
+- **It moves nothing**: no rating, royalty, price, rank, ⚡ 🍥 🏷️ or XP (`test_partcredit` fails if the module names a spend primitive). A confirmed credit is a statement, and anything that wants to PAY from it must
+  say so on its own screen first. Do not let a credit alone redirect money: anyone can name a friend.
+- **The age wall and blocks refuse with ONE sentence** (`CANT`), so a credit cannot be used to learn who is under 18 or who has blocked whom. Unknown username is its own 404 (usernames are public).
+- **Bounds are the engine's, not a tier's**: 8 names a part, 40 waiting at once, 40 a day, so it cannot be a way to spam a member with notifications. Free at every tier.
+- **Lilith** has a verified action, `credit_confirmed` ("Get a credit on your work confirmed"): rows where the caller is the OWNER and the other member accepted. Naming alone never counts (it is one request, free to
+  farm); it takes somebody else's answer. Effort XP only, like every verified action.
+- Not built yet: CollabZ filling a deal's participants from a work's confirmed credits, BattleZ showing them on an entry, and the coach reading them. `accepted_for` is the seam for all three.

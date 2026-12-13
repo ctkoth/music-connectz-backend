@@ -9786,3 +9786,27 @@ class InfernoMatch(models.Model):
     class Meta:
         unique_together = ("a", "b")
         ordering = ("-created_at",)
+
+
+class PartCredit(models.Model):
+    """A member named on a part of somebody's WORK, and whether they said so too. The work is any app's: a DAW session's track or clip, a video project, a picture,
+    a manga page, a post, a collab, a battle entry ("Sam made this bass", "Kim wrote the hook").
+
+    Naming is a declaration by the work's owner and proves nothing on its own; `status` is what the NAMED member answered. Anything that reads credits to decide who
+    did what (CollabZ, BattleZ, the coach, Lilith) uses only the accepted ones. A work usually lives on the owner's device or in its own app, so the server keeps the
+    app and the client's id for it, and the part's key, as plain strings and never reads the work itself."""
+    STATUS = [("pending", "Waiting"), ("accepted", "Accepted"), ("declined", "Declined")]
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="part_credits_made")
+    credited = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="part_credits")
+    app = models.CharField(max_length=12, default="dawz")
+    work = models.CharField(max_length=60, db_index=True)
+    part = models.CharField(max_length=60)
+    part_name = models.CharField(max_length=80, blank=True, default="")
+    role = models.CharField(max_length=12, default="made")
+    status = models.CharField(max_length=10, choices=STATUS, default="pending", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("owner", "app", "work", "part", "credited")
+        ordering = ("-created_at",)
