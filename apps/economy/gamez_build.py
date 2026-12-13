@@ -44,11 +44,14 @@ import io
 import mimetypes
 import zipfile
 
+from django.core import signing
 from django.core.files.base import ContentFile
 from django.http import HttpResponse
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -336,14 +339,40 @@ class GameBuildView(APIView):
             else status.HTTP_400_BAD_REQUEST)
 
 
-class GamePlayView(APIView):
-    """Serve one file out of a built bundle, sandboxed.
+# A frame cannot send the login header, so an iframe navigation to the bundle is
+# anonymous. The owner's page asks for a link instead (GamePlayLinkView), and the
+# link carries a token good for this one game for PLAY_TTL. Two hours, because a
+# game loads its assets while it is being played, not once at the start.
+PLAY_SALT = "gamez-play"
+PLAY_TTL = 2 * 60 * 60
 
-    Authenticated like everything else, and scoped to the owner until a game is
-    shared — a bundle URL is not a capability to hand out.
+
+def _token_allows(token, game):
+    """True when `token` is a live link to `game`, minted by somebody who may play it.
+
+    The minter is checked again here, so a game that is unshared or deleted after
+    its link was made stops answering, rather than working until the token expires.
+    """
+    try:
+        data = signing.loads(token, salt=PLAY_SALT, max_age=PLAY_TTL)
+    except signing.BadSignature:       # an expired token is a BadSignature too
+        return False
+    if not isinstance(data, dict) or data.get("g") != game.pk:
+        return False
+    return game.user_id == data.get("u") or bool(game.shared_post_id)
+
+
+class GamePlayView(APIView):
+    """Serve one file out of a built bundle, sandboxed, to a logged-in member.
+
+    Scoped to the owner until a game is shared — a bundle URL is not a capability
+    to hand out. GamePlayTokenView is the same bundle for the frame.
     """
 
     permission_classes = [IsAuthenticated]
+    # A browser navigating here sends `Accept: text/html`, and the browsable API
+    # renderer cannot draw the 401 for that, so the answer was a bare 500 page.
+    renderer_classes = (JSONRenderer,)
 
     def get(self, request, pk, path=""):
         game = Game.objects.filter(pk=pk).first()
@@ -354,7 +383,10 @@ class GamePlayView(APIView):
         if game.user_id != request.user.id and not game.shared_post_id:
             return Response({"detail": "That game isn't playable yet."},
                             status=status.HTTP_404_NOT_FOUND)
+        return self._serve(game, path)
 
+    def _serve(self, game, path):
+        """One file out of the game's bundle, with the sandbox headers on it."""
         # An unusable path is treated as no path at all, so a traversal lands on
         # the entry page rather than anywhere interesting.
         requested = normalize_occ_path(path)
@@ -384,6 +416,9 @@ class GamePlayView(APIView):
         # on an iframe attribute, so it survives being opened directly.
         response["Content-Security-Policy"] = bundle_csp()
         response["X-Content-Type-Options"] = "nosniff"
+        # Django would send DENY, and the frame our own page draws would be refused.
+        # Only this site may frame a game; another site still cannot.
+        response["X-Frame-Options"] = "SAMEORIGIN"
         # `private`, because a member's game is not something a shared proxy
         # should hold. `no-cache` because the play URL does NOT change between
         # builds — it has no bundle name or version in it — so a max-age here
@@ -394,3 +429,44 @@ class GamePlayView(APIView):
         if game.built_at:
             response["ETag"] = f'"{int(game.built_at.timestamp())}-{wanted}"'
         return response
+
+
+class GamePlayTokenView(GamePlayView):
+    """The same bundle, for the frame: authorised by the token in the address.
+
+    The link carries the token, so the game's relative asset URLs (main.js,
+    sprites) resolve under the same token and need no login of their own.
+    """
+
+    authentication_classes = ()
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk, token, path=""):
+        game = Game.objects.filter(pk=pk).first()
+        if game is None or not game.playable or not _token_allows(token, game):
+            return Response({"detail": "That game isn't playable yet."},
+                            status=status.HTTP_404_NOT_FOUND)
+        return self._serve(game, path)
+
+
+class GamePlayLinkView(APIView):
+    """The link a frame opens, for the owner of a built game (or of a shared one).
+
+    Free, and nothing is spent. Good for this game only, for PLAY_TTL seconds.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        game = Game.objects.filter(pk=pk).first()
+        if game is None or (game.user_id != request.user.id and not game.shared_post_id):
+            return Response({"detail": "That game isn't playable yet."},
+                            status=status.HTTP_404_NOT_FOUND)
+        if not game.playable:
+            return Response({"detail": "Build it first, then play it."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        token = signing.dumps({"g": game.pk, "u": request.user.pk}, salt=PLAY_SALT)
+        return Response({
+            "url": reverse("economy-game-play-token", kwargs={"pk": game.pk, "token": token}),
+            "expires_in": PLAY_TTL,
+        })

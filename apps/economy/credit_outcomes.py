@@ -209,7 +209,7 @@ CREDIT_OUTCOMES = {
         "buys": "An AI read of a workout, routine or muscle from your logs (what's working, what to change, your next session), or a form check that watches one video of a set and scores it with cues.",
         "outcomes": ["tangible", "understandable", "learnable"],
         "lands_in": ["bodiez"],
-        "free_way": {"label": "Every lift, muscle and routine already has a free Thorough rating, and a daily free prompt covers a read.", "tab": "bodiez"}},
+        "free_way": {"label": "Every lift, muscle and routine already has a free Brolic rating, and a daily free prompt covers a read.", "tab": "bodiez"}},
     "inventoryz": {
         "resource": "promptz", "label": "InVenTorieZ AI rating",
         "buys": "A 1-10 rating of each pictured piece of gear or clothing, and of the whole kit together, with the reason — kept, and shown on your InVenTorieZ when you choose.",
@@ -258,6 +258,18 @@ CREDIT_OUTCOMES = {
         "outcomes": ["lucrative", "braggable", "shareable"],
         "lands_in": ["battlez", "postz"],
         "free_way": {"label": "Judging battles earns 🍥 and costs nothing.", "tab": "battlez"}},
+    "spinaz_membership": {
+        "resource": "spinaz", "label": "A membership paid in 🍥",
+        "buys": "Premium or StatZ for a fixed period (30 days a month, 365 a year) or for life, at 100 🍥 = $1, with the Founding 50's discount while a seat is left.",
+        "outcomes": ["tangible", "lucrative"],
+        "lands_in": ["membershipz"],
+        "free_way": {"label": "Free keeps every app and a plan only raises how much; rating, referring, AdZ and OfferZ earn 🍥, so a plan can be earned without a card.", "tab": "membershipz"}},
+    "promoz": {
+        "resource": "spinaz", "label": "Promote a post",
+        "buys": "A budget of 🍥 paid out to members who really listen to your track or comment on it, with what is unspent returned.",
+        "outcomes": ["shareable", "lucrative", "understandable"],
+        "lands_in": ["postz", "viewz"],
+        "free_way": {"label": "Sharing your track, a Boost for ⚡, and Parcel Primate messages to your followers cost no 🍥.", "tab": "postz"}},
     "venuez": {
         "resource": "spinaz", "label": "Room entry",
         "buys": "A booked place at a room or event, refunded if it is called off.",
@@ -269,20 +281,20 @@ CREDIT_OUTCOMES = {
         "buys": "A CollabZ deal with its escrow, split and release dates, ready to fund and finish.",
         "outcomes": ["tangible", "lucrative", "shareable"],
         "lands_in": ["collabz", "postz"],
-        "free_way": {"label": "Energy regenerates hourly.", "tab": "collabz"}},
+        "free_way": {"label": "Energy resets every day.", "tab": "collabz"}},
     "postz": {
         "resource": "energy", "label": "Posting",
         "buys": "A post that is live, linkable, and earns from ratings and joins; or a day near the top of the feed for a post you boost.",
         "outcomes": ["shareable", "lucrative", "braggable", "tangible"],
         "lands_in": ["postz", "battlez", "distributez"],
-        "free_way": {"label": "Energy regenerates hourly, so posting is paid for in time, not money.",
+        "free_way": {"label": "Energy resets every day, so posting is paid for in time, not money.",
                      "tab": "postz"}},
     "gamez_build": {
         "resource": "energy", "label": "Game build",
         "buys": "A playable game you can share.",
         "outcomes": ["tangible", "shareable", "braggable"],
         "lands_in": ["gamez", "postz"],
-        "free_way": {"label": "Energy regenerates hourly.", "tab": "gamez"}},
+        "free_way": {"label": "Energy resets every day.", "tab": "gamez"}},
     "matchref": {
         "resource": "promptz", "label": "Match a reference",
         "buys": "What separates your take from a song you want to sound like: closeness by dimension, EQ by ear, "
@@ -299,20 +311,20 @@ CREDIT_OUTCOMES = {
         "outcomes": ["shareable", "lucrative"],
         "lands_in": ["messagez", "collabz"],
         "free_way": {"label": "Replies, follow-ups, people who follow you and collab partners are always free; "
-                              "Energy regenerates hourly.", "tab": "messagez"}},
+                              "Energy resets every day.", "tab": "messagez"}},
     "social": {
         "resource": "energy", "label": "Commenting",
         "buys": "A comment or a follow that reaches someone, past your free daily allowance of each.",
         "outcomes": ["shareable", "braggable"],
         "lands_in": ["postz", "messagez"],
         "free_way": {"label": "Your first comments and follows each day, comments on your own post, and following back are free; "
-                              "Energy regenerates hourly.", "tab": "postz"}},
+                              "Energy resets every day.", "tab": "postz"}},
     "occ_run": {
         "resource": "energy", "label": "OCC run",
         "buys": "A finished run saved as a work.",
         "outcomes": ["tangible", "shareable"],
         "lands_in": ["occ", "postz"],
-        "free_way": {"label": "Energy regenerates hourly.", "tab": "occ"}},
+        "free_way": {"label": "Energy resets every day.", "tab": "occ"}},
 }
 
 

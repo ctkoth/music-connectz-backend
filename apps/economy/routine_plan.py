@@ -29,7 +29,7 @@ from .superset_table import TABLE
 
 PLAN_CAVEAT = ("Plan: how closely this routine, as written, follows its goal's prescription and puts big lifts first, "
                "out of 10 — each check is listed with the lift that decided it. It says nothing about how well you have "
-               "trained; Thorough is that, and it comes from your logged sessions.")
+               "trained; Brolic is that, and it comes from your logged sessions.")
 SETS_SLACK = 1
 LABELS = {
     "reps": "Reps match the goal",

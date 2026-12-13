@@ -429,6 +429,12 @@ class MeView(APIView):
             request.user.refresh_from_db()
         except Exception:
             pass
+        # Presence: one throttled UPDATE, at most every few minutes (economy/activity.py).
+        try:
+            from apps.economy.activity import touch
+            touch(request.user)
+        except Exception:
+            pass
         data = dict(PublicUserSerializer(request.user).data)
         # The member's OWN hourly Energy rate: the same number passive Energy is paid at. It is added here, on the
         # self view, and not on PublicUserSerializer, which every member card and search row is built from.
@@ -547,7 +553,7 @@ class MeView(APIView):
             changed.append("personality")
         # Popular-site profile fields — one cleaner, shared with ProfileView.
         from apps.economy.social import clean_profile_field
-        for f in ("pronouns", "headline", "genres", "influences", "gear",
+        for f in ("pronouns", "headline", "status", "genres", "influences", "gear",
                   "label", "timezone", "pinned_post_id", "cover_url"):
             if f in data:
                 setattr(p, f, clean_profile_field(f, data[f]))

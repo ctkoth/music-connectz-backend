@@ -150,13 +150,27 @@ UNLIMITED_CHARS = 10 ** 9
 # deliver it.
 #
 # `coach_opus_monthly` is how many Opus-written coach takes a month a plan INCLUDES (a rolling 30 days; Corey's call, a recommendation
-# at the time). Opus is otherwise paid for at what it costs (ENGINE_PROMPTZ, ~4.8c a take), and the free daily prompts never cover it.
+# at the time). Opus is otherwise paid for in PromptZ (ENGINE_PROMPTZ, 3 PromptZ against ~4.8c a take), and the free daily prompts never cover it.
 # Free 0 (Free cannot pick Opus at all), Premium 5, StatZ 12. A take counts only when Opus really WROTE the answer; one that falls back
 # to a plain run, or fails, is not counted. Worst case to the platform: 5 x ~4.8c = ~24c a Premium member, 12 x ~4.8c = ~58c on StatZ.
 #
 # `daw_pitch_tenths` is how far a PART of a semitone may go on a track or clip, in tenths so no float is stored: Free 3 (±0.3),
 # Premium 6 (±0.6), StatZ 12 (±1.2) — Corey's numbers read as decimals. Whole semitones are never limited by it (the range is
 # `imagez_layers`). It says how FAR a nudge may go, never whether one may be made.
+#
+# StatZ is UNLIMITED (`None`) on every count that costs the platform nothing to serve (Corey, Nov 2026: "give StatZ unlimited for
+# features that don't cost me anything"). That is: `eq_bands`, `split_opens`, `bodiez_float`, `bodiez_autotrim`, `clean_dupe_runs`,
+# `daw_pro_runs`, `daw_pitch_runs`, `daw_pitch_tenths` and `daw_undo_steps` — all of them run on the member's own device or are a count of
+# rows, and none spends ⚡, 🍥, 🏷️ or a provider call. It is NOT done for a count that does cost something (anime shots, Opus takes,
+# FaceZ faces, saved tones, KeyConnectZ clips), and those keep their 12. Free 3 and Premium 6 are unchanged. Each gate already read
+# `None` as unlimited; the engine's own bound still applies where there is one (32 EQ bands).
+#
+# `daw_undo_steps` is how many edits back Undo reaches in a DAW session (the frontend's history, which lives in the open tab only):
+# Free 3, Premium 6, StatZ unlimited (`None`) — Corey's call, Nov 2026, in place of the 100 every plan had. Unlimited because
+# StatZ's number would otherwise be 12 and a deep history is what a long session on the top plan is for. It says how FAR back,
+# never whether: Undo and Redo work at every tier. Nothing stored is lost when it moves, so there is no member "over" it to plan
+# for; the oldest steps simply fall off the back as new edits are made. The frontend gives "unlimited" its own bound (the engine's,
+# as for tracks), so a session cannot grow without end. The owner's tier is unlimited too.
 #
 # `daw_pro_runs` is how many times a day (a rolling 24 hours) a member may run one of Arsenal's Pro Tools edits that print or
 # rebuild audio: Consolidate, Freeze, Commit, Crossfade, Cut at hits, and a change of a track's pitch. Corey's call: the same
@@ -196,11 +210,11 @@ UNLIMITED_CHARS = 10 ** 9
 # finished (a cancelled or failed one costs nothing), and `cleandupes.py` serves the number before the button is pressed.
 TIER_LIMITS = {
     TIER_FREE: {"char_limit": 400, "upload_mb": 100, "storage_mb": 500, "embeds_per_post": 3,
-                "widgets_open": 4, "custom_groups": 1, "soundcloud_import": 10, "profile_links": 25,
-                "imagez_layers": 3, "imagez_fonts": 3, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 3, "glow_colors": 3, "split_opens": 3, "album_songs": 8, "bodiez_float": 3, "bodiez_autotrim": 3, "clean_modes": 1, "clean_dupe_runs": 3, "daw_pro_runs": 3, "daw_pitch_tenths": 3, "daw_pitch_runs": 3, "coach_opus_monthly": 0},
-    TIER_PREMIUM: {"char_limit": 1500, "upload_mb": 1024, "storage_mb": 5120, "embeds_per_post": 15,
-                   "widgets_open": 12, "custom_groups": 5, "soundcloud_import": 25, "profile_links": 100,
-                   "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 6, "glow_colors": 6, "split_opens": 6, "album_songs": 11, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 2, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 6, "daw_pitch_runs": 6, "coach_opus_monthly": 5},
+                "widgets_open": 3, "custom_groups": 3, "soundcloud_import": 10, "profile_links": 25,
+                "imagez_layers": 3, "imagez_fonts": 3, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 3, "glow_colors": 3, "split_opens": 3, "album_songs": 8, "bodiez_float": 3, "bodiez_autotrim": 3, "clean_modes": 1, "clean_dupe_runs": 3, "daw_pro_runs": 3, "daw_pitch_tenths": 3, "daw_pitch_runs": 3, "daw_undo_steps": 3, "coach_opus_monthly": 0, "parcel_templates": 3, "parcel_groups": 3, "journals": 3, "journal_templates": 3},
+    TIER_PREMIUM: {"char_limit": 1500, "upload_mb": 1024, "storage_mb": 5120, "embeds_per_post": 6,
+                   "widgets_open": 6, "custom_groups": 6, "soundcloud_import": 25, "profile_links": 100,
+                   "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 6, "glow_colors": 6, "split_opens": 6, "album_songs": 11, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 2, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 6, "daw_pitch_runs": 6, "daw_undo_steps": 6, "coach_opus_monthly": 5, "parcel_templates": 6, "parcel_groups": 6, "journals": 6, "journal_templates": 6},
     # StatZ writes without a character cap (Corey's call). It was 5,000 for a
     # day; nothing was lost either way, since the cap is applied on write.
     #
@@ -209,8 +223,8 @@ TIER_LIMITS = {
     # exists for; and a NUMBER that stays, where StatZ already held a count above Premium's. Those are recommendations
     # for Nov 2026, each reversible in one line.
     # Units (characters, MB, storage) are not counts and were never part of the 12.
-    #   widgets_open 40        12 would tie Premium's 12, and a tie is no ladder.
-    #   embeds_per_post 999    12 would sit below Premium's 15. 999 stays as it was.
+    #   (Dec 2026: widgets_open, custom_groups and embeds_per_post joined the rung, 3 / 6 / 12. Corey: "everything".
+    #   Each only ever refuses a NEW widget, group or embed; a post with 15 embeds keeps them.)
     #   profile_links None     12 would sit below Premium's 100 (see the note above).
     #   soundcloud_import None 12 would sit below Premium's 25.
     #   imagez_layers None     the DAW's track count; a real session passes twelve.
@@ -219,13 +233,13 @@ TIER_LIMITS = {
     #   anime_shots None       a MovieZ scene is about sixty shots; twelve would be 96 seconds.
     #   clean_modes None       there are three ways to choose; 12 would be a false number.
     #   glow_colors None       the palette has 12 colours; a fixed 12 would lock a 13th colour added later.
-    TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 999,
-                 "widgets_open": 40, "custom_groups": 12, "soundcloud_import": None, "profile_links": None,
-                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": 12, "glow_colors": None, "split_opens": 12, "album_songs": None, "bodiez_float": 12, "bodiez_autotrim": 12, "clean_modes": None, "clean_dupe_runs": 12, "daw_pro_runs": 12, "daw_pitch_tenths": 12, "daw_pitch_runs": 12, "coach_opus_monthly": 12},
+    TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 12,
+                 "widgets_open": 12, "custom_groups": 12, "soundcloud_import": None, "profile_links": None,
+                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": 12, "parcel_templates": 12, "parcel_groups": 12, "journals": 12, "journal_templates": 12},
     # Owner god-mode: effectively unlimited.
     TIER_DEBUG: {"char_limit": UNLIMITED_CHARS, "upload_mb": 1048576, "storage_mb": 10485760, "embeds_per_post": 999,
                  "widgets_open": 999, "custom_groups": 999, "soundcloud_import": None, "profile_links": 999,
-                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": None, "tone_presets": None, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "coach_opus_monthly": None},
+                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": None, "tone_presets": None, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": None, "parcel_templates": None, "parcel_groups": None, "journals": None, "journal_templates": None},
 }
 
 
@@ -416,9 +430,10 @@ WRITER_BRIEF_CHARS = {
 # member over a ceiling keeps everything they wrote.
 # Writing voices of a member's own (VoiceZ). Corey: Premium or StatZ can change the voice from Corey's, and how many
 # is the tier numbers — Premium 6, StatZ 12 (Nov 2026; `VOICES_MAX` is the engine's bound for unlimited, which only the
-# owner's tier holds now). Free writes in Corey's voice and the built-in voices, which are everyone's. A member over a
-# number keeps every voice they wrote and cannot add one.
-CUSTOM_VOICE_LIMITS = {TIER_FREE: 0, TIER_PREMIUM: 6, TIER_STATZ: 12, TIER_DEBUG: None}
+# owner's tier holds now). Free has the four voices we made and may write their own IN PLACE OF some of them: four places
+# in all, so the number 4 here is the ceiling and `voicez.slots_state` is the rule (writing one means giving one of ours
+# up). Paid plans keep all four and add theirs on top. A member over a number keeps every voice they wrote and cannot add one.
+CUSTOM_VOICE_LIMITS = {TIER_FREE: 4, TIER_PREMIUM: 6, TIER_STATZ: 12, TIER_DEBUG: None}
 VOICES_MAX = 50
 
 
@@ -524,6 +539,30 @@ def edit_window_for(tier):
     return EDIT_WINDOW_SECONDS.get(tier, EDIT_WINDOW_SECONDS[TIER_FREE])
 
 
+# How long a sent message can still be edited: the tier's own number x 10 minutes (Corey, Dec 2026). Free 3 -> 30 minutes,
+# Premium 6 -> 60, StatZ 12 -> 120. The number is the same 3 / 6 / 12 every other ladder uses, so moving it moves
+# this with it, and `test_ladders` style tests read it from here rather than retyping the minutes. This is for MESSAGES:
+# comments, posts and ratings keep EDIT_WINDOW_SECONDS above.
+DM_EDIT_TIER_NUMBER = {TIER_FREE: 3, TIER_PREMIUM: 6}
+DM_EDIT_STATZ_HOURS = 12      # Corey: StatZ edits for twelve hours, not the 120 minutes the number x 10 would give
+DM_EDIT_MINUTES_PER_NUMBER = 10
+# The owner tier has no limit. StatZ gets twelve hours (Corey); every rewrite is kept in edit_history either way.
+DM_EDIT_UNLIMITED = 10 ** 9
+
+
+def dm_edit_window_for(tier):
+    """Seconds a sent message may be edited, by the sender's tier. The owner tier has no limit."""
+    if tier == TIER_DEBUG:
+        return DM_EDIT_UNLIMITED
+    if tier == TIER_STATZ:
+        return DM_EDIT_STATZ_HOURS * 3600
+    return DM_EDIT_TIER_NUMBER.get(tier, DM_EDIT_TIER_NUMBER[TIER_FREE]) * DM_EDIT_MINUTES_PER_NUMBER * 60
+
+
+# Pinned messages in one conversation (what chat apps allow: a few, so a pin still means "this one").
+DM_PIN_MAX = 3
+
+
 # JournalZ — what one entry can carry, by tier.
 #
 # Note what is NOT in here: how far back a member can read their own diary, and
@@ -538,13 +577,15 @@ def edit_window_for(tier):
 # every other member-authored field, so a Premium member gets their 1,500 and a
 # StatZ member writes without a cap.
 JOURNAL_LIMITS = {
-    TIER_FREE: {"attachments": 1, "tags": 5, "people": 3, "per_day": 3},
-    TIER_PREMIUM: {"attachments": 4, "tags": 20, "people": 10, "per_day": 10},
-    # StatZ (Nov 2026): people and entries a day go to 12, from 30 and 50. Attachments stay at 10: an entry
-    # holds at most JOURNAL_MAX_ITEMS (10), so a 12 would be a number nothing could reach. Tags stay at 60,
-    # because 12 would sit below Premium's 20.
-    TIER_STATZ: {"attachments": 10, "tags": 60, "people": 12, "per_day": 12},
-    TIER_DEBUG: {"attachments": 10, "tags": 60, "people": 30, "per_day": 500},
+    # Corey's tier numbers (Dec 2026): all four counts are Free 3 / Premium 6 / StatZ 12, like every other count.
+    # It lowers Premium (tags 20, people 10, entries a day 10) and StatZ (tags 60) and Free's tags (5), so the
+    # rule that makes that safe is in `journalz._edit`: an edit keeps whatever the entry already holds, and a
+    # number only ever refuses a NEW tag, person, attachment or entry.
+    TIER_FREE: {"attachments": 3, "tags": 3, "people": 3, "per_day": 3},
+    TIER_PREMIUM: {"attachments": 6, "tags": 6, "people": 6, "per_day": 6},
+    TIER_STATZ: {"attachments": 12, "tags": 12, "people": 12, "per_day": 12},
+    # The owner keeps the old generous numbers where they were above 12; attachments follow the engine's bound.
+    TIER_DEBUG: {"attachments": 12, "tags": 60, "people": 30, "per_day": 500},
 }
 
 
@@ -603,9 +644,14 @@ AI_TASK_PROMPTZ = 1
 # 1 PromptZ is about 0.8¢ (PROMPTZ_BONUS). The numbers are recommendations, reversible here (video also by env).
 VIDEO_CLIP_PROMPTZ = 250          # one ~8 s Veo clip: Google charges very roughly $1-6; 250 PromptZ is about $2.00
 IMAGE_PROMPTZ = 5                 # one generated picture: about 4¢ to make; 5 PromptZ is about 4¢
-# The coach's dearer engines are paid at about what one take costs on them, and the free daily prompts do not
-# cover them (Haiku and Sonnet still are). Opus ~4.8¢ a typical take, Fable ~9.6¢.
-ENGINE_PROMPTZ = {"opus": 6, "fable": 12}
+# What one AI run costs on each Claude engine, in PromptZ (Corey, Dec 2026): Haiku 1, Sonnet 2, Opus 3, Fable 4.
+# The ⚡ a run takes follows the same ladder (models.AI_ENERGY_BASE), so a dearer engine costs more of both.
+# This is a SUBSIDY on the dear end by design: 1 PromptZ is about 0.8¢, so Opus (~4.8¢ a typical coach take) is
+# priced at ~2.4¢ and Fable (~9.6¢) at ~3.2¢. Reversible here, in one line each.
+ENGINE_PROMPTZ = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}
+# The engines a free daily prompt never covers: they are paid in PromptZ (or an included Opus take). Haiku and
+# Sonnet are the ones a free prompt still pays for, one prompt per run whatever its PromptZ price.
+ENGINES_NOT_FREE = ("opus", "fable")
 
 
 def engine_cost(engine):
@@ -685,6 +731,19 @@ assert FOUNDING_MONTH_CENTS > PREMIUM_MONTH_CENTS and FOUNDING_YEAR_CENTS > PREM
 assert FOUNDING_PRICE_CENTS > PREMIUM_YEAR_CENTS, "The founding lifetime seat undercuts a year of Premium."
 
 
+# SpinaZ pays for a membership too (Corey, Dec 2026): 100 🍥 = $1, which is the 1¢-a-🍥 valuation
+# the rest of the economy is already read in. A 🍥 purchase buys a FIXED PERIOD, never a recurring
+# charge: a month is 30 days and a year is 365. Lifetime is forever, as it is on a card.
+SPINAZ_PER_DOLLAR = 100
+SPINAZ_PERIOD_DAYS = {"month": 30, "year": 365}
+
+
+def spinaz_for_cents(cents):
+    """What a cash price costs in 🍥 at the one rate. Rounded UP, so a price that is not a whole number
+    of 🍥 is never rounded in the member's favour at the platform's expense."""
+    return -(-int(cents) * SPINAZ_PER_DOLLAR // 100)
+
+
 def tier_year_cents():
     """What each public tier costs a year, in cents — the annual half of
     `tier_month_cents`, so no screen types "$90/yr"."""
@@ -740,7 +799,7 @@ def ai_cost(model):
 AI_MODELS = {
     "haiku": {
         "id": "claude-haiku-5-5", "name": "Haiku", "emoji": "⚡",
-        "tier": TIER_FREE, "cost_cents": AI_TASK_PROMPTZ,
+        "tier": TIER_FREE, "cost_cents": ENGINE_PROMPTZ["haiku"],
         "in_cents_mtok": 10, "out_cents_mtok": 50,         # $0.10 / $0.50
         "effort": True, "task_budget": True,
         "short": {"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}},
@@ -748,21 +807,21 @@ AI_MODELS = {
     },
     "sonnet": {
         "id": "claude-sonnet-5-5", "name": "Sonnet", "emoji": "🎼",
-        "tier": TIER_FREE, "cost_cents": AI_TASK_PROMPTZ,
+        "tier": TIER_FREE, "cost_cents": ENGINE_PROMPTZ["sonnet"],
         "in_cents_mtok": 200, "out_cents_mtok": 1000,      # $2 / $10
         "effort": True, "task_budget": True,
         "blurb": "The balanced one. Near-flagship work at a fraction of the price.",
     },
     "opus": {
         "id": "claude-opus-5-5", "name": "Opus", "emoji": "🎹",
-        "tier": TIER_PREMIUM, "cost_cents": AI_TASK_PROMPTZ,
+        "tier": TIER_PREMIUM, "cost_cents": ENGINE_PROMPTZ["opus"],
         "in_cents_mtok": 400, "out_cents_mtok": 2000,      # $4 / $20
         "effort": True, "task_budget": True,
         "blurb": "Flagship. Long-horizon work, code, and anything that has to be right.",
     },
     "fable": {
         "id": "claude-fable-5-2", "name": "Fable", "emoji": "📖",
-        "tier": TIER_STATZ, "cost_cents": AI_TASK_PROMPTZ,
+        "tier": TIER_STATZ, "cost_cents": ENGINE_PROMPTZ["fable"],
         "in_cents_mtok": 800, "out_cents_mtok": 4000,      # $8 / $40
         "effort": True, "task_budget": True,
         "blurb": "The most capable model there is. The hardest problems, at the highest price.",
@@ -991,12 +1050,12 @@ def default_ai_model(tier):
     """What a member gets before they choose: the best rung their tier owns.
 
     The best rung the free daily prompts still cover (Sonnet once a tier reaches
-    it): Opus and Fable cost extra PromptZ (ENGINE_PROMPTZ), and a member who never
+    it): Opus and Fable are paid in PromptZ (ENGINES_NOT_FREE), and a member who never
     opened the picker must not start paying for an engine they never chose. Picking
     one is always open to them, at the price shown.
     """
     allowed = ai_models_for(tier)
-    covered = [k for k in allowed if k not in ENGINE_PROMPTZ]
+    covered = [k for k in allowed if k not in ENGINES_NOT_FREE]
     return (covered or allowed or ["haiku"])[-1]
 
 
@@ -1081,17 +1140,17 @@ OCC_IMAGE_TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp")
 OCC_MAX_PATH_CHARS = 200            # "src/apps/BossTake.jsx" and then some
 OCC_MAX_FILE_CHARS = 200_000        # one file; matches modal_sandbox.MAX_SOURCE_CHARS
 OCC_MAX_PROJECT_NAME_CHARS = 80
-# StatZ's 4,000 files and 200 projects are unchanged in Nov 2026: 12 would sit below Premium's 400 and 20.
+# StatZ's 4,000 files stay: files in ONE project are volume, not a count of things made (projects are 3 / 6 / 12).
 OCC_PROJECT_FILES = {               # files per project, by tier
     TIER_FREE: 40,
     TIER_PREMIUM: 400,
     TIER_STATZ: 4_000,
     TIER_DEBUG: 40_000,
 }
-OCC_PROJECTS = {                    # projects per member, by tier
+OCC_PROJECTS = {                    # projects per member, by tier: 3 / 6 / 12 (Corey, Dec 2026); only a NEW one is refused
     TIER_FREE: 3,
-    TIER_PREMIUM: 20,
-    TIER_STATZ: 200,
+    TIER_PREMIUM: 6,
+    TIER_STATZ: 12,
     TIER_DEBUG: 2_000,
 }
 

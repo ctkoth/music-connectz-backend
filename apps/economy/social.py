@@ -4,6 +4,7 @@ Money moves between real users' wallets with the developer tax enforced
 server-side (via pay_between). Attractiveness is a community-aggregated median
 that gates venues, mirroring the collab/battle filter.
 """
+from .owner_moderate import public_history
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from rest_framework import status
@@ -12,6 +13,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import activity
 from .audience import Audience
 from .visibility import can_see, redact
 from .models import (RATING_REWARD_ENERGY, 
@@ -294,7 +296,7 @@ PROFILE_FIELDS = ("display_name", "bio", "location", "gender", "birthday", "sign
                   "nationalities", "regions", "substances", "sober",
                   "attracted_to", "asexual", "traits", "personas", "links",
                   "external_followers", "personality", "religion", "languages",
-                  "pronouns", "headline", "genres", "influences", "gear", "inventory", "label",
+                  "pronouns", "headline", "status", "genres", "influences", "gear", "inventory", "label",
                   "timezone", "pinned_post_id", "cover_url")
 
 
@@ -437,10 +439,13 @@ def clean_profile_field(field, value):
     if field == "birthday":
         # Recomputed below alongside `sign`, so the two cannot disagree.
         return str(value or "").strip()[:10] if isinstance(value, str) else ""
-    if field in ("display_name", "location", "gender", "sign"):
+    if field == "gender":
+        # The column is 24 wide. 120 passed on SQLite and would be a 500 on Postgres (see CLAUDE.md "Testing").
+        return str(value or "").strip()[:24]
+    if field in ("display_name", "location", "sign"):
         return str(value or "")[:120]
-    if field in ("pronouns", "headline", "label", "timezone"):
-        cap = {"pronouns": 24, "headline": 100, "label": 100, "timezone": 48}[field]
+    if field in ("pronouns", "headline", "status", "label", "timezone"):
+        cap = {"pronouns": 24, "headline": 100, "status": 60, "label": 100, "timezone": 48}[field]
         text = " ".join(str(value or "").split())[:cap]
         if field == "timezone":
             import re
@@ -616,6 +621,21 @@ def profile_max_experience(p):
     return best
 
 
+def _card_relationship(p, viewer, b):
+    """`relationship(viewer, member)` for a list card, from the batched follow edges when there are some."""
+    if not viewer or not getattr(viewer, "is_authenticated", False):
+        return {"is_following": False, "follows_me": False, "label": "none"}
+    if viewer.id == p.user_id:
+        return {"is_following": False, "follows_me": False, "label": "self"}
+    edge = b.get("edges", {}).get(p.user_id) if b else None
+    if edge is None:
+        return relationship(viewer, p.user)
+    followers, following = edge
+    i_follow, they_follow = viewer.id in followers, viewer.id in following
+    label = "friends" if (i_follow and they_follow) else "fan" if they_follow else "following" if i_follow else "none"
+    return {"is_following": i_follow, "follows_me": they_follow, "label": label}
+
+
 def _profile_card(p, request=None, badges=None, audience=None, batched=None):
     """Compact card for search results.
 
@@ -671,7 +691,7 @@ def _profile_card(p, request=None, badges=None, audience=None, batched=None):
         "personality_axes": personality_dict(p.personality),
         "religion": p.religion,
         "languages": p.languages,
-        "pronouns": p.pronouns, "headline": p.headline, "genres": p.genres,
+        "pronouns": p.pronouns, "headline": p.headline, "status": p.status, "genres": p.genres,
         "influences": p.influences, "gear": p.gear, "label": p.label,
         # What each piece is WORTH is its own setting (inventory_value); the pieces are not.
         "inventory": inventory_shown(p, viewer, audience),
@@ -700,6 +720,11 @@ def _profile_card(p, request=None, badges=None, audience=None, batched=None):
         # profile is the surface that switch exists to control.
         "badge_title": p.badge_title,
         "badges": worn_badges(p.user, badges),
+        # Coarse recency, never a time (activity.py says why); redacted by the member's own `last_active` setting.
+        "last_active": activity.bucket(p.last_active_at),
+        # How the VIEWER stands with this member, so a list can show Follow / Following / Follow back without a
+        # request per row. From the page's own follow edges when the search batched them (no query), else read.
+        "relationship": _card_relationship(p, viewer, b),
         **follow_counts(p.user, edges=b["edges"].get(p.user_id) if "edges" in b else None),
     }, p, viewer, audience)
 
@@ -749,6 +774,8 @@ def _profile_full(p, request, recheck=False):
         "badges_open_in": "badgez",
         # The best score each coach has given them; redacted below unless their setting lets this viewer see it.
         "coach_best": best_scores(p.user),
+        # Coarse recency, redacted below unless the member's `last_active` setting lets this viewer see it.
+        "last_active": activity.bucket(p.last_active_at),
     })
     # The keys added just above (substances, birthday, location) went on AFTER
     # `_profile_card` ran `redact`, so for anybody who was not the owner they
@@ -893,6 +920,11 @@ def item_kind(item):
     return spec, exists, owner
 
 
+def promoz_hold_minutes():
+    from .promoz import HOLD_MINUTES
+    return HOLD_MINUTES
+
+
 class SocialView(APIView):
     """Cross-user reactions + comments for any item.
 
@@ -927,7 +959,7 @@ class SocialView(APIView):
     def _moods(self, item, user):
         from . import moods
         counts, mine = moods.summary(item, user)
-        return {"list": moods.catalog(), "counts": counts, "mine": mine}
+        return {"list": moods.catalog(), "quick": list(moods.QUICK), "counts": counts, "mine": mine}
 
     def _payload(self, item, request):
         ups = Reaction.objects.filter(item_id=item, value=1).count()
@@ -957,7 +989,10 @@ class SocialView(APIView):
         comments = [
             {"id": c.id, "user": c.user.username, "body": c.body, "at": c.created_at.isoformat(),
              "edited_at": c.edited_at.isoformat() if c.edited_at else None,
-             "edit_history": c.edit_history or [],
+             # An owner's moderation edit is shown as having happened, never with the text it replaced.
+             "edit_history": public_history(c.edit_history),
+             # The last change was the platform owner's (moderation), so it reads as that and not as the author's own edit.
+             "edited_by_owner": bool(c.edit_history and (c.edit_history[-1] or {}).get("by") == "owner"),
              # Up and down on a comment, and this member's own vote. The same
              # Reaction table a post's votes live in, keyed "comment:<id>" —
              # not a second vote model.
@@ -1071,6 +1106,8 @@ class SocialView(APIView):
         item = str((request.data or {}).get("item", "")).strip()[:160]
         if not item:
             return Response({"detail": "item required"}, status=status.HTTP_400_BAD_REQUEST)
+        promo_paid = promo_held = 0  # 🍥 a promoted post paid / is holding for what this call did (see promoz); reported, never assumed
+        promo_why = ""
         if action == "listened":
             # A heartbeat from the player: "I played N more seconds of this".
             # Credited through record_listen, which clamps the claim to the
@@ -1079,9 +1116,15 @@ class SocialView(APIView):
             row = record_listen(request.user, item,
                                 (request.data or {}).get("seconds", 0),
                                 bool((request.data or {}).get("finished")))
+            if row.finished or row.seconds >= 30:
+                from . import promoz
+                from .clientip import client_ip
+                promo_paid = promoz.on_action(request.user, item, "listen", client_ip(request) or "")
             return Response({"item": item, "listened_sec": row.seconds,
                              "finished": row.finished,
-                             "listen_required_sec": LISTEN_REQUIRED_SEC})
+                             "listen_required_sec": LISTEN_REQUIRED_SEC,
+                             # What a promoted post ACTUALLY paid for this heartbeat (🍥), 0 when nothing.
+                             "promo_paid": promo_paid})
         if action == "mood":
             return self._mood(request, item)
         spec, exists, owner = item_kind(item)
@@ -1162,7 +1205,11 @@ class SocialView(APIView):
                         "insufficient": True, "resource": "energy",
                         "cost": {"resource": "energy", "amount": cost},
                     }, status=status.HTTP_402_PAYMENT_REQUIRED)
-                SocialComment.objects.create(user=request.user, item_id=item, body=body)
+                made = SocialComment.objects.create(user=request.user, item_id=item, body=body)
+            from . import promoz
+            from .clientip import client_ip
+            got = promoz.on_action_result(request.user, item, "comment", client_ip(request) or "", len(body), body, made.pk)
+            promo_paid, promo_held, promo_why = got["paid"], got["held"], got["why"]
             self._notify_target(item, "comment", f"@{request.user.username} commented on your post 💬", request.user)
         elif action == "rate":
             try:
@@ -1237,7 +1284,15 @@ class SocialView(APIView):
                     self._rate_skills(item, request.user, score)
             else:
                 return Response({"detail": "score must be 1-10 (or 0 to clear)"}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(self._payload(item, request))
+        out = self._payload(item, request)
+        if promo_paid:
+            out["promo_paid"] = promo_paid
+        if promo_held:
+            out["promo_held"] = promo_held
+            out["promo_hold_minutes"] = promoz_hold_minutes()
+        if promo_why:
+            out["promo_why"] = promo_why
+        return Response(out)
 
 
 class ProfileView(APIView):
@@ -1705,6 +1760,8 @@ class MembersView(APIView):
             "thuro": request.query_params.get("thuro") in ("1", "true"),
             "sexi": request.query_params.get("sexi") in ("1", "true"),
             "thorough": request.query_params.get("thorough") in ("1", "true"),
+            # RankZ: a MINIMUM rung, by key ("decent") or by its floor (7.5). Read from the rung a member wears.
+            "rank": request.query_params.get("rank_min"),
         })
         exp_min, exp_max = num("exp_min"), num("exp_max")  # years-of-experience range
 
@@ -1733,6 +1790,7 @@ class MembersView(APIView):
         # numbers on the card were not, so a 40-member search cost 322
         # queries and VybeZ fires this search from three text inputs.
         card_ids = [p.user_id for p in qs]
+        from . import thoroughz
         from .classz import classes_for
         from .models import Membership, _median, attractiveness_stats, overall_scores
         # The scores carry the count behind each median, so the classes ride the same
@@ -1746,6 +1804,9 @@ class MembersView(APIView):
             "edges": follow_edges_for(card_ids),
             "classes": classes_for(qs, overall=_overall, attract=_attract),
         }
+        # The rung each member WEARS, for the whole page in one query, and only when the search asked for a rank at all.
+        _rank = ({uid: float(m["rating"]) for uid, m in thoroughz.marks_for(card_ids).items()}
+                 if "rank" in gates else {})
         class_skipped = 0
         from .healthz import shared_map
         shared_conditions = shared_map(qs, request.user) if (condition_terms or condition_not) else {}
@@ -1802,10 +1863,16 @@ class MembersView(APIView):
                        for k in substances):
                     continue
             metrics = member_metrics(p, origin)
+            # The shown attractiveness number and the member's own switch are already read for the whole page; hand
+            # them to the gate so an attractiveness range costs no read per member (it was two or three each).
+            metrics._cache["attract"] = batched["attract"].get(p.user_id)
+            metrics._cache["attract_opted_out"] = p.user_id in _hidden
             # The classes are already known for the whole page; hand them to the gate
             # so "ThuroZ only" costs no read per member.
             for _ck in ("thuro", "sexi", "thorough"):
                 metrics._cache[_ck] = _ck in batched["classes"].get(p.user_id, ())
+            if "rank" in gates:
+                metrics._cache["rank"] = _rank.get(p.user_id)
             if gates and failing_gate(metrics, gates):
                 if any(gates.get(k) and not metrics.get(k) for k in ("thuro", "sexi", "thorough")):
                     class_skipped += 1

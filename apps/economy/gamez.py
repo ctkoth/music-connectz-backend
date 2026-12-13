@@ -19,6 +19,7 @@ cap that sells it. A parallel file table would mean game assets quietly didn't.
 the status field. A Play button offered on a status with no file behind it is a
 button that lies.
 """
+from django.db import transaction
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -252,3 +253,73 @@ class GameAssetView(APIView):
             return Response({"detail": "No asset at that path."},
                             status=status.HTTP_404_NOT_FOUND)
         return Response(game_dict(game, request))
+
+
+class GameFromProjectView(APIView):
+    """Make a GameZ game from an OCC project, and say what it will hold first.
+
+    GET  — the project's state, before anything is made: how many files OCC
+           wrote, whether the page a game opens from is there, and the game
+           already made from it, if any. Free, and it changes nothing.
+    POST — make the game. One game per project: a second press returns the game
+           the first one made rather than a copy, and the lock below means two
+           presses at once can't make two either.
+
+    A game made here has no build command, so its files ARE the game (see
+    gamez_build.py): building it is free, and playing it needs nothing else.
+    """
+    permission_classes = [IsAuthenticated]
+    ENTRY = "index.html"
+
+    def _project(self, raw):
+        return (str(raw or "").strip() or "main")[:80]
+
+    def _state(self, request, project):
+        files = OccFile.objects.filter(user=request.user, project=project)
+        count = files.count()
+        has_entry = files.filter(path=self.ENTRY).exists()
+        existing = (Game.objects.filter(user=request.user, project=project)
+                    .order_by("-created_at").first())
+        if count == 0:
+            detail = ("OCC hasn't written anything in this project yet. Build the game "
+                      "in OCC first, then come back here.")
+        elif not has_entry:
+            detail = (f"This project has {count} file(s) but no {self.ENTRY}, the page "
+                      "a game opens from. Ask OCC to add one.")
+        else:
+            detail = (f"{count} file(s), starting from {self.ENTRY}. A game with no build "
+                      "step is free to build.")
+        return {
+            "project": project,
+            "files": count,
+            "entry": self.ENTRY,
+            "has_entry": has_entry,
+            "can_make": count > 0 and has_entry,
+            "existing_game": game_dict(existing, request) if existing else None,
+            "detail": detail,
+        }
+
+    def get(self, request):
+        return Response(self._state(request, self._project(request.query_params.get("project"))))
+
+    def post(self, request):
+        d = request.data or {}
+        project = self._project(d.get("project"))
+        with transaction.atomic():
+            # Lock the member's row so two presses at once queue up rather than
+            # each finding no game and making one.
+            type(request.user).objects.select_for_update().filter(pk=request.user.pk).first()
+            state = self._state(request, project)
+            if state["existing_game"]:
+                return Response({"game": state["existing_game"], "exists": True, "project": project})
+            if not state["can_make"]:
+                return Response({**state, "exists": False}, status=status.HTTP_400_BAD_REQUEST)
+            title = str(d.get("title") or "").strip()[:MAX_TITLE_CHARS] or "My OCC game"
+            genre, subgenre = clean_genre(d.get("genre"), d.get("subgenre"))
+            game = Game.objects.create(
+                user=request.user, title=title, genre=genre, subgenre=subgenre,
+                description=str(d.get("description", ""))[:MAX_DESCRIPTION_CHARS],
+                project=project,
+            )
+        return Response({"game": game_dict(game, request), "exists": False, "project": project},
+                        status=status.HTTP_201_CREATED)

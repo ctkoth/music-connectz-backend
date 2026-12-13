@@ -681,7 +681,7 @@ class CollabDealsView(APIView):
                 failed = failing_gate(member_metrics(profile_for(who), origin), gates)
                 if failed:
                     body = refusal(failed, gates)
-                    body["detail"] = f"@{who.username} is outside this deal's range — {describe(failed, gates)}."
+                    body["detail"] = f"@{who.username} is outside this deal's RequirementZ — {describe(failed, gates)}."
                     body["username"] = who.username
                     return Response(body, status=status.HTTP_403_FORBIDDEN)
 

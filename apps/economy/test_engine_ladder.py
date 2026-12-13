@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from apps.economy import coach_think
+from apps.economy import coach_think, opusincluded
 from apps.economy.catalog import AI_MODELS, ai_models_for, default_ai_model
 from apps.economy.crosspost import coach_price
 from apps.economy.deadline import Deadline
@@ -49,6 +49,20 @@ class LadderTests(TestCase):
     def test_a_short_haiku_call_turns_thinking_off_at_low_effort(self):
         # Haiku 5.5 thinks by default and thinking counts against max_tokens; a 300-token reply cannot afford it.
         self.assertEqual(AI_MODELS["haiku"]["short"], {"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}})
+
+    def test_engine_prices_are_one_two_three_four_and_energy_follows(self):
+        from apps.economy.catalog import engine_cost
+        from apps.economy.models import AI_ENERGY_BASE
+        order = ("haiku", "sonnet", "opus", "fable")
+        self.assertEqual([engine_cost(k) for k in order], [1, 2, 3, 4])
+        self.assertEqual([AI_MODELS[k]["cost_cents"] for k in order], [1, 2, 3, 4])
+        self.assertEqual([AI_ENERGY_BASE[k] for k in order], [1, 2, 3, 4])
+
+    def test_a_tier_reaches_no_engine_above_its_own(self):
+        from apps.economy.catalog import ai_models_for
+        self.assertEqual(ai_models_for(TIER_FREE), ["haiku", "sonnet"])
+        self.assertEqual(ai_models_for(TIER_PREMIUM), ["haiku", "sonnet", "opus"])
+        self.assertEqual(ai_models_for(TIER_STATZ), ["haiku", "sonnet", "opus", "fable"])
 
     def test_the_free_daily_prompt_covers_every_engine_but_fable(self):
         self.assertEqual([daily_prompt_covers(1, k) for k in ("haiku", "sonnet", "opus", "fable")],
@@ -105,9 +119,20 @@ class PriceBeforeThePressTests(TestCase):
         self.assertEqual(z["engine"]["key"], "fable")
         self.assertFalse(z["free_today"])
         self.assertEqual(p["engine"]["key"], "opus")
-        self.assertFalse(p["free_today"])
+        # Premium includes five Opus-written takes a month (opusincluded), so the first of them is free today.
+        self.assertTrue(p["free_today"])
+        self.assertGreater(p["opus_included"]["left"], 0)
         self.assertEqual(d["engine"]["key"], "sonnet")
         self.assertTrue(d["free_today"])
+
+    def test_an_opus_take_is_paid_once_the_monthly_inclusion_is_used(self):
+        u = member("pu", TIER_PREMIUM, pick="opus")
+        for _ in range(opusincluded.cap_for(u)):
+            opusincluded.record(u)
+        with patch.dict(os.environ, KEY):
+            p = coach_price(u)
+        self.assertFalse(p["free_today"])
+        self.assertEqual(p["opus_included"]["left"], 0)
 
     def test_with_no_key_there_is_no_second_pass_to_price(self):
         with patch.dict(os.environ, {}, clear=False):

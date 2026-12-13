@@ -11,6 +11,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower
 from django.dispatch import receiver
 from django.utils import timezone
 
@@ -94,6 +95,9 @@ class Membership(models.Model):
     last_paid_at = models.DateTimeField(null=True, blank=True)
     last_payment_ref = models.CharField(max_length=64, blank=True, default="")   # PaymentIntent or Subscription id
     last_payment_kind = models.CharField(max_length=16, blank=True, default="")  # lifetime | year | month
+    # A tier bought with 🍥 runs to a date and is not billed again. Null means "not a 🍥 period": a card
+    # subscription, a lifetime seat, or Free. `membership_for` puts the member back on Free once it passes.
+    tier_until = models.DateTimeField(null=True, blank=True, db_index=True)
 
     @property
     def dev_tax_rate(self):
@@ -234,6 +238,9 @@ class Transaction(models.Model):
     # that opens on the wrong screen, and the rule about not asserting what you
     # only inferred applies to navigation as much as to errors.
     app_key = models.CharField(max_length=24, blank=True, default="")
+    # True for ⚡ that was EARNED by doing something repeatable (a rating, a vote, a link visit...). It is what the
+    # shared daily ceiling counts, so a reset, a refund or a one-off reward never uses it up.
+    earned = models.BooleanField(default=False)
     target = models.CharField(max_length=60, blank=True, default="")
     # What this spend BOUGHT, as "<kind>:<id>" ("take:123", "sentence:45"). A
     # credit that leaves and buys nothing the ledger can point at is a fee; with
@@ -552,7 +559,23 @@ def membership_for(user):
     # Owner/staff default to StatZ on first touch (their editable god-mode is the
     # separate "debug" tier they can switch into from MembershipZ).
     default = TIER_STATZ if (user and (user.is_superuser or user.is_staff)) else TIER_FREE
-    return Membership.objects.get_or_create(user=user, defaults={"tier": default})[0]
+    m = Membership.objects.get_or_create(user=user, defaults={"tier": default})[0]
+    if m.tier_until and not m.lifetime and m.tier_until <= timezone.now():
+        lapse_spinaz_period(m)
+    return m
+
+
+def lapse_spinaz_period(m):
+    """A 🍥-bought period has run out: back to Free. A conditional update on the date, so two requests racing
+    over the same lapse do it once, and a renewal that landed in between is never undone. Founding stays — a
+    seat is a seat, as it already is when a card subscription ends."""
+    moved = Membership.objects.filter(pk=m.pk, tier_until=m.tier_until, lifetime=False).update(
+        tier=TIER_FREE, tier_until=None, updated_at=timezone.now())
+    if moved:
+        m.tier, m.tier_until = TIER_FREE, None
+    else:
+        m.refresh_from_db()
+    return bool(moved)
 
 
 def founding_status():
@@ -805,9 +828,9 @@ def daily_prompt_covers(cost_cents, engine=None):
     """
     if not 0 < int(cost_cents or 0) <= DAILY_PROMPT_MAX_CENTS:
         return False
-    from .catalog import ENGINE_PROMPTZ
-    if str(engine or "").lower() in ENGINE_PROMPTZ:
-        return False          # Opus and Fable are paid at what they cost; the free prompts are for Haiku and Sonnet
+    from .catalog import ENGINES_NOT_FREE
+    if str(engine or "").lower() in ENGINES_NOT_FREE:
+        return False          # Opus and Fable are paid in PromptZ; the free prompts are for Haiku and Sonnet
     if engine:
         from .catalog import engine_typical_cents
         typical = engine_typical_cents(engine)
@@ -896,7 +919,7 @@ def is_platform_owner(user):
 # coach, the writer) is base 1, i.e. exactly the tier's number. Taken UP TO what the
 # member holds, never refused for it: a tier says how much, never whether, and ⚡
 # regenerates at a floor for everybody.
-AI_ENERGY_BASE = {"haiku": 1, "sonnet": 2, "opus": 4, "fable": 8}
+AI_ENERGY_BASE = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}   # the same ladder as the PromptZ price (catalog.ENGINE_PROMPTZ)
 AI_ENERGY_PER_PROMPT = {"free": 10, "premium": 6, "statz": 4, "debug": 4}
 # Corey set 4000 / 400 / 40 and then applied the audit's recommendation. 4000 was ~83
 # days of Free regeneration (ENERGY_FLOOR_PER_HOUR 2), so one prompt emptied any Free
@@ -1164,6 +1187,9 @@ class Profile(models.Model):
     (sign, regions, gender, sober, attracted_to) let search match on metrics;
     the JSON fields carry the full display data."""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mcz_profile")
+    # When the member last loaded the app (activity.py). Shown to others only as a coarse bucket, never a time, and only
+    # if the member's `last_active` visibility setting lets that viewer see it.
+    last_active_at = models.DateTimeField(null=True, blank=True)
     avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)  # profile picture
     display_name = models.CharField(max_length=80, blank=True, default="")
     # Which marketplaces the coach's gear advice links to, a StatZ choice:
@@ -1195,6 +1221,8 @@ class Profile(models.Model):
     # One CharField rather than four booleans because it is one answer a
     # member gives once, and because the filter reads it as a whole.
     personality = models.CharField(max_length=4, blank=True, default="", db_index=True)
+    # Read receipts for messages. Reciprocal, as on WhatsApp: turn it off and you neither show "Seen" to others nor see it.
+    dm_read_receipts = models.BooleanField(default=True)
     # "Who can reach me": the five range gates applied to messages and calls
     # sent TO this member. Empty = everyone, which is the default.
     contact_gates = models.JSONField(default=dict, blank=True)
@@ -1304,6 +1332,8 @@ class Profile(models.Model):
     # them is a measurement and none moves a rating.
     pronouns = models.CharField(max_length=24, blank=True, default="")
     headline = models.CharField(max_length=100, blank=True, default="")
+    # What the member is up to right now, one short line the member writes and changes whenever. Declared, never inferred.
+    status = models.CharField(max_length=60, blank=True, default="")
     genres = models.JSONField(default=list, blank=True)
     influences = models.JSONField(default=list, blank=True)
     gear = models.JSONField(default=list, blank=True)
@@ -1759,6 +1789,22 @@ def post_interaction_block(item_id, user, kind):
                         "listen_required_sec": LISTEN_REQUIRED_SEC, "listened_sec": got}
         return None
 
+    # part:<id> — one part of a track. Rated by people OUTSIDE the credits (money follows these), and it asks for the same
+    # listen and the same unlock the track does, so it hands the rest to the post's own rules.
+    if item_id.startswith("part:"):
+        if kind != "rate":
+            return {"detail": "Comment on the track itself; parts are rated."}
+        # Not a registered item kind (those are shareable things with a public page, and a part has none), so
+        # its existence is checked here instead of by `item_kind`.
+        try:
+            part = PostPart.objects.select_related("post__author").get(pk=int(item_id.split(":", 1)[1]))
+        except (ValueError, PostPart.DoesNotExist):
+            return {"detail": "That part isn't here any more."}
+        from .postparts import credited_names
+        if getattr(user, "username", "") in credited_names(part.post):
+            return {"detail": "You're credited on this track, so you can't rate its parts. The room does."}
+        return post_interaction_block(f"post:{part.post_id}", user, kind)
+
     if not item_id.startswith("post:"):
         return None
     try:
@@ -1843,6 +1889,12 @@ class Post(models.Model):
     # on the way in, so every post in the app is genreless and ChartZ has
     # nothing to slice by.
     genre = models.CharField(max_length=40, blank=True, default="")
+    # What the artist says the piece FEELS like (songmoods.py): up to three of the fifty moods, packed as "|cozy|fire|".
+    # A declaration, never inferred, and it moves no rating, ranking, royalty or price.
+    moods = models.CharField(max_length=48, blank=True, default="")
+    # The poster says this is somebody else's work. It then carries a disclaimer, shows no coach score as the poster's, and
+    # earns the poster nothing as author (see postz.NOT_MINE_POST_DISCLAIMER). A declaration, reversible.
+    not_mine = models.BooleanField(default=False)
     # 🆓 Freestyle — off the top, unwritten. Deliberately NOT a genre: a
     # freestyle is a way of making the thing, not a kind of music, so a freestyle
     # Trap verse and a freestyle Jazz solo are both freestyles and both keep
@@ -1961,7 +2013,7 @@ class PostSale(models.Model):
 
 class DailySubmission(models.Model):
     """Counts scored/creator submissions per user per day, for tier daily caps
-    (Free 5 · Premium 15 · StatZ 50)."""
+    (Free 3 · Premium 6 · StatZ 12)."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="daily_submissions")
     day = models.DateField()
     count = models.PositiveIntegerField(default=0)
@@ -1980,12 +2032,9 @@ BATTLE_RATING_THRESHOLD = 5
 # and what the author pays for must never change what counts as good enough.
 COLLAB_RATING_THRESHOLD = 7.0
 
-# Scored or creator submissions a day (Free 5 · Premium 15 · StatZ 50). StatZ is a numeric exception to the
-# Nov 2026 "12 for StatZ" rule: 12 would sit BELOW Premium's 15, and a top tier below the one under it is not a
-# ladder. Free and Premium stay as they were — Corey did not name them. If the whole ladder is to move to the
-# tier numbers (3 / 6 / 12), that is a cut for Premium and StatZ and needs his call; it refuses NEW submissions
-# only, and DailySubmission rows are kept as they are.
-SUBMISSION_DAILY_CAP = {"free": 5, "premium": 15, "statz": 50}
+# Scored or creator submissions a day: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026: the tier numbers, everywhere;
+# it was 5 / 15 / 50). It refuses NEW submissions only, and DailySubmission rows are kept as they are.
+SUBMISSION_DAILY_CAP = {"free": 3, "premium": 6, "statz": 12}
 
 
 def post_collab_threshold(post):
@@ -2194,6 +2243,37 @@ def award_energy(user, amount, note="", *, app_key="", target="", visibility="")
     return new
 
 
+# The most ⚡ one member can EARN in a UTC day from the repeatable sources (ratings, votes, cold replies, link visits,
+# SoundCloud engagement, comment karma). Each source keeps its own cap too; this one stops them adding up to a faucet.
+# Quests keep their own 150 cap and one-off rewards (onboarding, Lilith milestones) are not counted.
+EARN_ENERGY_DAILY_CEILING = 100
+
+
+def earned_energy_today(user):
+    from django.db.models import Sum
+    start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return Transaction.objects.filter(user=user, resource=Transaction.RES_ENERGY, earned=True,
+                                      created_at__gte=start).aggregate(n=Sum("amount"))["n"] or 0
+
+
+def earn_energy(user, amount, note="", *, app_key="", target="", visibility=""):
+    """Credit EARNED ⚡, held to the shared daily ceiling. Returns what actually landed (0 when the day's is used)."""
+    amount = int(amount or 0)
+    if not user or amount <= 0:
+        return 0
+    room = max(0, EARN_ENERGY_DAILY_CEILING - earned_energy_today(user))
+    granted = min(amount, room)
+    if granted <= 0:
+        return 0
+    wallet_for(user)
+    _bump_wallet(user, "energy", granted)
+    row = log_resource(user, Transaction.RES_ENERGY, granted, note or "Energy", app_key=app_key, target=target,
+                       visibility=visibility)
+    if row is not None:
+        Transaction.objects.filter(pk=row.pk).update(earned=True)
+    return granted
+
+
 def log_resource(user, resource, amount, note="", *, app_key="", target="", visibility=""):
     """One line in LogZ: what moved, which way, and when.
 
@@ -2327,7 +2407,7 @@ def reward_for_rating(user, what="", visibility="", collab_multiplier=1.0):
     total = RATING_REWARD_ENERGY * multiplier + (w.rating_carry or 0)
     awarded = int(total + 1e-9)
     Wallet.objects.filter(pk=w.pk).update(rating_carry=round(total - awarded, 6))
-    award_energy(user, awarded, note, visibility=visibility)
+    awarded = earn_energy(user, awarded, note, visibility=visibility)
 
     # ZodiacZ — Libra weighs things. This is the one funnel every paying rating
     # goes through, and `paid` is already the count of today's, so the fifth
@@ -2740,6 +2820,10 @@ class VoicePrefs(models.Model):
     # this column keeps its voice. The ids are validated where they are read
     # (voice.resolve), never trusted from here.
     surface_voices = models.JSONField(default=dict, blank=True)
+    # Which of the platform's four characters (Corey, Lilith, Leemy, Polly) this member has added to THEIR voices.
+    # None means all four, which is what every member had before this existed; a list is their own pick, and []
+    # is a member who wants none. It only decides what the pickers OFFER: nothing is taken from anyone.
+    my_characters = models.JSONField(null=True, blank=True, default=None)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
@@ -2775,6 +2859,27 @@ class CustomVoice(models.Model):
 def voice_prefs_for(user):
     prefs, _ = VoicePrefs.objects.get_or_create(user=user)
     return prefs
+
+
+class GuideRewrite(models.Model):
+    """An app's "what it is" card, written once in a member's OWN voice, and kept.
+
+    The platform's four characters are written by hand; a voice a member made cannot be, so the card is reworded by a
+    model, once per app per voice, and the result is kept so it is paid for once and never again. `source` is the plain
+    text that was reworded, so a card whose plain wording later changed is shown plain and offered again; `voice_stamp`
+    is the voice's own `updated_at`, so editing the voice makes the old rewrites stale instead of silently wrong.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="guide_rewrites")
+    voice = models.ForeignKey(CustomVoice, on_delete=models.CASCADE, related_name="guide_rewrites")
+    app_key = models.CharField(max_length=32)
+    voice_stamp = models.CharField(max_length=40)
+    source = models.JSONField(default=dict)
+    text = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["voice", "app_key"], name="guide_rewrite_one_per_app")]
 
 
 # ---- Where an account was made from, and who else was there ----
@@ -2891,15 +2996,56 @@ class Message(models.Model):
     media_url = models.CharField(max_length=500, blank=True, default="")
     media_type = models.CharField(max_length=60, blank=True, default="")  # MIME, e.g. audio/webm
     read = models.BooleanField(default=False, db_index=True)
+    # When the recipient opened it. Only SHOWN to the sender when both people have read receipts on (messages_view._status).
+    read_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     edit_history = models.JSONField(default=list, blank=True)  # [{body, at}] prior versions
+    # Quoting: the message this one answers. SET_NULL, so deleting an account never deletes the other person's words.
+    reply_to = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replies")
+    # Pinned for BOTH people in the conversation (messages_view.DM_PIN_MAX at a time).
+    pinned_at = models.DateTimeField(null=True, blank=True)
+    pinned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="messages_pinned")
 
     class Meta:
         ordering = ("created_at",)
 
 
+class MessageReaction(models.Model):
+    """How one person felt about one message, from the same fifty moods a post uses (moods.py). One each; the same
+    one again clears it. A reaction to a message is a response, never a measurement, and pays nothing."""
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="message_reactions")
+    mood = models.CharField(max_length=12)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("message", "user")
+
+
 # ---- Moderation: report content + block users ----
+class ModerationAction(models.Model):
+    """What the owner did to somebody's content, kept for good.
+
+    A report queue that edits and deletes needs a record that outlives what it acted on: the content is gone or changed,
+    the author was told why, and a later "what happened to my comment" has an answer. `before` is the full earlier
+    content (it is the evidence a report pointed at), `after` what it became, and nothing here is ever deleted by a
+    member's deletion: the user links are SET_NULL so the record survives an account that does not."""
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="moderation_done")
+    target_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="moderation_received")
+    ref = models.CharField(max_length=160, db_index=True)            # "comment:12", "message:5", "post:7", "profile:name"
+    kind = models.CharField(max_length=10)
+    action = models.CharField(max_length=10)                         # edit | delete | dismiss
+    reason = models.CharField(max_length=200, blank=True, default="")
+    before = models.JSONField(default=dict, blank=True)
+    after = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+
 class Report(models.Model):
     """A user report on any item (post, profile, comment…). Owner reviews these."""
     REASONS = [
@@ -3115,45 +3261,43 @@ def energy_rate_per_hour(user, tier=None):
     return int(base * mult)
 
 
-# Being away shouldn't bank Energy forever — it regenerates like mana, it is
-# not a savings account. A member gone a week comes back to a day's worth.
-ENERGY_CATCHUP_HOURS = 24
+# Energy is a DAY'S allowance, use it or lose it, like the free PromptZ: it builds
+# while you are away and does not carry over. Its main job is to discourage spam,
+# and a balance that banks for weeks is a stockpile somebody can spend in one burst.
+ENERGY_RESET_HOURS = 24   # what one day is worth: the hourly rate times this
 
 
 def settle_energy(user):
-    """Pay the passive Energy owed since the last settlement. Returns the wallet.
+    """Reset the wallet to today's Energy, once per UTC day. Returns the wallet.
 
-    `energy_rate_per_hour` has been published on the profile since reach
-    shipped and NOTHING EVER PAID IT — the app stated an hourly rate and the
-    wallet never moved, so every member's passive income was a number on a
-    screen. This is the other half of that promise.
-
-    Whole hours only, with the remainder left on the clock: a member who
-    refreshes every ten minutes must earn exactly what one who refreshes once a
-    day earns. Advancing the clock to `now` would round their partial hour away
-    on every single page load, which is worse than not accruing at all.
+    The day's amount is the hourly rate times 24 (reach and badges still decide
+    it; the tier floor still guarantees it). The first touch of a new day SETS
+    the balance to that amount: what was left from yesterday is gone, and what
+    the day pays is the same whether the member opens the app at 6am or 11pm.
+    A reset is written to LogZ either way, so a balance that jumps always has
+    a line saying why. `energy_accrued_at` is the time of the last reset.
     """
-    from datetime import timedelta
-
     from django.utils import timezone
 
     w = wallet_for(user)
     now = timezone.now()
-    # First ever settlement starts the clock rather than back-paying to signup.
-    if w.energy_accrued_at is None:
-        w.energy_accrued_at = now
-        w.save(update_fields=["energy_accrued_at", "updated_at"])
+    if w.energy_accrued_at is not None and w.energy_accrued_at.date() >= now.date():
         return w
-    hours = int((now - w.energy_accrued_at).total_seconds() // 3600)
-    if hours <= 0:
+    was_unset = w.energy_accrued_at is None
+    target = energy_rate_per_hour(user) * ENERGY_RESET_HOURS
+    # Claim the day first, by a conditional update, so two requests at once reset once.
+    claimed = type(w).objects.filter(pk=w.pk, energy_accrued_at=w.energy_accrued_at).update(energy_accrued_at=now)
+    if not claimed:
+        w.refresh_from_db()
         return w
-    w.energy_accrued_at = w.energy_accrued_at + timedelta(hours=hours)
-    w.save(update_fields=["energy_accrued_at", "updated_at"])
-    granted = energy_rate_per_hour(user) * min(hours, ENERGY_CATCHUP_HOURS)
-    if granted:
-        # Through award_energy so it lands in LogZ. A balance that changes
-        # while you were away, with no line saying why, reads as a bug.
-        award_energy(user, granted, f"Passive Energy — {min(hours, ENERGY_CATCHUP_HOURS)}h at reach")
+    w.refresh_from_db()
+    # The very first settlement ADDS the day to what they arrived with (the welcome Energy), so a bonus is not wiped by
+    # the same call that opens the wallet; every later day resets to the day's amount.
+    first = was_unset
+    delta = target if first else target - (w.energy or 0)
+    if delta:
+        award_energy(user, delta, "New day — Energy reset to today's amount" if delta > 0
+                     else "New day — yesterday's unused Energy expired")
         w.refresh_from_db()
     return w
 
@@ -5121,56 +5265,79 @@ BADGES = {
         "effect_note": "Achievement unlocked.",
         "check": lambda u: _check_multi_craft(u),
     },
-    # ---- the Thorough ladder (thoroughz.py) ----
-    # Five rungs, one held at a time: each check is true at its own rating only,
+    # ---- the RankZ ladder (thoroughz.py; the keys and the module keep their old name, the member reads RankZ) ----
+    # Seven rungs, one held at a time: each check is true at its own rating only,
     # TEMPORARY so the mark falls when the 28-day window empties, and `ladder`
     # so stepping onto the next rung is not announced as the last one lapsing.
     # Emoji are Corey's placeholders; `icon` stays empty until his art lands.
-    # No effect on Energy, SpinaZ or price: a rating that paid would be worth
-    # faking, and this one only shows effort.
+    # Corey's call: each rung pays his royalty formula at its own floor, (score - 5) x 10% (9 / 19 / 25 / 39 / 44 / 49), added
+    # to a credited person's share, and ONLY on a track 5+ outside raters have rated (royaltyfactor.with_badge_bonus).
+    # That gate is the answer to "a rating that paid would be worth faking". Nothing touches Energy, SpinaZ or price.
+    # Acceptable is the first rung (Corey's art: "≥4.9", "average rating") and pays NO bonus: his formula at 4.9 is -1%, and
+    # an achievement must never cost the member who holds it (thoroughz.royalty_bonus_for floors it at zero). Alright (the art
+    # says "≥5.9") is the first rung that pays, +9%, his formula at its floor like every other rung's, and it still waits for 5
+    # outside raters on the track.
+    "acceptable": {
+        "name": "Acceptable", "emoji": "👍", "title": "Acceptable 👍", "gifted": False,
+        "temporary": True, "ladder": "thorough", "icon": "badge_acceptable.png",
+        "desc": "A Brolic rating of 4.9 or more.",
+        "how": "Hold a Brolic rating of 4.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True},
+        "effect_note": "A mark to hold and a next rung to climb to. It pays no royalty bonus; the first rung that does is Alright. It lapses if the 28 days go quiet.",
+        "check": lambda u: _thorough_is(u, "acceptable"),
+    },
+    "alright": {
+        "name": "Alright", "emoji": "🆗", "title": "Alright 🆗", "gifted": False,
+        "temporary": True, "ladder": "thorough", "icon": "badge_alright.png",
+        "desc": "A Brolic rating of 5.9 or more.",
+        "how": "Hold a Brolic rating of 5.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 9},
+        "effect_note": "+9% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
+        "check": lambda u: _thorough_is(u, "alright"),
+    },
     "thorough": {
         "name": "Thorough", "emoji": "💯", "title": "Thorough 💯", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_thorough.png",
-        "desc": "You train thoroughly: a Thorough rating above 5.",
-        "how": "Hold a Thorough rating of 6 across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 6.9 or more.",
+        "how": "Hold a Brolic rating of 6.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 19},
+        "effect_note": "+19% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "thorough"),
     },
     "decent": {
         "name": "Decent", "emoji": "🥈", "title": "Decent 🥈", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_decent.png",
-        "desc": "A Thorough rating of 7.",
-        "how": "Hold a Thorough rating of 7 across at least 3 lifts in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 7.5 or more.",
+        "how": "Hold a Brolic rating of 7.5 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 25},
+        "effect_note": "+25% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "decent"),
     },
     "legendary": {
         "name": "Legendary", "emoji": "🥇", "title": "Legendary 🥇", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_legendary.png",
-        "desc": "A Thorough rating of 8.",
-        "how": "Hold a Thorough rating of 8 across at least 3 lifts in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 8.9 or more.",
+        "how": "Hold a Brolic rating of 8.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 39},
+        "effect_note": "+39% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "legendary"),
     },
     "supreme": {
         "name": "Supreme", "emoji": "🌟", "title": "Supreme 🌟", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_supreme.png",
-        "desc": "A Thorough rating of 9.",
-        "how": "Hold a Thorough rating of 9 across at least 3 lifts in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 9.4 or more.",
+        "how": "Hold a Brolic rating of 9.4 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 44},
+        "effect_note": "+44% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "supreme"),
     },
     "perfect": {
         "name": "Perfect", "emoji": "💎", "title": "Perfect 💎", "gifted": False,
         "temporary": True, "ladder": "thorough", "icon": "badge_perfect.png",
-        "desc": "A Thorough rating of 10.",
-        "how": "Hold a Thorough rating of 10 across at least 3 lifts in the last 28 days.",
-        "effects": {"achievement": True},
-        "effect_note": "A mark of effort — no payout. It lapses if the 28 days go quiet.",
+        "desc": "A Brolic rating of 9.9 or more.",
+        "how": "Hold a Brolic rating of 9.9 or more across at least 3 lifts, from finished BodieZ sessions in the last 28 days.",
+        "effects": {"achievement": True, "royalty_bonus_pct": 49},
+        "effect_note": "+49% on your track royalties, on any track 5 or more people outside the credits have rated. It lapses if the 28 days go quiet.",
         "check": lambda u: _thorough_is(u, "perfect"),
     },
 }
@@ -5180,6 +5347,11 @@ BADGES = {
 # reader of BADGES — the catalogue, recheck, worn chips — sees one list.
 from .badgez_wave import specs as _wave_specs  # noqa: E402
 BADGES.update(_wave_specs())
+
+# PersonalitieZ: one badge per declared type (badgez_personalities.py). A declaration, never
+# a score — it pays nothing and is exactly as private as the personality field.
+from .badgez_personalities import specs as _personality_specs  # noqa: E402
+BADGES.update(_personality_specs())
 
 
 class Badge(models.Model):
@@ -5306,7 +5478,7 @@ def recheck_badges(user):
     seat is a thing that HAPPENED; no later state undoes it.
     """
     # One fresh reading per recheck, never a stale one from an earlier call.
-    for attr in ("_thorough_key", "_hot_counts", "_royalty_reading"):
+    for attr in ("_thorough_key", "_hot_counts", "_royalty_reading", "_personality_code"):
         setattr(user, attr, None)
     have = {b.key for b in Badge.objects.filter(user=user)}
     won, lost = [], []
@@ -5327,8 +5499,10 @@ def recheck_badges(user):
         if passes and key not in have:
             grant_badge(user, key)
             won.append(key)
-        elif not passes and key in have and spec.get("temporary"):
-            if revoke_badge(user, key, quiet=spec.get("ladder") in on_ladder):
+        elif not passes and key in have and (spec.get("temporary") or spec.get("declared")):
+            # A `declared` badge (PersonalitieZ) follows what the member SAYS, so one that comes
+            # down was changed by them, not lapsed: never announced as a lapse.
+            if revoke_badge(user, key, quiet=spec.get("ladder") in on_ladder or bool(spec.get("declared"))):
                 lost.append(key)
     return won
 
@@ -5420,6 +5594,26 @@ class PostContributor(models.Model):
         indexes = [models.Index(fields=["user"])]
 
 
+class PostPart(models.Model):
+    """A named part of a track (Verse 1, Chorus, Bridge) that is rated, and paid, on its own.
+
+    The author declares the parts and who made each one; listeners rate a part as `part:<id>` through the same rating
+    path as a post. A track's royalty pot is split across its parts by length (equally when any part has no times), each
+    part's pot moves by ITS OWN outside rating (`royaltyfactor.curve`, gated on `MIN_RATERS` outsiders), and a part's pot
+    goes to the people credited on that part. See `postparts.py`."""
+    post = models.ForeignKey("Post", on_delete=models.CASCADE, related_name="parts")
+    position = models.PositiveSmallIntegerField(default=0)
+    name = models.CharField(max_length=60)
+    start_s = models.FloatField(null=True, blank=True)
+    end_s = models.FloatField(null=True, blank=True)
+    credits = models.JSONField(default=list, blank=True)       # usernames who made THIS part
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("post", "position")
+        ordering = ["position"]
+
+
 class CollabParticipant(models.Model):
     """A real row per person on a deal.
 
@@ -5508,6 +5702,28 @@ def _sync_collab_participants(sender, instance, created, update_fields=None, **k
         sync_participants(instance)
     except Exception:                                    # noqa: BLE001
         logger.exception("collab: could not sync participants for deal %s", instance.pk)
+
+
+@receiver(models.signals.post_save, sender=Profile)
+def _sync_personality_badge(sender, instance, created, update_fields=None, **kwargs):
+    """Keep the PersonalitieZ badge saying what the member's declaration says.
+
+    Derived, so no call site can forget it: `Profile.personality` has four writers (the profile
+    POST, `/api/auth/me/`, the questionnaire and the signup carry-over) and a fifth would have
+    to remember too. Guarded on `update_fields` like the deal signal above — a save that does not
+    name `personality` cannot have changed it — and a brand-new blank profile has nothing to
+    sync. Swallowed: a medal must never be the reason a profile save fails, and
+    `recheck_badges` heals any drift the next time the profile is read.
+    """
+    if update_fields is not None and "personality" not in update_fields:
+        return
+    if created and not instance.personality:
+        return
+    try:
+        from .badgez_personalities import sync
+        sync(instance.user, code=instance.personality if instance.personality else "")
+    except Exception:                                    # noqa: BLE001
+        logger.exception("badgez: could not sync the personality badge for profile %s", instance.pk)
 
 
 class SkillRating(models.Model):
@@ -6028,7 +6244,51 @@ JOURNAL_MOOD_KEYS = [k for k, _ in JOURNAL_MOODS]
 # JSON columns so a client bug can't write a megabyte of tags.
 JOURNAL_MAX_TAGS = 60
 JOURNAL_MAX_PEOPLE = 30
-JOURNAL_MAX_ITEMS = 10
+JOURNAL_MAX_ITEMS = 12  # StatZ's attachments on an entry (Corey's 12); was 10 while StatZ held 10
+
+
+class Journal(models.Model):
+    """A named journal beside the member's main one (`journals`: Free 3, Premium 6, StatZ 12).
+
+    The MAIN journal is not a row: an entry with no `journal` is in it, which is why existing entries needed
+    no backfill and why deleting a journal can put its entries back there rather than destroy them. A journal
+    is a way to FILE entries and says nothing about who may read them: visibility stays per entry, private by
+    default, so making a journal can never widen anything.
+    """
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="journals")
+    name = models.CharField(max_length=40)
+    color = models.CharField(max_length=10, default="cyan")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [models.UniqueConstraint(Lower("name"), "owner", name="uniq_journal_name_per_owner")]
+
+    def __str__(self):
+        return f"{self.name} <{self.owner}>"
+
+
+class JournalTemplate(models.Model):
+    """A member's own entry skeleton: a title, some body and tags to start an entry from (`journal_templates`: Free 3,
+    Premium 6, StatZ 12, beside the built-in starters, which are code and never counted).
+
+    It is text the member wrote to write FROM, so it holds no people, place, attachments or visibility: an entry made
+    from it is private like any other, and a template can never widen anything.
+    """
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="journal_templates")
+    name = models.CharField(max_length=40)
+    title = models.CharField(max_length=160, blank=True, default="")
+    body = models.TextField(blank=True, default="")
+    tags = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [models.UniqueConstraint(Lower("name"), "owner", name="uniq_journal_template_name_per_owner")]
+
+    def __str__(self):
+        return f"{self.name} <{self.owner}>"
 
 
 class JournalEntry(models.Model):
@@ -6083,6 +6343,11 @@ class JournalEntry(models.Model):
     # and the post is the copy, never the other way round.
     shared_post = models.ForeignKey("Post", on_delete=models.SET_NULL, null=True,
                                     blank=True, related_name="journal_entries")
+    # Which journal it is filed in; None is the main journal. SET_NULL, so deleting a journal files its entries
+    # back in the main one instead of deleting a member's words.
+    journal = models.ForeignKey("Journal", on_delete=models.SET_NULL, null=True, blank=True, related_name="entries")
+    # The member's own mark that they want to find this one again. Not a rating: nothing reads it but the filter.
+    starred = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
 
@@ -6460,6 +6725,11 @@ class DrillTake(models.Model):
         return f"{self.user} drilled {self.weak_note} (acc {self.accuracy_percent}%)"
 
 
+def default_reminder_times():
+    """Existing habits were reminded once at 6pm; keep that until changed."""
+    return [18]
+
+
 class Habit(models.Model):
     """Daily/weekly habits for members. Converts trial users to active members."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="habits")
@@ -6467,6 +6737,11 @@ class Habit(models.Model):
     app_key = models.CharField(max_length=20, default="singz", help_text="singz, rapz, etc")
     FREQUENCY_CHOICES = [("daily", "Daily"), ("weekly", "Weekly")]
     frequency = models.CharField(max_length=10, choices=FREQUENCY_CHOICES, default="daily")
+    # When to be reminded. weekdays: 0=Mon..6=Sun, empty = every day.
+    # reminder_times: local hours 0-23, one reminder each per day it applies.
+    weekdays = models.JSONField(default=list, blank=True, help_text="0=Mon..6=Sun; empty = every day")
+    reminder_times = models.JSONField(default=default_reminder_times, blank=True,
+                                      help_text="Local hours 0-23 to remind at")
     last_completed = models.DateTimeField(null=True, blank=True, help_text="Last time user marked it done")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -6548,9 +6823,116 @@ class ParcelCampaign(models.Model):
     emailed = models.PositiveIntegerField(default=0)
     post = models.ForeignKey("Post", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Wave 1: a campaign can wait. A draft counts against nothing; a scheduled one holds its place in the week it was
+    # scheduled; `sent_at` is when it actually went (the weekly count reads it). Rows from before this were all sent.
+    STATUSES = ("draft", "scheduled", "sending", "sent")
+    status = models.CharField(max_length=10, default="sent", db_index=True)
+    send_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    sent_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    fail_note = models.CharField(max_length=200, blank=True, default="")
+    # Wave 2: an A/B subject line. Each recipient of the DMs and emails gets A or B by `parcel.variant_of` (a hash
+    # of the campaign and the person, so it is the same answer at send and at results time and stores no per-person
+    # row). `variant_counts` is how many people each one went to; the public post always carries subject A.
+    subject_b = models.CharField(max_length=160, blank=True, default="")
+    variant_counts = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ("-created_at",)
+
+
+class ParcelTemplate(models.Model):
+    """A saved subject + body to start a campaign from. How many is the tier's (`parcel_templates`)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="parcel_templates")
+    name = models.CharField(max_length=60)
+    subject = models.CharField(max_length=160, blank=True, default="")
+    body = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+        unique_together = (("user", "name"),)
+
+
+class ParcelGroup(models.Model):
+    """A sender's own hand-picked list of followers — a label only they see. It is an audience, never a way round
+    consent: a member is reached through it only while they still follow the owner and no block stands. How many
+    is the tier's (`parcel_groups`)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="parcel_groups")
+    name = models.CharField(max_length=40)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name",)
+        unique_together = (("user", "name"),)
+
+
+class ParcelGroupMember(models.Model):
+    group = models.ForeignKey(ParcelGroup, on_delete=models.CASCADE, related_name="members")
+    member = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (("group", "member"),)
+
+
+class ParcelLink(models.Model):
+    """One link in a sent campaign's body. A click goes through it so the sender can see how many PEOPLE clicked."""
+    campaign = models.ForeignKey(ParcelCampaign, on_delete=models.CASCADE, related_name="links")
+    idx = models.PositiveSmallIntegerField()
+    url = models.URLField(max_length=2000)
+
+    class Meta:
+        ordering = ("idx",)
+        unique_together = (("campaign", "idx"),)
+
+
+class ParcelClick(models.Model):
+    """A recipient opened a campaign link. Once per person per link per door; the sender only ever sees counts."""
+    link = models.ForeignKey(ParcelLink, on_delete=models.CASCADE, related_name="clicks")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    via = models.CharField(max_length=7)      # "message" | "email"
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (("link", "recipient", "via"),)
+
+
+class ParcelSequence(models.Model):
+    """Parcel Primate wave 3: a short series of messages that goes to each NEW follower by itself — a welcome now,
+    a follow-up a few days later. It acts for its owner, so it is StatZ's (it rests, kept, without StatZ)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="parcel_sequences")
+    name = models.CharField(max_length=60)
+    trigger = models.CharField(max_length=16, default="new_follower")
+    # [{"day": 0, "subject": "...", "body": "..."}] — `day` counts from the day the person followed.
+    steps = models.JSONField(default=list, blank=True)
+    channels = models.JSONField(default=list, blank=True)       # "message" | "email"
+    enabled = models.BooleanField(default=False)
+    # Only people who followed AFTER this are enrolled: turning a sequence on never reaches back to old followers.
+    enabled_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class ParcelSequenceRun(models.Model):
+    """One person on one sequence. Once per person for life (unique), so unfollowing and following again does not
+    start the welcome over."""
+    sequence = models.ForeignKey(ParcelSequence, on_delete=models.CASCADE, related_name="runs")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    joined_at = models.DateTimeField()                         # when they followed: the clock every step counts from
+    step = models.PositiveSmallIntegerField(default=0)         # the next step to go
+    next_at = models.DateTimeField(null=True, blank=True)
+    state = models.CharField(max_length=8, default="active")   # active | done | stopped
+    stop_reason = models.CharField(max_length=10, blank=True, default="")   # unfollowed | blocked | age | lapsed | asked
+    sent = models.JSONField(default=list, blank=True)          # step indexes that actually went
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (("sequence", "recipient"),)
+        indexes = [models.Index(fields=["state", "next_at"])]
 
 
 class BodieZExerciseManager(models.Manager):
@@ -6839,8 +7221,14 @@ class BodieZRoutine(models.Model):
         ("coach", "Coach-built"),
         ("session", "From a workout"),
         ("trial", "From the trial"),
+        ("shared", "Copied from a member"),
     )
     source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="member")
+    # Shared routines (bodiez_shared.py): when set, other members in the same age group can see and copy it. Opt-in per
+    # routine, cleared by un-sharing. `copied_from` is where a copy came from; the copy count is DERIVED from it (distinct
+    # members), never stored, so it cannot drift. SET_NULL: un-sharing or deleting the original leaves every copy whole.
+    published_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    copied_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="copies")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -6887,6 +7275,12 @@ class BodieZSession(models.Model):
     # Cleaned on every write (`bodiez.clean_pairs`): two distinct lifts, each in at most one pair. Saving the session as
     # a routine turns these into the routine's own adjacent `group` pairs, so a superset made while logging is not lost.
     superset_pairs = models.JSONField(default=list, blank=True)
+    # Today's plan on this session: the drag order, the set targets put over the routine's, and which targets auto-trim
+    # set (`bodiez.clean_plan_state`). On the account so a phone and a laptop open the session as it was left.
+    plan_state = models.JSONField(default=dict, blank=True)
+    # The last time the screen said this open workout was still being used (`ping`) or a change was saved to it.
+    # Idle-end reads it beside the latest logged set (bodiez.close_idle_sessions).
+    last_active_at = models.DateTimeField(null=True, blank=True)
     # When the member chose to keep THIS session running on screen over other apps (`bodiez_float`). Null = never
     # chosen. Set once, by a conditional update, and never cleared: it is the row the tier's daily number counts,
     # and a counter you can reset is not a count. See `bodiez_float.py`.
@@ -6924,6 +7318,10 @@ class BodieZSet(models.Model):
     # logged live, which reads in the order it happened. Without it, dragging an
     # exercise or a set into a new order saved and came back in creation order.
     position = models.PositiveIntegerField(default=0)
+    # "" = a working set; "warmup" / "drop" / "failure" (bodiez.SET_KINDS). A warm-up is left out of
+    # everything that MEASURES (records, Brolic, plan completion, progress, last-time weights) and kept in
+    # the session's totals; drop and failure are labels and count as working sets.
+    kind = models.CharField(max_length=7, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -6996,6 +7394,25 @@ class BodieZWeightLog(models.Model):
 
     def __str__(self):
         return f"{self.user} — {self.weight_kg}kg"
+
+
+class BodieZMeasurement(models.Model):
+    """One tape measurement (bodiez_lifts.py): which part, in centimetres, when. Private to the member, never rated, never
+    compared with anybody, and never turned into a body-fat figure — it is a number a member checks against their own
+    last one. Deleting the account deletes them (CASCADE)."""
+    KINDS = (("waist", "Waist"), ("chest", "Chest"), ("hips", "Hips"), ("neck", "Neck"),
+             ("arm", "Upper arm"), ("forearm", "Forearm"), ("thigh", "Thigh"), ("calf", "Calf"))
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bodiez_measurements")
+    kind = models.CharField(max_length=8, choices=KINDS)
+    cm = models.DecimalField(max_digits=5, decimal_places=1)
+    logged_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-logged_at",)
+        indexes = [models.Index(fields=["user", "kind", "-logged_at"])]
+
+    def __str__(self):
+        return f"{self.user} — {self.kind} {self.cm}cm"
 
 
 # BodieZ's Recovery piece was the one line in the blueprint that had no code
@@ -7492,6 +7909,17 @@ class LilithSponsorship(models.Model):
 # It is also why `instruments._HISTORY_CAVEAT` had to say Consistency, Voice
 # Health and Goal Match "come from your history, not a single clip" and then
 # not serve them. That was the honest refusal. This is the fix.
+class _MyTakes(models.Manager):
+    """The takes a member says are THEIRS. This is the default manager on purpose: every reader of
+    a member's measurements (history, best score, progress, the skill blend, badges, Lilith's
+    verified actions, the month card) goes through `TakeScore.objects`, so leaving a take out of
+    them is one filter in one place instead of a `not_mine=False` in twenty queries somebody will
+    forget in the twenty-first. `TakeScore.everything` is the way back to a left-out take."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(not_mine=False)
+
+
 class TakeScore(models.Model):
     """One coached take, kept.
 
@@ -7557,6 +7985,17 @@ class TakeScore(models.Model):
     source = models.CharField(max_length=16, blank=True, default="")
     ref = models.CharField(max_length=64, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # "Not me": the member says this take is not their own performance (a friend's file, somebody's
+    # video they scored for a feel). A DECLARATION, like every "whose is this", reversible, and it
+    # leaves the take out of everything that measures the member. The row is kept so it can be put back.
+    not_mine = models.BooleanField(default=False, db_index=True)
+    not_mine_at = models.DateTimeField(null=True, blank=True)
+    # The member answered "is this you?" for a take whose heard range was far from their usual: yes. Stops the question
+    # being asked again for this take. It is their word, and changes nothing else about the take.
+    range_ok = models.BooleanField(default=False)
+
+    objects = _MyTakes()
+    everything = models.Manager()
 
     class Meta:
         ordering = ("-created_at",)
@@ -8110,7 +8549,10 @@ class SondayCard(models.Model):
     description = models.TextField(blank=True, default="")
     position = models.IntegerField(default=9999)  # order within column
     color = models.CharField(max_length=20, null=True, blank=True)  # e.g., "red", "blue"
+    start_date = models.DateField(null=True, blank=True)  # the timeline's left end; never after due_date
     due_date = models.DateField(null=True, blank=True)
+    # The board's custom fields: {"<SondayField id>": value}. A person is stored as a user id.
+    field_values = models.JSONField(default=dict, blank=True)
 
     # Cross-pollination: link to external resource
     linked_app_key = models.CharField(max_length=50, null=True, blank=True)
@@ -8190,6 +8632,124 @@ class SondayActivity(models.Model):
     def __str__(self):
         return f"{self.card.title} → {self.action}"
 
+
+
+class SondayField(models.Model):
+    """A column of the board's own: text, number, pick-one, a person, yes/no or a date.
+
+    The kind is fixed once made, because changing it would reinterpret every value already
+    stored. The values live on the card (`SondayCard.field_values`), keyed by this id.
+    """
+
+    board = models.ForeignKey(SondayBoard, on_delete=models.CASCADE, related_name="custom_fields")
+    label = models.CharField(max_length=60)
+    kind = models.CharField(max_length=10)       # text | number | select | person | checkbox | date
+    options = models.JSONField(default=list, blank=True)     # the choices of a pick-one
+    position = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        indexes = [models.Index(fields=["board", "position"])]
+
+    def __str__(self):
+        return f"{self.board.name} · {self.label}"
+
+
+class SondayComment(models.Model):
+    """A note on a card, which may @mention people on the board. Goes with its author."""
+
+    card = models.ForeignKey(SondayCard, on_delete=models.CASCADE, related_name="comments")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sonday_comments")
+    text = models.TextField()
+    mentions = models.JSONField(default=list, blank=True)    # ids of the people who were told
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        indexes = [models.Index(fields=["card", "created_at"])]
+
+    def __str__(self):
+        return f"{self.card.title} · {self.user_id}"
+
+
+class SondayForm(models.Model):
+    """A form on a board: whoever has the link answers it and a card lands in a column (`sonday_forms.py`).
+
+    The questions are a closed list of targets on the card (its title, description, due date or one
+    of the board's own non-person fields), never free-form code. The token is the whole address,
+    so rotating it is how a link that got around is switched off.
+    """
+
+    board = models.ForeignKey(SondayBoard, on_delete=models.CASCADE, related_name="forms")
+    title = models.CharField(max_length=120)
+    intro = models.CharField(max_length=500, blank=True, default="")
+    column = models.ForeignKey(SondayColumn, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    questions = models.JSONField(default=list)          # [{"target": "title"|"description"|"due_date"|"field:<id>", "label", "required"}]
+    token = models.CharField(max_length=32, unique=True)
+    enabled = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+    def __str__(self):
+        return f"{self.board.name} · {self.title}"
+
+
+class SondayFormEntry(models.Model):
+    """One answer sent through a form: who, when, and the card it made. It is what the daily caps count."""
+
+    form = models.ForeignKey(SondayForm, on_delete=models.CASCADE, related_name="entries")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sonday_form_entries")
+    card = models.ForeignKey(SondayCard, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [models.Index(fields=["form", "user", "created_at"]), models.Index(fields=["form", "created_at"])]
+
+
+class SondayAutomation(models.Model):
+    """A board rule: WHEN something happens to a card, DO one thing (`sonday_auto.py`).
+
+    Trigger and action are closed lists, never text a member types. It runs only while
+    the member who made it has StatZ (or the sample); otherwise it rests and says so.
+    """
+
+    board = models.ForeignKey(SondayBoard, on_delete=models.CASCADE, related_name="automations")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                   null=True, related_name="sonday_automations")
+    trigger = models.CharField(max_length=16)          # moved_to | created | due_today | overdue
+    trigger_column = models.ForeignKey(SondayColumn, on_delete=models.CASCADE, null=True, blank=True,
+                                       related_name="+")
+    action = models.CharField(max_length=16)           # notify | move_to | set_color | due_in
+    action_column = models.ForeignKey(SondayColumn, on_delete=models.CASCADE, null=True, blank=True,
+                                      related_name="+")
+    action_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True,
+                                    blank=True, related_name="+")   # notify: null = everyone on the board
+    action_value = models.CharField(max_length=20, blank=True, default="")  # a colour, or days
+    enabled = models.BooleanField(default=True)
+    runs = models.PositiveIntegerField(default=0)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        indexes = [models.Index(fields=["board", "trigger"])]
+
+
+class SondayAutomationRun(models.Model):
+    """One date rule fired for one card on one due date — so it fires once, not every hour."""
+
+    automation = models.ForeignKey(SondayAutomation, on_delete=models.CASCADE, related_name="date_runs")
+    card = models.ForeignKey(SondayCard, on_delete=models.CASCADE, related_name="+")
+    key = models.CharField(max_length=20)               # the due date it fired for
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("automation", "card", "key")]
 
 # ---- Sentence ConnectZ ----
 class SentenceWork(models.Model):
@@ -8329,6 +8889,10 @@ class BudgetLimit(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_limits")
     category = models.CharField(max_length=40)
     monthly_cents = models.PositiveIntegerField()
+    # Rollover (BudgetZ wave 3): what is not used of this limit is added to next month's. `rollover_since` is the first of the month
+    # it was turned on in, so it starts from now and never reaches back into months the member did not ask about.
+    rollover = models.BooleanField(default=False)
+    rollover_since = models.DateField(null=True, blank=True)
 
     class Meta:
         unique_together = ("user", "category")
@@ -8345,6 +8909,47 @@ class BudgetBank(models.Model):
 
     class Meta:
         unique_together = ("user", "stripe_account")
+
+
+class BudgetRule(models.Model):
+    """A bill or a pay that repeats (BudgetZ wave 2). It is a DECLARATION by the member — rent on the 1st, a retainer
+    every Friday — and it makes nothing by itself: a line exists only once the member posts it (or, on StatZ, switches
+    on auto-posting). `day` is the day of the month (1-31) for monthly and the weekday (0 Monday .. 6 Sunday) for weekly."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_rules")
+    kind = models.CharField(max_length=8, default="expense")       # income | expense
+    category = models.CharField(max_length=40, default="Bills")
+    amount_cents = models.PositiveIntegerField()
+    note = models.CharField(max_length=120, blank=True, default="")
+    cadence = models.CharField(max_length=8, default="monthly")    # monthly | weekly
+    day = models.PositiveSmallIntegerField(default=1)
+    starts = models.DateField()
+    ends = models.DateField(null=True, blank=True)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+
+class BudgetRulePost(models.Model):
+    """One occurrence of a rule that has been HANDLED — posted as a line, or skipped. It is the ledger that lets a member
+    delete a posted line and have it stay deleted (the line's own row is gone, this one is not), and keeps one occurrence
+    from ever being posted twice."""
+
+    rule = models.ForeignKey(BudgetRule, on_delete=models.CASCADE, related_name="handled")
+    on = models.DateField()
+    skipped = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("rule", "on")
+
+
+class BudgetPrefs(models.Model):
+    """BudgetZ settings: only `auto_post` so far — a StatZ member lets due rule lines post themselves."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_prefs")
+    auto_post = models.BooleanField(default=False)
 
 
 class AIPreset(models.Model):
@@ -9041,3 +9646,143 @@ class WorkSave(models.Model):
     class Meta:
         unique_together = ("owner", "app", "wid")
         indexes = [models.Index(fields=["owner", "app"], name="work_save_owner_app")]
+
+
+class PromoCampaign(models.Model):
+    """A budget of 🍥 on a public post, paid out to members who listen or comment. See promoz.py.
+
+    `left` is only ever moved by a conditional update (a payout down, a refund to zero), so the money
+    in it cannot be spent twice. A post's deletion refunds through `pre_delete` below."""
+    ACTIVE, STOPPED, SPENT, ENDED = "active", "stopped", "spent", "ended"
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="promos")
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="promos")
+    budget = models.PositiveIntegerField()
+    left = models.PositiveIntegerField()
+    genres = models.JSONField(default=list, blank=True)
+    gates = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=8, default="active", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    ends_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["post", "status"], name="promo_post_status")]
+
+    def post_title(self):
+        return self.post.title
+
+    def __str__(self):
+        return f"promo {self.pk} on post {self.post_id} ({self.status}, {self.left}/{self.budget})"
+
+
+class PromoPayout(models.Model):
+    """One paid action: a member's listen or comment on a promoted post, once each per campaign."""
+    campaign = models.ForeignKey(PromoCampaign, on_delete=models.CASCADE, related_name="payouts")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="promo_payouts")
+    kind = models.CharField(max_length=8)           # listen | comment
+    amount = models.PositiveSmallIntegerField()
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    # A comment is HELD before it pays (promoz.HOLD_MINUTES): its budget is already out of the campaign's `left`,
+    # and it is paid to the member only if the comment still stands when the hold ends. `void` = it never paid
+    # (the promoter declined it, the comment was removed, or the campaign's post was deleted) and the 🍥 went back.
+    state = models.CharField(max_length=6, default="paid")       # paid | held | void
+    release_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    comment_id = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("campaign", "user", "kind")
+
+
+@receiver(models.signals.pre_delete, sender=PromoCampaign)
+def _refund_deleted_campaign(sender, instance, **kw):
+    """A deleted post must not eat its promoter's budget — including what is held for comments not yet paid."""
+    try:
+        from .promoz import close, void_held
+        close(instance, PromoCampaign.STOPPED)
+        void_held(instance)
+    except Exception:
+        pass
+
+
+class TabDay(models.Model):
+    """How many times a tab was opened on one day. A count and nothing else:
+    no user, no browser id, no device, so it cannot say who opened anything.
+    That is the whole point (CLAUDE.md: a count, never a person).
+    """
+    day = models.DateField(db_index=True)
+    app_key = models.CharField(max_length=24)
+    opens = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = (("day", "app_key"),)
+        ordering = ("-day", "app_key")
+
+
+class NextTakeNudge(models.Model):
+    """A member's opt-in to ONE gentle note when a while has passed since their last scored take.
+
+    `sent_for` is the time of the take the last note was about, so a lapse earns one note and the next
+    note needs a newer take first: nothing here can repeat, count days or build a streak to lose.
+    """
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="next_take_nudge")
+    on = models.BooleanField(default=False)
+    sent_for = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+
+class BoardPost(models.Model):
+    """One post on a BoardZ board: a thread (no `parent`, has a title) or a reply to one.
+
+    One table for both, so a report, an owner removal and a member's own delete are the same thing for either. `adult_group`
+    is who the author was when they posted (True = not a known minor), and a board is only ever shown inside one group:
+    boards are a place strangers meet, which is exactly what the age rule exists for. It is stamped at write time, so a
+    member who turns 18 keeps their old posts in the old group. Pays nothing and costs nothing (`boardz.py` says why)."""
+    board = models.CharField(max_length=16, db_index=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_posts")
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="replies")
+    title = models.CharField(max_length=120, blank=True, default="")
+    body = models.TextField()
+    adult_group = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_activity_at = models.DateTimeField(default=timezone.now, db_index=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edit_history = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        indexes = [models.Index(fields=["board", "parent", "adult_group", "-last_activity_at"])]
+
+
+
+class InfernoProfile(models.Model):
+    """A member's opt-in to InfernoZ and what they are open to there. Nobody is in the deck until they turn it on."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno")
+    on = models.BooleanField(default=False)
+    intents = models.JSONField(default=list, blank=True)       # a subset of inferno.INTENTS
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class InfernoSwipe(models.Model):
+    """One member's answer to one other member's card. A pass is silent and never shown to the other person."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_swipes")
+    target = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_seen_by")
+    like = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "target")
+        indexes = [models.Index(fields=["user", "like", "-created_at"])]
+
+
+class InfernoMatch(models.Model):
+    """Two members who both said yes. An ordered pair (a_id < b_id), so one row and never two that disagree."""
+    a = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_matches_a")
+    b = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_matches_b")
+    intents = models.JSONField(default=list, blank=True)       # what they had in common when they matched
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("a", "b")
+        ordering = ("-created_at",)

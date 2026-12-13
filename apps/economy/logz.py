@@ -167,6 +167,18 @@ class LogZExportView(APIView):
         if to == "journalz":
             from .models import JournalEntry
             from django.utils import timezone
+            from .catalog import journal_limits_for
+            from .journalz import used_today
+            # The door out of LogZ is a way to write an entry, so the plan's entries-a-day number holds here too.
+            # It had no check at all: three entries on Free was a rule only the diary's own composer kept.
+            lim = journal_limits_for(membership_for(request.user).tier)
+            used = used_today(request.user, timezone.localdate())
+            if used >= lim["per_day"]:
+                return Response({
+                    "detail": f"That's {used} entries for today — your plan keeps {lim['per_day']} a day. "
+                              "Nothing was added; open today's entry in JournalZ and add to it instead.",
+                    "used": used, "cap": lim["per_day"], "required_tier": "premium",
+                }, status=status.HTTP_429_TOO_MANY_REQUESTS)
             entry = JournalEntry.objects.create(
                 author=request.user, day=timezone.localdate(),
                 title=d.get("title") or "From LogZ",

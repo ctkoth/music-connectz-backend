@@ -78,6 +78,7 @@ from rest_framework.views import APIView
 
 from . import routine_plan
 from . import superset as superset_mod
+from .hashtags import hashtag_platform_list
 from .models import (BODIEZ_BUCKETS, BODIEZ_DAY_TAGS, BODIEZ_GOAL_KINDS, BodieZAccess,
                      BodieZCustomDay, BodieZExercise, BodieZGoal, BodieZRecoveryLog, BodieZRoutine, BodieZStepLog, BodieZSession, BodieZSet,
                      BodieZWeightLog, StudentRelationship)
@@ -319,7 +320,7 @@ def _routine_dict(r):
     return {"id": r.id, "title": r.title, "description": r.description,
             "exercises": r.exercises, "bucket": r.bucket, "day_tag": r.day_tag,
             "custom_day_id": r.custom_day_id,
-            "goal": r.goal, "source": r.source,
+            "goal": r.goal, "source": r.source, "published": r.published_at is not None,
             "scheduled_for": r.scheduled_for.isoformat() if r.scheduled_for else None,
             "updated_at": r.updated_at.isoformat()}
 
@@ -404,6 +405,24 @@ def _clean_side(raw):
     return raw if raw in ONE_SIDED else None
 
 
+# What a set was, beside how it was done. The member's own label: nothing infers it.
+SET_KINDS = {"": "Working", "warmup": "Warm-up", "drop": "Drop set", "failure": "To failure"}
+WARMUP = "warmup"
+SET_KINDS_NOTE = ("Warm-ups count in a session's totals and nowhere else: not in records, Brolic, plan completion, "
+                  "lift progress or the weight the box starts on. Drop sets and sets to failure count as working sets.")
+
+
+def _clean_kind(raw):
+    """"" | "warmup" | "drop" | "failure", or None when it is something else."""
+    raw = "" if raw is None else str(raw).strip().lower()
+    return raw if raw in SET_KINDS else None
+
+
+def working(sets):
+    """The sets that measure something: every set but a warm-up."""
+    return [x for x in sets if getattr(x, "kind", "") != WARMUP]
+
+
 def _lane(s):
     """A set's comparison lane: same exercise, done the same way."""
     return (s.exercise_id, s.one_sided)
@@ -417,8 +436,44 @@ def _set_dict(s):
     return {"id": s.id, "exercise_id": s.exercise_id, "exercise_name": s.exercise.name,
             "set_number": s.set_number, "reps": s.reps,
             "weight_kg": float(s.weight_kg) if s.weight_kg is not None else None,
-            "one_sided": s.one_sided, "position": s.position,
+            "one_sided": s.one_sided, "kind": s.kind, "position": s.position,
             "rest_seconds": s.rest_seconds, "created_at": s.created_at.isoformat()}
+
+
+PLAN_MAX = 100
+
+
+def clean_plan_state(raw):
+    """A session's Today plan, cleaned. The drag order and the auto-trim marks are lists of short ids; the set targets are
+    a map of id to whole sets from 1 to 20. Anything else is dropped rather than refused, so a stale client never blocks a
+    save. Nothing here changes the routine: a plan is what the member is doing today."""
+    if not isinstance(raw, dict):
+        return {}
+
+    def ids(v):
+        return [str(x)[:40] for x in (v if isinstance(v, list) else [])][:PLAN_MAX]
+
+    sets = {}
+    if isinstance(raw.get("sets"), dict):
+        for k, v in list(raw["sets"].items())[:PLAN_MAX]:
+            try:
+                n = int(v)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= n <= 20:
+                sets[str(k)[:40]] = n
+    # Lifts the Coach added to the END of today's session (live "Add exercises"): whole ids, sets 1-20, reps 1-100.
+    added, seen = [], set()
+    for a in (raw.get("added") if isinstance(raw.get("added"), list) else [])[:PLAN_MAX]:
+        try:
+            ex_id, n, r = int(a["exercise_id"]), int(a.get("sets") or 3), int(a.get("reps") or 10)
+        except (TypeError, ValueError, KeyError, AttributeError):
+            continue
+        if ex_id in seen or not (1 <= n <= 20 and 1 <= r <= 100):
+            continue
+        seen.add(ex_id)
+        added.append({"exercise_id": ex_id, "sets": n, "reps": r})
+    return {"order": ids(raw.get("order")), "sets": sets, "trimmed": ids(raw.get("trimmed")), "added": added}
 
 
 def _session_dict(sess, sets=None):
@@ -436,6 +491,7 @@ def _session_dict(sess, sets=None):
         "backfilled": sess.backfilled,
         "notes": sess.notes,
         "superset_pairs": list(sess.superset_pairs or []),
+        "plan_state": dict(sess.plan_state or {}),
         "floated_at": sess.floated_at.isoformat() if sess.floated_at else None,
         "sets": [_set_dict(s) for s in sets],
     }
@@ -474,6 +530,7 @@ class BodieZExercisesView(APIView):
                     else {"times_done": 0, "last_done": None})
         return Response({
             "exercises": [{**_exercise_dict(e), **_done(e), "accessible": accessible(e, access)} for e in rows],
+            "set_kinds": [{"key": k, "label": v} for k, v in SET_KINDS.items()], "set_kinds_note": SET_KINDS_NOTE,
             "demo_credit": credit,
             "access": _access_dict(access),
         })
@@ -498,6 +555,7 @@ class BodieZExerciseHistoryView(APIView):
         last_set = (BodieZSet.objects
                     .filter(session__user=request.user, session__ended_at__isnull=False,
                             exercise_id=exercise_id, one_sided=side)
+                    .exclude(kind=WARMUP)
                     .order_by("-session__started_at", "-set_number")
                     .select_related("session")
                     .first())
@@ -505,6 +563,7 @@ class BodieZExerciseHistoryView(APIView):
             return Response({"last_session": None})
         sets = (BodieZSet.objects
                 .filter(session=last_set.session_id, exercise_id=exercise_id, one_sided=side)
+                .exclude(kind=WARMUP)
                 .order_by("set_number"))
         return Response({
             "last_session": {
@@ -1097,6 +1156,7 @@ class BodieZSessionsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        close_idle_sessions(request.user)
         rows = BodieZSession.objects.filter(user=request.user).select_related("routine").prefetch_related("sets__exercise")[:50]
         return Response({"sessions": [_session_dict(s) for s in rows]})
 
@@ -1108,12 +1168,21 @@ class BodieZSessionsView(APIView):
                 routine = BodieZRoutine.objects.get(id=routine_id, user=request.user)
             except BodieZRoutine.DoesNotExist:
                 return Response({"detail": "Routine not found."}, status=status.HTTP_404_NOT_FOUND)
+        close_idle_sessions(request.user)
         # One open session at a time — starting a second one while the first
         # is still running is almost always a lost tab, not two workouts.
         if BodieZSession.objects.filter(user=request.user, ended_at__isnull=True).exists():
             return Response({"detail": "You already have a session in progress."},
                              status=status.HTTP_409_CONFLICT)
-        sess = BodieZSession.objects.create(user=request.user, routine=routine)
+        # Supersets are remembered: a routine's session opens with the pairs the member last made in it, so they are
+        # not rebuilt every time. Pairs naming a lift nobody logs this time end with the session, as ever.
+        inherited = []
+        if routine is not None:
+            last = (BodieZSession.objects.filter(user=request.user, routine=routine, ended_at__isnull=False)
+                    .exclude(superset_pairs=[]).order_by("-ended_at").first())
+            if last is not None:
+                inherited = list(last.superset_pairs or [])[:MAX_PAIRS]
+        sess = BodieZSession.objects.create(user=request.user, routine=routine, superset_pairs=inherited)
         return Response(_session_dict(sess), status=status.HTTP_201_CREATED)
 
 
@@ -1236,10 +1305,10 @@ def _report(sess, sets):
     """
     routine = sess.routine if sess.routine_id and sess.routine else None
     done = defaultdict(int)
-    for x in sets:
+    for x in working(sets):
         done[x.exercise_id] += 1
     rested = [x.rest_seconds for x in sets if x.rest_seconds is not None]
-    out = {"sets_done": len(sets), "sets_completed": None, "completion_pct": None, "sets_planned": None,
+    out = {"sets_done": len(sets), "warmup_sets": len(sets) - len(working(sets)), "sets_completed": None, "completion_pct": None, "sets_planned": None,
            "lifts_planned": None, "lifts_done": None, "extra_sets": None,
            "avg_rest_seconds": round(sum(rested) / len(rested)) if rested else None, "rest_sets": len(rested),
            "rest_target_seconds": None}
@@ -1356,17 +1425,22 @@ def session_summary(sess):
         session__user=sess.user, session__ended_at__isnull=False,
         session__started_at__lt=sess.started_at).exclude(session=sess)
     prior_by_ex = defaultdict(list)
-    for x in prior.filter(exercise_id__in={k[0] for k in by_ex}):
+    # A record is a working set against earlier working sets: a warm-up neither sets one nor is beaten.
+    for x in prior.filter(exercise_id__in={k[0] for k in by_ex}).exclude(kind=WARMUP):
         prior_by_ex[_lane(x)].append(x)
 
     exercises, records, firsts = [], [], []
     for (ex_id, side), ss in by_ex.items():
         name = _lane_name(ss[0].exercise.name, side)
-        weights = [float(x.weight_kg) for x in ss if x.weight_kg is not None]
+        work = working(ss)
+        weights = [float(x.weight_kg) for x in work if x.weight_kg is not None]
         exercises.append({"exercise_id": ex_id, "one_sided": side, "name": name, "sets": len(ss),
+                          "warmup_sets": len(ss) - len(work),
                           "reps": sum(x.reps for x in ss), "volume_kg": round(vol(ss), 2),
                           "top_weight_kg": max(weights) if weights else None})
         old = prior_by_ex.get((ex_id, side), [])
+        if not work:
+            continue
         if not old:
             firsts.append(name)
             continue
@@ -1376,8 +1450,8 @@ def session_summary(sess):
                             "value_kg": max(weights), "previous_kg": max(old_w)})
         # Most reps at one exact weight (or bodyweight) — more reps at a lighter
         # load than you've used before is not a record, so it is not compared.
-        for w in {x.weight_kg for x in ss}:
-            now_best = max(x.reps for x in ss if x.weight_kg == w)
+        for w in {x.weight_kg for x in work}:
+            now_best = max(x.reps for x in work if x.weight_kg == w)
             then = [x.reps for x in old if x.weight_kg == w]
             if then and now_best > max(then):
                 records.append({"kind": "reps", "exercise": name, "reps": now_best,
@@ -1505,7 +1579,8 @@ class BodieZSessionWriteView(APIView):
         kinds = [{"key": k, "label": KINDS[k]["label"], "emoji": KINDS[k]["emoji"]}
                 for k in WORKOUT_WRITE_KINDS]
         return Response({"cost": {"resource": "promptz", "amount": price["amount"],
-                                  "free_today": price["free_today"]}, "kinds": kinds})
+                                  "free_today": price["free_today"]}, "kinds": kinds,
+                         "hashtag_platforms": hashtag_platform_list()})
 
     def post(self, request, session_id):
         sess = self._session(request, session_id)
@@ -1521,6 +1596,7 @@ class BodieZSessionWriteView(APIView):
         title = summary.get("routine_title") or "ad-hoc"
         return write_piece(request.user, kind, topic,
                            hashtags=clean_hashtags((request.data or {}).get("hashtags")),
+                           platform=(request.data or {}).get("hashtag_platform"),
                            spend_note=f"Sentence ConnectZ — about a BodieZ workout ({title})",
                            extra_inputs={"bodiez_session": sess.pk})
 
@@ -1560,7 +1636,7 @@ MAX_PAST_DAYS = 365 * 5
 
 
 def clean_set_rows(user, raw):
-    """Untrusted set rows -> ([(id|None, exercise, reps, weight, side)], None)
+    """Untrusted set rows -> ([(id|None, exercise, reps, weight, side, kind)], None)
     or ([], "the sentence saying which set and why").
 
     The ONE validator for a list of sets typed in rather than logged live —
@@ -1596,9 +1672,12 @@ def clean_set_rows(user, raw):
         side = _clean_side(r.get("one_sided"))
         if side is None:
             return [], f"Set {i}: one_sided must be blank, arm or leg."
+        kind = _clean_kind(r.get("kind"))
+        if kind is None:
+            return [], f"Set {i}: kind must be blank, warmup, drop or failure."
         set_id = r.get("id")
         set_id = set_id if isinstance(set_id, int) and not isinstance(set_id, bool) else None
-        clean.append((set_id, exercises[r["exercise_id"]], reps, weight, side))
+        clean.append((set_id, exercises[r["exercise_id"]], reps, weight, side, kind))
     return clean, None
 
 
@@ -1661,10 +1740,10 @@ class BodieZPastSessionView(APIView):
         BodieZSession.objects.filter(id=sess.id).update(started_at=when)
         sess.refresh_from_db()
         counts = defaultdict(int)
-        for pos, (_id, ex, reps, weight, side) in enumerate(clean, 1):
+        for pos, (_id, ex, reps, weight, side, kind) in enumerate(clean, 1):
             counts[ex.id] += 1
             BodieZSet.objects.create(session=sess, exercise=ex, set_number=counts[ex.id], position=pos,
-                                     reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side)
+                                     reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side, kind=kind)
         out = _session_dict(sess)
         out["summary"] = session_summary(sess)
         return Response(out, status=status.HTTP_201_CREATED)
@@ -1714,6 +1793,10 @@ class BodieZSessionDetailView(APIView):
             # A finished workout can only pair lifts it actually contains; a live one may pair a lift it has not logged yet.
             sess.superset_pairs = (prune_pairs(pairs, set(sess.sets.values_list("exercise_id", flat=True)))
                                    if sess.ended_at else pairs)
+        if "plan_state" in request.data:
+            # Today's plan (drag order, set targets, auto-trim marks), kept on the account so another device opens the session
+            # as it was left. clean_plan_state drops anything it cannot use, so a stale client never blocks the save.
+            sess.plan_state = clean_plan_state(request.data.get("plan_state"))
         if request.data.get("finish"):
             if sess.ended_at:
                 return Response({"detail": "Session already finished."}, status=status.HTTP_400_BAD_REQUEST)
@@ -1723,20 +1806,90 @@ class BodieZSessionDetailView(APIView):
         notes = request.data.get("notes")
         if notes is not None:
             sess.notes = notes
+        if not sess.ended_at:
+            sess.last_active_at = timezone.now()
         sess.save()
         if request.data.get("finish"):
-            # The Thorough ladder moves when a session finishes, so the mark is
-            # right the moment the work is done. Swallowed: a badge must never
-            # fail a finished workout.
-            try:
-                from .models import recheck_badges
-                recheck_badges(request.user)
-            except Exception:
-                pass
+            _after_finish(sess, request.user)
         out = _session_dict(sess)
         if sess.ended_at:
             out["summary"] = session_summary(sess)
         return Response(out)
+
+
+IDLE_END_MINUTES = 5
+
+
+def _after_finish(sess, user):
+    """Everything a finished session leaves behind: the routine remembers the lifts the Coach added that were done and the
+    pairs that were made, and the Thorough badge ladder is rechecked. Each part is swallowed, because a finished workout
+    must never fail on a memory or a badge. One place, so a manual finish and an idle close cannot differ."""
+    if sess.routine_id:
+        try:
+            plan = sess.plan_state if isinstance(sess.plan_state, dict) else {}
+            done = set(sess.sets.values_list("exercise_id", flat=True))
+            rows = list(sess.routine.exercises or [])
+            have = {r.get("exercise_id") for r in rows}
+            fresh = [a for a in (plan.get("added") or []) if isinstance(a, dict)
+                     and a.get("exercise_id") in done and a.get("exercise_id") not in have]
+            if fresh:
+                for a in fresh:
+                    rows.append({"exercise_id": a["exercise_id"], "sets": a.get("sets") or 3,
+                                 "reps": a.get("reps") or 10, "order": len(rows)})
+                sess.routine.exercises = rows
+                sess.routine.save(update_fields=["exercises", "updated_at"])
+        except Exception:
+            pass
+        if sess.superset_pairs:
+            try:
+                rows = list(sess.routine.exercises or [])
+                paired = pair_session_rows(rows, sess.superset_pairs)
+                if paired != rows:
+                    sess.routine.exercises = paired
+                    sess.routine.save(update_fields=["exercises", "updated_at"])
+            except Exception:
+                pass
+    try:
+        from .models import recheck_badges
+        recheck_badges(user)
+    except Exception:
+        pass
+
+
+def close_idle_sessions(user, now=None):
+    """End the member's open session once nothing has happened in it for IDLE_END_MINUTES.
+
+    "Something happened" is a set logged, a change saved to it, or the screen saying it is open (`ping`). The session ends AT
+    the last activity, not now, so a forgotten phone does not turn a 20-minute workout into a 3-hour one. A session with
+    nothing logged is removed (an empty workout is not a workout). Called when the member opens BodieZ or starts a session;
+    there is no clock running on the server, so it closes the next time anybody looks."""
+    from datetime import timedelta
+    now = now or timezone.now()
+    ended = []
+    for sess in BodieZSession.objects.filter(user=user, ended_at__isnull=True):
+        last_set = sess.sets.order_by("-created_at").values_list("created_at", flat=True).first()
+        seen = max([t for t in (sess.last_active_at, last_set, sess.started_at) if t])
+        if now - seen < timedelta(minutes=IDLE_END_MINUTES):
+            continue
+        if last_set is None:
+            sess.delete()
+            continue
+        sess.ended_at = seen
+        sess.superset_pairs = prune_pairs(sess.superset_pairs, set(sess.sets.values_list("exercise_id", flat=True)))
+        sess.save()
+        _after_finish(sess, user)
+        ended.append(sess.id)
+    return ended
+
+
+class BodieZSessionPingView(APIView):
+    """POST /api/economy/bodiez/sessions/<id>/ping/ — the screen says the workout is still open. Free, writes one timestamp."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, session_id):
+        n = BodieZSession.objects.filter(id=session_id, user=request.user, ended_at__isnull=True).update(
+            last_active_at=timezone.now())
+        return Response({"ok": bool(n), "idle_end_minutes": IDLE_END_MINUTES})
 
 
 MAX_PAIRS = 20
@@ -1942,13 +2095,13 @@ class BodieZSetsView(APIView):
         counts = defaultdict(int)
         with transaction.atomic():
             kept = set()
-            for pos, (set_id, ex, reps, weight, side) in enumerate(clean, 1):
+            for pos, (set_id, ex, reps, weight, side, kind) in enumerate(clean, 1):
                 counts[ex.id] += 1
                 row = existing.get(set_id)
                 if row is None or set_id in kept:
                     BodieZSet.objects.create(session=sess, exercise=ex, set_number=counts[ex.id], position=pos,
                                              reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side,
-                                             converted_from_lb=True)
+                                             kind=kind, converted_from_lb=True)
                     continue
                 kept.add(set_id)
                 # A kept set keeps its measured rest — that was real — unless
@@ -1959,8 +2112,8 @@ class BodieZSetsView(APIView):
                 if row.exercise_id != ex.id:
                     row.rest_seconds = None
                 row.exercise, row.set_number, row.reps, row.position = ex, counts[ex.id], reps, pos
-                row.weight_kg, row.one_sided, row.converted_from_lb = weight, side, True
-                row.save(update_fields=["exercise", "set_number", "reps", "weight_kg", "one_sided",
+                row.weight_kg, row.one_sided, row.kind, row.converted_from_lb = weight, side, kind, True
+                row.save(update_fields=["exercise", "set_number", "reps", "weight_kg", "one_sided", "kind",
                                         "rest_seconds", "converted_from_lb", "position"])
             BodieZSet.objects.filter(id__in=list(existing.keys() - kept)).delete()
             # A lift taken out of the workout takes its superset with it.
@@ -2005,6 +2158,9 @@ class BodieZSetsView(APIView):
         side = _clean_side(request.data.get("one_sided"))
         if side is None:
             return Response({"detail": "one_sided must be blank, arm or leg."}, status=status.HTTP_400_BAD_REQUEST)
+        kind = _clean_kind(request.data.get("kind"))
+        if kind is None:
+            return Response({"detail": "kind must be blank, warmup, drop or failure."}, status=status.HTTP_400_BAD_REQUEST)
 
         set_number = sess.sets.filter(exercise=exercise).count() + 1
         prev = sess.sets.order_by("-created_at").first()
@@ -2014,7 +2170,7 @@ class BodieZSetsView(APIView):
         last_pos = sess.sets.aggregate(m=Max("position"))["m"] or 0
         s = BodieZSet.objects.create(session=sess, exercise=exercise, set_number=set_number,
                                       position=last_pos + 1 if last_pos else 0,
-                                      reps=reps, weight_kg=weight_kg, rest_seconds=rest, one_sided=side)
+                                      reps=reps, weight_kg=weight_kg, rest_seconds=rest, one_sided=side, kind=kind)
         return Response(_set_dict(s), status=status.HTTP_201_CREATED)
 
 
@@ -2027,6 +2183,25 @@ class BodieZSetDetailView(APIView):
     next one logged does not repeat a number.
     """
     permission_classes = [IsAuthenticated]
+
+    def patch(self, request, session_id, set_id):
+        """{kind} — relabel one set of the open session ("that was a warm-up"). Only the label moves: the reps,
+        weight and measured rest stay as logged. A finished session is relabelled through PUT .../sets/."""
+        sess = BodieZSession.objects.filter(id=session_id, user=request.user).first()
+        if sess is None:
+            return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
+        if sess.ended_at:
+            return Response({"detail": "This session is finished — fix it from SessionZ."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        row = sess.sets.select_related("exercise").filter(id=set_id).first()
+        if row is None:
+            return Response({"detail": "That set isn't in this session."}, status=status.HTTP_404_NOT_FOUND)
+        kind = _clean_kind(request.data.get("kind"))
+        if kind is None:
+            return Response({"detail": "kind must be blank, warmup, drop or failure."}, status=status.HTTP_400_BAD_REQUEST)
+        row.kind = kind
+        row.save(update_fields=["kind"])
+        return Response(_set_dict(row))
 
     def delete(self, request, session_id, set_id):
         try:
@@ -2092,6 +2267,8 @@ class BodieZProgressView(APIView):
 # it is how completely something is trained, not how strong you are, and why
 # the third part is still there: a muscle hit every day that goes nowhere cannot
 # reach 10. `None` (never 0) when nothing was logged in the window.
+from .thoroughz import ladder_text  # noqa: E402  (thoroughz imports bodiez only inside functions)
+
 THOROUGH_DAYS = 28
 THOROUGH_TARGET_DAYS = 8          # twice a week, over the window
 THOROUGH_LIFT_WEEKLY_SETS = 6     # one lift; a muscle uses the bodymap's own target
@@ -2099,11 +2276,12 @@ RATING_UP = 1.02
 RATING_DOWN = 0.90
 TREND_SHARE = {"up": 1.0, "held": 0.67, "down": 0.33}
 RATING_CAVEAT = (
-    "Thorough rating: how thoroughly this has been trained, 1 to 10, from your "
+    "Brolic rating: how completely this has been trained, 1 to 10, from your "
     "finished sessions in the last 28 days: how many days you trained it (40%), "
     "how many working sets a week (35%), and whether it is going up against "
     "your own earlier best (25%, once a lift has two sessions). It is not how "
-    "strong you are next to anyone else, and one session cannot make a 10."
+    "strong you are next to anyone else, and one session cannot make a 10. The title a number has earned is a BadgeZ rung: "
+    + ladder_text() + "."
 )
 
 
@@ -2159,7 +2337,7 @@ def lift_thoroughness(sets, now=None):
     lift are rated as one lift for the routine, and listed apart in the muscle."""
     now = now or timezone.now()
     cutoff = now - timedelta(days=THOROUGH_DAYS)
-    sets = list(sets)
+    sets = working(sets)      # a warm-up is not training the lift: it is not counted in sets a week or progress
     lanes = defaultdict(lambda: defaultdict(list))        # (exercise, side) -> session -> sets
     for st in sets:
         lanes[(st.exercise, st.one_sided)][st.session_id].append(st)
@@ -2189,7 +2367,7 @@ def muscle_coach_ratings(sets, now=None, target_weekly_sets=10):
     window, each with its own 1-10 `rating`."""
     now = now or timezone.now()
     cutoff = now - timedelta(days=THOROUGH_DAYS)
-    sets = list(sets)
+    sets = working(sets)
     lifts = lift_thoroughness(sets, now)
     recent_by_muscle = defaultdict(list)
     for st in sets:
@@ -2205,46 +2383,305 @@ def muscle_coach_ratings(sets, now=None, target_weekly_sets=10):
         out[muscle] = {
             "rating": thoroughness(days, weekly, target_weekly_sets, trend),
             "exercises": rows,
-            "why": (f"Thorough on {days} day{'s' if days != 1 else ''}, with {weekly:.1f} sets a week "
+            "why": (f"Brolic on {days} day{'s' if days != 1 else ''}, with {weekly:.1f} sets a week "
                     f"over the last {THOROUGH_DAYS} days"
                     + (f"; its lifts are {trend} against your own earlier best." if trend else ".")),
         }
     return out
 
 
-def routine_coach_ratings(user, routines, now=None):
-    """{routine_id: {"coach_rating", "coach_why", "coach_exercises"}}.
+def _routine_score(ids, rating):
+    """(rounded, exact, lifts_logged) for a list of lift ids against {exercise_id: rating}. A lift not logged in the
+    window counts as 1. (None, None, 0) when none of them was logged — never a 0."""
+    done = [i for i in ids if i in rating]
+    if not done:
+        return None, None, 0
+    scores = [rating.get(i, 1) for i in ids]
+    mean = max(1, min(10, sum(scores) / len(scores)))
+    return max(1, min(10, round(sum(scores) / len(scores)))), round(mean, 1), len(done)
 
-    A routine's rating is the mean of its lifts' thoroughness, and a lift in the
-    routine that was NOT logged in the window counts as a 1 — so a routine you
-    only half do is rated as half done, which is the point of rating a routine.
-    None (never 0) when none of its lifts were logged in the window."""
+
+def _lift_ratings(user, now=None):
+    """{exercise_id: rating} for every lift logged in the window; a one-arm lift's two sides are one lift."""
     sets = (BodieZSet.objects.filter(session__user=user, session__ended_at__isnull=False)
             .select_related("exercise", "session"))
     per_lift = defaultdict(list)
     for r in lift_thoroughness(sets, now).values():
         per_lift[r["exercise_id"]].append(r["rating"])
-    rating = {i: round(sum(v) / len(v)) for i, v in per_lift.items()}
+    return {i: round(sum(v) / len(v)) for i, v in per_lift.items()}
+
+
+def _routine_ids(rows):
+    ids = []
+    for e in (rows or []):
+        i = e.get("exercise_id") if isinstance(e, dict) else None
+        if isinstance(i, int) and i not in ids:
+            ids.append(i)
+    return ids
+
+
+def routine_coach_ratings(user, routines, now=None):
+    """{routine_id: {"coach_rating", "coach_exact", "coach_title", "coach_why", "coach_exercises"}}.
+
+    The BROLIC rating (Corey's name for BodieZ's rating; the TITLE it earns is a BadgeZ rung, Alright from 5.9, `thoroughz`). A routine's
+    rating is the mean of its lifts' ratings, and a lift in the routine that was NOT logged in the window counts as a 1 —
+    so a routine you only half do is rated as half done, which is the point of rating a routine.
+    None (never 0) when none of its lifts were logged in the window."""
+    from .thoroughz import next_rung, title_for
+    rating = _lift_ratings(user, now)
     out = {}
     for r in routines:
-        ids = []
-        for e in (r.exercises or []):
-            i = e.get("exercise_id") if isinstance(e, dict) else None
-            if isinstance(i, int) and i not in ids:
-                ids.append(i)
-        done = [i for i in ids if i in rating]
-        if not done:
-            out[r.id] = {"coach_rating": None, "coach_exercises": [],
-                         "coach_why": f"Not thorough yet — nothing from this routine logged in the last {THOROUGH_DAYS} days."}
+        ids = _routine_ids(r.exercises)
+        score, exact, done = _routine_score(ids, rating)
+        if score is None:
+            out[r.id] = {"coach_rating": None, "coach_exact": None, "coach_title": None, "coach_next": None,
+                         "coach_exercises": [],
+                         "coach_why": f"Not brolic yet — nothing from this routine logged in the last {THOROUGH_DAYS} days."}
             continue
-        scores = [rating.get(i, 1) for i in ids]
         out[r.id] = {
-            "coach_rating": max(1, min(10, round(sum(scores) / len(scores)))),
+            "coach_rating": score, "coach_exact": exact, "coach_title": title_for(exact),
+            # The rung above, so a card with no title yet can say what the first one asks for without typing it.
+            "coach_next": next_rung(exact),
             "coach_exercises": [{"exercise_id": i, "rating": rating.get(i)} for i in ids],
-            "coach_why": (f"Thorough on {len(done)} of {len(ids)} lift{'s' if len(ids) != 1 else ''} logged in the last "
+            "coach_why": (f"Brolic on {done} of {len(ids)} lift{'s' if len(ids) != 1 else ''} logged in the last "
                           f"{THOROUGH_DAYS} days; the rest count as 1."),
         }
     return out
+
+
+# --- Thorough forecast: what N more sessions of a routine would make its rating --------
+#
+# Corey asked for the coach to add exercises until Thorough is as high as it can go. It cannot: a lift in the routine
+# that was not logged counts as a 1, so adding lifts only pulls the mean DOWN. The number moves when the lifts are
+# trained, so this answers the real question with the same arithmetic (`thoroughness`, not a second formula): "if I did
+# this routine K more times, what would each lift and the routine read?"
+#
+# Said out loud, because a forecast is only as honest as its assumptions:
+#   * each extra session is on a NEW day and does the routine's own planned sets for every lift;
+#   * the window is still the last 28 days, so these sessions must all fall inside it;
+#   * progress is shown twice, never guessed: weights HELD at your earlier best, and every lift going UP. Held tops out
+#     at 9 (the progress part is worth 0.67), so a 10 needs the numbers to rise, and the screen says so.
+FORECAST_STEPS = (1, 2, 3, 4, 6, 8, 12)
+FORECAST_MAX = 16
+FORECAST_DEFAULT_SETS = 3
+FORECAST_CAVEAT = (
+    "A forecast from your own logs: it adds this many more sessions of the routine, each on a new day and doing the "
+    "routine's planned sets for every lift, to what is already in the last 28 days. 'Held' means each lift matches your "
+    "earlier best; 'going up' means each beats it. Adding a lift you have never trained lowers Brolic: it counts as 1 "
+    "until you log it."
+)
+
+
+def thorough_forecast(user, routine, now=None):
+    """{"now", "options": [{sessions, held, up, weeks}], "top_at", ...} for one routine. Pure arithmetic over the
+    member's finished sets; nothing is saved. `now` is the routine's current rating (None if nothing logged)."""
+    sets = (BodieZSet.objects.filter(session__user=user, session__ended_at__isnull=False)
+            .select_related("exercise", "session"))
+    lanes = defaultdict(list)                                  # exercise_id -> [lane row]
+    for r in lift_thoroughness(sets, now).values():
+        lanes[r["exercise_id"]].append(r)
+    plan = {}
+    for e in (routine.exercises or []):
+        i = e.get("exercise_id") if isinstance(e, dict) else None
+        if isinstance(i, int) and i not in plan:
+            try:
+                plan[i] = max(1, min(10, int(e.get("sets") or FORECAST_DEFAULT_SETS)))
+            except (TypeError, ValueError):
+                plan[i] = FORECAST_DEFAULT_SETS
+    if not plan:
+        return None
+    here = routine_coach_ratings(user, [routine], now)[routine.id]
+
+    def lift_rating(i, k, trend):
+        rows = lanes.get(i) or [{"days_trained": 0, "sets_per_week": 0.0}]
+        out = []
+        for r in rows:
+            days = r["days_trained"] + k
+            weekly = r["sets_per_week"] + k * plan[i] / (THOROUGH_DAYS / 7)
+            out.append(thoroughness(days, weekly, THOROUGH_LIFT_WEEKLY_SETS, trend if days >= 2 else None))
+        return round(sum(out) / len(out))
+
+    def routine_rating(k, trend):
+        scores = [lift_rating(i, k, trend) for i in plan]
+        return max(1, min(10, round(sum(scores) / len(scores))))
+
+    top_at = next((k for k in range(1, FORECAST_MAX + 1) if routine_rating(k, "up") == 10), None)
+    steps = sorted(set(FORECAST_STEPS) | ({top_at} if top_at else set()))
+    return {
+        "now": here.get("coach_rating"),
+        "lifts": len(plan),
+        "options": [{"sessions": k, "held": routine_rating(k, "held"), "up": routine_rating(k, "up"),
+                     "weeks_at_twice_a_week": -(-k // 2)} for k in steps],
+        "top_at": top_at,
+        "caveat": FORECAST_CAVEAT,
+    }
+
+
+# --- Add exercises: what the Coach would add to a routine, and every score before anything is saved -------------
+#
+# Corey wants to ADD exercises and see the routine's scores move for each option. Two honest facts shape it:
+#   * a lift you have never logged counts as 1 in Brolic, so a brand-new lift LOWERS it until it is trained;
+#   * a lift you already train carries ITS OWN rating, so adding one the member does well can raise it. The Coach
+#     therefore picks, within the muscles the routine already works, the lift that raises the score MOST at each
+#     step (Brolic, then Plan, then the least-covered muscle) — so a lift the member trains well comes before one never logged.
+# Plan is the other score: each option is run through the Planner (`routine_plan.polish`) so it shows exactly what Apply
+# would save, big lifts first and the goal's sets and reps. Nothing here writes; Apply is the ordinary routine PATCH.
+ADD_COUNTS = (1, 2, 3, 4, 6)
+
+
+def add_lifts_preview(user, routine, counts=ADD_COUNTS, rows=None, goal=None, polish=True, muscle=None):
+    """{"now", "options": [{adds, lifts, brolic, plan, exercises, changes}], "caveat"} or None for an empty routine.
+
+    `rows` / `goal` let a LOGGED SESSION be previewed the same way: its lifts as routine rows (`routine_from_session`),
+    so the options and scores are the routine's own arithmetic over what the session did."""
+    from types import SimpleNamespace
+    from .thoroughz import title_for
+
+    rows = [e for e in (routine.exercises if rows is None else rows or []) if isinstance(e, dict) and e.get("exercise_id")]
+    ids = _routine_ids(rows)
+    if not ids:
+        return None
+    access = BodieZAccess.objects.filter(user=user).first()
+    lib_all = {e.id: e for e in BodieZExercise.objects.visible(user)}
+    muscles = {lib_all[i].muscle_group for i in ids if i in lib_all}
+    routine_muscles = sorted(muscles)
+    if muscle in muscles:          # the member narrowed it to ONE of the muscles the routine already works; anything else is ignored
+        muscles = {muscle}
+    rating = _lift_ratings(user)
+    goal = (routine.goal if goal is None else goal) or ""
+    g = GOALS.get(goal) or {}
+    sets = int(g.get("sets") or FORECAST_DEFAULT_SETS)
+    reps = (int(g["reps_low"]) + int(g["reps_high"])) // 2 if g else 10
+
+    # The Coach picks the lift that raises the routine's score MOST at each step: Brolic after adding it (a lift the member
+    # trains brings its own rating, one never logged counts as 1), then the Plan score, then the muscle the routine covers
+    # least. The shortlist is the best few by rating so the Planner runs a handful of times, not once per library lift;
+    # because Brolic is a mean, the best N are the best-rated N, and the greedy order makes every option a prefix of the next.
+    lib = {e.id: {"name": e.name, "accessible": accessible(e, access)} for e in lib_all.values()}
+    pool = [e for e in lib_all.values() if e.id not in ids and e.muscle_group in muscles and accessible(e, access)]
+    have = defaultdict(int)
+    for i in ids:
+        if i in lib_all:
+            have[lib_all[i].muscle_group] += 1
+
+    def _rows_with(extra):
+        rs = rows + [r for _, r in extra]
+        return routine_plan.polish(rs, goal, lib, GOALS)[0] if polish else rs
+
+    picks, order = [], max(1, len(rows))
+    for _ in range(max(counts)):
+        if not pool:
+            break
+        pool.sort(key=lambda e: (-rating.get(e.id, 0), routine_plan.mechanic_of(e.name) != "compound", have[e.muscle_group], e.name))
+        best = None
+        for e in pool[:6]:
+            row = {"exercise_id": e.id, "sets": sets, "reps": reps, "order": order + 1}
+            trial = _rows_with(picks + [(e, row)])
+            _s, exact, _n = _routine_score(_routine_ids(trial), rating)
+            key = (exact if exact is not None else 0, _plan_of(trial, goal, lib).get("score") or 0, -have[e.muscle_group])
+            if best is None or key > best[0]:
+                best = (key, e, row)
+        _k, e, row = best
+        pool.remove(e)
+        have[e.muscle_group] += 1
+        order += 1
+        picks.append((e, row))
+
+    plan_before = _plan_of(rows, goal, lib)
+    now_score, now_exact, _ = _routine_score(ids, rating)
+    out = []
+    for n in sorted({c for c in counts if c <= len(picks)}):
+        chosen = picks[:n]
+        new_rows = rows + [r for _, r in chosen]
+        # A live session keeps what is on screen: the new lifts go at the END and nothing is reordered (`polish=False`),
+        # so the Plan shown is the plan the member will actually run.
+        fixed, changes = routine_plan.polish(new_rows, goal, lib, GOALS) if polish else (new_rows, [])
+        score, exact, _ = _routine_score(_routine_ids(fixed), rating)
+        plan_after = _plan_of(fixed, goal, lib)
+        out.append({
+            "adds": n,
+            "lifts": [{"exercise_id": e.id, "name": e.name, "muscle_group": e.muscle_group,
+                       "own_rating": rating.get(e.id),
+                       "why": (f"You already train it: Brolic {rating[e.id]}/10." if e.id in rating
+                               else "Not logged yet, so it counts as 1 until you train it.")} for e, _r in chosen],
+            "brolic": score, "brolic_exact": exact,
+            "brolic_change": None if score is None or now_score is None else score - now_score,
+            "title": title_for(exact),
+            "plan": plan_after.get("score"), "plan_compare": routine_plan.compare(plan_before, plan_after),
+            "exercises": fixed, "changes": changes,
+        })
+    return {
+        "now": {"brolic": now_score, "brolic_exact": now_exact, "title": title_for(now_exact),
+                "plan": plan_before.get("score"), "lifts": len(ids)},
+        "options": out,
+        "muscles": routine_muscles, "muscle": muscle if muscle in muscles else None,
+        "caveat": ("Nothing is saved until you press Add. The Coach picks the lifts that raise Brolic most, then Plan. Brolic counts a lift you have never logged as 1, so a new lift "
+                   "lowers it until you train it; one you already train brings its own rating. Plan is the routine as "
+                   "written, and each option shows the Planner's order and sets so what you see is what saves."),
+    }
+
+
+class BodieZRoutineAddLiftsView(APIView):
+    """GET /api/economy/bodiez/routines/<id>/add-lifts/ — the Coach's add-exercises options with Brolic and Plan scores
+    for each, before anything is saved. Free, read-only, own routines only. Apply is the routine PATCH."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, routine_id):
+        routine = BodieZRoutine.objects.filter(id=routine_id, user=request.user).first()
+        if routine is None:
+            return Response({"detail": "No such routine."}, status=status.HTTP_404_NOT_FOUND)
+        data = add_lifts_preview(request.user, routine, muscle=request.query_params.get("muscle"))
+        if data is None:
+            return Response({"detail": "This routine has no lifts yet, so there is nothing to add to."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(data)
+
+
+class BodieZSessionAddLiftsView(APIView):
+    """GET /api/economy/bodiez/sessions/<id>/add-lifts/ — the same add-exercises options and scores as a routine's, for
+    the lifts a session did (finished) or has on screen (in progress, where new lifts go at the END, unreordered).
+    Read-only and free; yours only. Apply saves a routine (finished) or `plan_state.added` (in progress)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, session_id):
+        sess = BodieZSession.objects.filter(id=session_id, user=request.user).select_related("routine").first()
+        if sess is None:
+            return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
+        rows = routine_from_session(sess)
+        live = sess.ended_at is None
+        if live:
+            # In progress: the plan as it stands (the routine's lifts, then anything logged off-plan, then what the Coach
+            # already added), so the options are for lifts NOT already on screen and the new ones go at the end.
+            base = [dict(e) for e in ((sess.routine.exercises if sess.routine_id and sess.routine else None) or [])
+                    if isinstance(e, dict) and e.get("exercise_id")]
+            have = set(_routine_ids(base))
+            for e in rows + [dict(a) for a in (sess.plan_state or {}).get("added", []) if isinstance(a, dict)]:
+                if e.get("exercise_id") not in have:
+                    base.append(e)
+                    have.add(e.get("exercise_id"))
+            rows = base
+        data = add_lifts_preview(request.user, None, rows=rows, polish=not live, muscle=request.query_params.get("muscle"),
+                                 goal=(sess.routine.goal if sess.routine_id and sess.routine else ""))
+        if data is None:
+            return Response({"detail": "That workout has no lifts logged, so there is nothing to add to."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(data)
+
+
+class BodieZRoutineThoroughView(APIView):
+    """GET /api/economy/bodiez/routines/<id>/thorough/ — what more sessions of this routine would make its Thorough
+    rating. Free, read-only, yours only (a stranger's routine id is a 404). See `thorough_forecast`."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, routine_id):
+        routine = BodieZRoutine.objects.filter(id=routine_id, user=request.user).first()
+        if routine is None:
+            return Response({"detail": "No such routine."}, status=status.HTTP_404_NOT_FOUND)
+        data = thorough_forecast(request.user, routine)
+        if data is None:
+            return Response({"detail": "This routine has no lifts yet, so there is nothing to forecast."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(data)
 
 
 class BodieZBodyMapView(APIView):
@@ -2301,6 +2738,7 @@ class BodieZBodyMapView(APIView):
         window_start = now - timedelta(days=self.WINDOW_DAYS)
         sets = (BodieZSet.objects
                 .filter(session__user=request.user, session__ended_at__isnull=False)
+                .exclude(kind=WARMUP)
                 .select_related("exercise", "session"))
 
         by_muscle = defaultdict(list)
@@ -2308,7 +2746,7 @@ class BodieZBodyMapView(APIView):
             by_muscle[s.exercise.muscle_group].append(s)
         ratings = muscle_coach_ratings(sets, now, self.TARGET_WEEKLY_SETS)
         unrated = {"rating": None, "exercises": [],
-                   "why": f"Not thorough yet — nothing logged for this muscle in the last {THOROUGH_DAYS} days."}
+                   "why": f"Not brolic yet — nothing logged for this muscle in the last {THOROUGH_DAYS} days."}
 
         rows = []
         for muscle, label in BodieZExercise.MUSCLE_CHOICES:
@@ -2397,7 +2835,7 @@ class BodieZCoachView(APIView):
         by_exercise = defaultdict(list)
         for sess in sessions:
             per_ex = defaultdict(list)
-            for s in sess.sets.all():
+            for s in working(sess.sets.all()):
                 per_ex[_lane(s)].append(s)
             for lane, ex_sets in per_ex.items():
                 by_exercise[lane].append((sess, ex_sets))
@@ -2492,7 +2930,7 @@ def _best_set(user, exercise, min_reps=None):
     """The heaviest logged, weighted set ever against this exercise — the
     same "read the real rows" the Coach uses for its own comparisons."""
     qs = BodieZSet.objects.filter(session__user=user, session__ended_at__isnull=False,
-                                  exercise=exercise, weight_kg__isnull=False)
+                                  exercise=exercise, weight_kg__isnull=False).exclude(kind=WARMUP)
     if min_reps:
         qs = qs.filter(reps__gte=min_reps)
     return qs.order_by("-weight_kg").first()

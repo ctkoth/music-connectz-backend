@@ -67,6 +67,42 @@ RULE = (f"What a track earns per play moves by its median rating minus {PIVOT}, 
         "is not a badly-rated one.")
 
 
+BADGE_RULE = (f"A Brolic badge adds its own bonus to your track royalties, from the same formula: the badge's score minus "
+              f"{PIVOT}, times {int(STEP * 100)}%. It only counts on a track that {MIN_RATERS} or more people outside the "
+              "credits have rated, and it is lost when the badge lapses.")
+
+
+def badge_bonus_pct(user, cache=None):
+    """The royalty bonus, in percent, the member's Brolic badge is worth right now (0 with none). Read from the held
+    badge, never stored, so a lapsed badge takes its bonus with it. `cache` is a dict a batch passes so a run reads each
+    member once."""
+    if cache is not None and user.id in cache:
+        return cache[user.id]
+    from .models import badge_effects
+    pct = int(badge_effects(user).get("royalty_bonus_pct", 0) or 0)
+    if cache is not None:
+        cache[user.id] = pct
+    return pct
+
+
+BADGE_STACK_MAX = 2.0       # the most a track can ever pay against its base: rating factor + badge bonus, ADDED
+
+
+def with_badge_bonus(share_cents, pct, rated, factor=1.0):
+    """A credited person's share with their badge bonus ADDED to the rating factor, not multiplied by it.
+
+    `share_cents` already carries the track's rating `factor`, so the bonus is `pct` of the share as it would have been at
+    the base rate (share / factor). A track's multiplier is therefore factor + pct/100: at most 1.5 + 0.49 = 1.99, under
+    `BADGE_STACK_MAX`, where multiplying would have reached 2.24 (Corey asked for the cap; the platform pays this money).
+
+    Only on a track with enough OUTSIDE raters (`rated`, the same gate the rating factor uses), so a badge never pays on a
+    track nobody outside the credits has judged."""
+    if not rated or pct <= 0 or share_cents <= 0:
+        return share_cents
+    bonus = round(share_cents * (pct / 100) / max(factor, LOWEST))
+    return share_cents + max(1, bonus)
+
+
 def curve(median):
     """(median − PIVOT) × STEP added to 1. Pure; None → neutral."""
     if median is None:
@@ -171,6 +207,24 @@ def blended_skill_rating(user, skill):
     return round(total / (len(human) + COACH_VOTES), 1), detail
 
 
+def counted_skill_rating(post, user):
+    """The rating that counts for what `user` brought to this post, or None. The mean of their rating in each skill
+    the post credits them for, and only skills that have enough behind them (`MIN_RATERS` ratings, or the coach's
+    opt-in): the same gate `skill_haircut` uses, so the split and the haircut can never disagree about who is rated.
+    Not rated yet is None and never a 5 — "nobody has rated this" must stay different from "rated average"."""
+    from .models import skills_for_post
+    mine = {skill for u, skill in skills_for_post(post) if u.id == user.id}
+    values = []
+    for skill in mine:
+        n = SkillRating.objects.filter(subject=user, skill=skill).count()
+        if n < MIN_RATERS and not (coach_skill_key(skill) and opted_in(user)):
+            continue
+        rating, _ = blended_skill_rating(user, skill)
+        if rating is not None:
+            values.append(rating)
+    return round(sum(values) / len(values), 2) if values else None
+
+
 def skill_haircut(post, user):
     """The factor on one contributor's share from the skills they brought, or 1.0.
     Averaged over those skills so bringing five does not multiply a bad one five times."""
@@ -251,4 +305,5 @@ class RoyaltyRatingsView(APIView):
                         "why": (f"{pf['raters']} outside ratings, median {pf['median']:g}/10." if pf["applied"] else
                                 f"{pf['raters']} of {MIN_RATERS} outside ratings so far — the base rate until then.")})
         return Response({"rule": RULE, "min_raters": MIN_RATERS,                          "pivot": PIVOT, "step_pct": int(STEP * 100),
-                         "lowest_pct": round(LOWEST * 100), "highest_pct": round(HIGHEST * 100), "posts": out})
+                         "lowest_pct": round(LOWEST * 100), "highest_pct": round(HIGHEST * 100),
+                         "badge_rule": BADGE_RULE, "badge_bonus_pct": badge_bonus_pct(request.user), "posts": out})

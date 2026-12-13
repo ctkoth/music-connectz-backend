@@ -320,7 +320,7 @@ endpoints.
    doesn't reach everyone — [how](https://support.google.com/googleplay/android-developer/answer/6346149).
 3. Review takes anywhere from a few hours to a week; first submissions are
    slower. Rejections come with a reason — fix and resubmit, don't re-argue.
-4. **Target API level:** this project builds against **API 35**. Play raises the
+4. **Target API level:** this project builds against **API 36** (raised Dec 2026: the Health Connect library needs it, and Play requires it for uploads from Aug 2026). Play raises the
    minimum every August, so check
    [the current requirement](https://support.google.com/googleplay/android-developer/answer/11926878)
    before each release and bump `compileSdk` / `targetSdk` in

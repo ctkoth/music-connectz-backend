@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import SoundCloudEngagement, Transaction, award_energy, award_spinaz, membership_for
+from .models import SoundCloudEngagement, Transaction, award_energy, earn_energy, award_spinaz, membership_for
 from .catalog import limits_for
 
 # Daily engagement reward caps
@@ -130,7 +130,7 @@ class SoundCloudEngagementView(APIView):
         spinaz = reward.get("spinaz", 0)
 
         if energy:
-            award_energy(request.user, energy, f"{ENGAGEMENT_LABELS.get(kind, kind)}: {track_title or track_url}",
+            earn_energy(request.user, energy, f"{ENGAGEMENT_LABELS.get(kind, kind)}: {track_title or track_url}",
                          app_key="soundcloudengagementz")
         if spinaz:
             award_spinaz(request.user, spinaz, f"{ENGAGEMENT_LABELS.get(kind, kind)}: {track_title or track_url}",

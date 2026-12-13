@@ -32,6 +32,8 @@ from .models import (
     RESTRICTED_JOIN_REWARD_SPINAZ,
     SHARE_REWARD_ENERGY,
     Transaction,
+    EARN_ENERGY_DAILY_CEILING,
+    earned_energy_today,
     energy_rate_per_hour,
     profile_for,
 )
@@ -144,9 +146,9 @@ class EarnView(APIView):
             # Always available now: ENERGY_FLOOR_PER_HOUR means the rate is
             # never 0, so this stopped being a locked row a new member reads as
             # "not for you" and became a number that grows when they verify.
-            _way("passive", "Passive Energy, hourly", rate, "energy",
+            _way("passive", "Energy, fresh every day", rate * 24, "energy",
                  tab="profilez", target="profile-reach",
-                 note="Paid by the hour, tier-scaled. Verify a social account "
+                 note="Your day's Energy resets each morning (UTC); what you do not use is gone, which keeps spam down. Tier-scaled. Verify a social account "
                       "and your median reach raises it above the floor."),
             _way("onboard", "Finish OnboardZ", ONBOARD_REWARD_SPINAZ, "spinaz",
                  tab="onboardz", target="",
@@ -179,6 +181,12 @@ class EarnView(APIView):
             "available": [w for w in ways if w["available"]],
             "earned_total": earned,
             "energy_per_hour": rate,
+            # The shared daily ceiling on EARNED ⚡ (ratings, votes, cold replies, link visits, SoundCloud, comment
+            # karma), stated before anything is done: what the day allows and how much is left.
+            "earn_ceiling": {"daily": EARN_ENERGY_DAILY_CEILING,
+                             "left": max(0, EARN_ENERGY_DAILY_CEILING - earned_energy_today(request.user)),
+                             "note": "Most ⚡ you can earn a day from rating, votes, replies, link visits and engagement. "
+                                     "It resets with your day. Quests have their own limit."},
             "raise_rate": _raise_rate(request.user, rate),
             "spend": [{
                 "key": "promptz",

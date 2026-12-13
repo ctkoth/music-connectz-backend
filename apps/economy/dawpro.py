@@ -1,6 +1,7 @@
 """Arsenal's Pro Tools edits: open on every plan, a few times a day.
 
-Consolidate, Freeze, Commit, Crossfade, Cut at hits and a change of a track's pitch all run in the member's own browser on the member's
+Consolidate, Freeze, Commit, Crossfade, Cut at hits, Ripple delete, Conform to grid (Beat Detective), a warp (Elastic Audio:
+warp markers or Warp to grid) and a change of a track's pitch all run in the member's own browser on the member's
 own audio, and nothing about the audio is sent here. What the server holds is only the number: **a tier says how OFTEN, never whether** —
 Free 3, Premium 6, StatZ 12 in a rolling 24 hours (`catalog.TIER_LIMITS["daw_pro_runs"]`, Corey's numbers, the same as PaneZ and Clean
 ConnectZ). It costs no ⚡, 🍥 or 🏷️, and the screen reads `state()` BEFORE the button is pressed, because a limit is a price.
@@ -28,7 +29,7 @@ from .models import DawProUse, membership_for
 WINDOW_HOURS = 24
 KEY = "daw_pro_runs"
 # One closed list, so a typo is a 400 and not a quietly different row, and so the day's spending can be read back by kind.
-KINDS = ("consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "tempo", "pitch")
+KINDS = ("consolidate", "freeze", "commit", "crossfade", "cuthits", "ripple", "tempo", "conform", "warp", "pitch")
 
 
 PITCH_KEY = "daw_pitch_runs"     # pitch has its own day, so trying a few pitches never spends the day's Consolidates and Freezes
@@ -91,7 +92,8 @@ class DawProView(APIView):
         if not st["can"]:
             nxt = st["next_limit"]
             more = "" if nxt is False else f" The next plan up allows {'any number' if nxt is None else nxt} a day."
-            return Response({"detail": f"You've used {st['used']} of {st['limit']} {"pitch changes" if kind == "pitch" else "edits"} in the last "
+            what = "pitch changes" if kind == "pitch" else "edits"   # its own line: a nested same-quote f-string needs Python 3.12
+            return Response({"detail": f"You've used {st['used']} of {st['limit']} {what} in the last "
                                        f"{WINDOW_HOURS} hours — your plan's number.{more} Nothing was charged.",
                              "pro": st}, status=status.HTTP_403_FORBIDDEN)
         DawProUse.objects.create(user=request.user, kind=kind)

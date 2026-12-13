@@ -52,6 +52,8 @@ def _rows():
     from .lilith_taskz import tier_limits as lilith
     from .releasez import PER_MONTH
     from .sonday import BOARDS as SONDAY
+    from .sonday_fields import FIELDS as SONDAY_FIELDS
+    from .sonday_forms import FORMS as SONDAY_FORMS
     from .catalog import AI_MODELS, ai_models_for
     from .models import AI_ENERGY_PER_PROMPT, ENERGY_FLOOR_PER_HOUR, PROMPT_ALLOWANCE
     wav = lambda t: {0: "MP3 only", 16: "16-bit WAV", 24: "24-bit WAV"}.get(C.MASTERING[t]["wav_bits"], "MP3 only")
@@ -64,7 +66,7 @@ def _rows():
         # lower one): Corey's ladder, read off AI_MODELS so the table and the gate cannot disagree.
         ("Everywhere", "ai_engine", "Best Claude engine that writes the AI's answers", "occ", "",
          lambda t: AI_MODELS[ai_models_for(t)[-1]]["name"], "", "AI_MODELS.tier"),
-        ("Everywhere", "energy_floor", "Energy back every hour, at least", "membershipz", "", _from(ENERGY_FLOOR_PER_HOUR), "⚡", "ENERGY_FLOOR_PER_HOUR"),
+        ("Everywhere", "energy_floor", "Energy each day, at least (per hour × 24)", "membershipz", "", _from(ENERGY_FLOOR_PER_HOUR), "⚡", "ENERGY_FLOOR_PER_HOUR"),
         ("Everywhere", "char_limit", "Characters in a post", "postz", "post-compose", _lim("char_limit"), "", "tier_limits:char_limit"),
         ("Everywhere", "upload_mb", "Biggest single upload", "filez", "", _lim("upload_mb"), "MB", "tier_limits:upload_mb"),
         ("Everywhere", "storage_mb", "Storage", "filez", "", _lim("storage_mb"), "MB", "tier_limits:storage_mb"),
@@ -80,6 +82,7 @@ def _rows():
         ("Make", "daw_pitch_tenths", "Arsenal pitch: how far a part of a semitone may go, in tenths (3 = ±0.3)", "arsenal", "", _lim("daw_pitch_tenths"), "", "tier_limits:daw_pitch_tenths"),
         ("Make", "daw_pitch_runs", "Arsenal pitch changes a day (its own count, apart from the other Pro Tools edits)", "arsenal", "", _lim("daw_pitch_runs"), "", "tier_limits:daw_pitch_runs"),
         ("Make", "coach_opus_monthly", "Opus-written coach takes included a month (no PromptZ)", "singz", "", _lim("coach_opus_monthly"), "", "tier_limits:coach_opus_monthly"),
+        ("Make", "daw_undo_steps", "Undo steps in a DAW session: how many edits back Undo reaches", "arsenal", "", _lim("daw_undo_steps"), "", "tier_limits:daw_undo_steps"),
         ("Make", "daw_pro_runs", "Arsenal Pro Tools edits a day (consolidate, freeze, commit, crossfade, cut at hits, ripple, a new tempo change)", "arsenal", "", _lim("daw_pro_runs"), "", "tier_limits:daw_pro_runs"),
         ("Make", "imagez_layers", "ImageZ layers in a picture", "imagez", "", _lim("imagez_layers"), "", "tier_limits:imagez_layers"),
         ("Make", "imagez_lists", "ImageZ filters, blend modes and adjustment presets", "imagez", "", _lim("imagez_layers"), "", "tier_limits:imagez_layers"),
@@ -103,12 +106,20 @@ def _rows():
         ("Voice & keyboard", "coach_speak", "Characters the coach reads aloud a day", "singz", "", _from(C.COACH_SPEAK_DAILY_CHARS), "", "COACH_SPEAK_DAILY_CHARS"),
         ("Organise", "journal_per_day", "Journal entries a day", "journalz", "journalz-composer", _from(C.JOURNAL_LIMITS, "per_day"), "", "JOURNAL_LIMITS"),
         ("Organise", "journal_attachments", "Attachments on a journal entry", "journalz", "journalz-composer", _from(C.JOURNAL_LIMITS, "attachments"), "", "JOURNAL_LIMITS"),
+        ("Organise", "journal_tags", "Tags on a journal entry", "journalz", "journalz-composer", _from(C.JOURNAL_LIMITS, "tags"), "", "JOURNAL_LIMITS"),
+        ("Organise", "journal_people", "People tagged on a journal entry", "journalz", "journalz-composer", _from(C.JOURNAL_LIMITS, "people"), "", "JOURNAL_LIMITS"),
         ("Organise", "bodiez_autotrim", "BodieZ lifts trimmed for you when you move on, a day", "bodiez", "bodiez-autotrim", _lim("bodiez_autotrim"), "", "tier_limits:bodiez_autotrim"),
         ("Organise", "bodiez_float", "BodieZ sessions kept on screen over other apps, a day", "bodiez", "today-float", _lim("bodiez_float"), "", "tier_limits:bodiez_float"),
         ("Organise", "lilith_routines", "Lilith routines", "lilith", "", lambda t: lilith(t)["routines"], "", "lilith.routines"),
         ("Organise", "lilith_tasks", "Lilith open tasks", "lilith", "", lambda t: lilith(t)["active_tasks"], "", "lilith.active_tasks"),
         ("Organise", "sonday_boards", "Sonday boards", "sonday", "", lambda t: SONDAY.get(t), "", "sonday.BOARDS"),
+        ("Organise", "sonday_fields", "Custom fields on a Sonday board (its owner's plan)", "sonday", "sonday-fields", lambda t: SONDAY_FIELDS.get(t), "", "sonday_fields.FIELDS"),
+        ("Organise", "sonday_forms", "Forms on a Sonday board (its owner's plan)", "sonday", "sonday-forms", lambda t: SONDAY_FORMS.get(t), "", "sonday_forms.FORMS"),
         ("Organise", "parcel", "Parcel Primate campaigns a week", "parcel", "", _from(C.PARCEL_PER_WEEK), "", "PARCEL_PER_WEEK"),
+        ("Organise", "parcel_templates", "Parcel Primate saved templates", "parcel", "parcel-templates", _lim("parcel_templates"), "", "tier_limits:parcel_templates"),
+        ("Organise", "journals", "JournalZ journals beside your main one", "journalz", "journalz-journals", _lim("journals"), "", "tier_limits:journals"),
+        ("Organise", "journal_templates", "JournalZ templates of your own", "journalz", "journalz-templates", _lim("journal_templates"), "", "tier_limits:journal_templates"),
+        ("Organise", "parcel_groups", "Parcel Primate groups of followers", "parcel", "parcel-groups", _lim("parcel_groups"), "", "tier_limits:parcel_groups"),
         ("Code", "occ_projects", "OCC projects", "occ", "", _from(C.OCC_PROJECTS), "", "OCC_PROJECTS"),
         ("Code", "occ_files", "Files in an OCC project", "occ", "", _from(C.OCC_PROJECT_FILES), "", "OCC_PROJECT_FILES"),
     ]

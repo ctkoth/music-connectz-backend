@@ -15,15 +15,15 @@ def at(user, tier):
 
 class AiEnergyTests(TestCase):
     def test_a_prompt_costs_the_tiers_energy_times_the_engine_base(self):
-        # One prompt is 10 ⚡ on Free, 6 on Premium, 4 on StatZ, times the engine.
+        # One prompt is 10 ⚡ on Free, 6 on Premium, 4 on StatZ, times the engine (Haiku 1, Sonnet 2, Opus 3, Fable 4).
         u = User.objects.create_user("a", "a@e.com", "pw12345678")
         self.assertEqual(ai_energy_cost(u, None), 10)
         self.assertEqual(ai_energy_cost(u, "haiku"), 10)
-        self.assertEqual(ai_energy_cost(u, "fable"), 80)
+        self.assertEqual(ai_energy_cost(u, "fable"), 40)
         at(u, "premium"); self.assertEqual(ai_energy_cost(u, None), 6)
-        self.assertEqual(ai_energy_cost(u, "opus"), 24)
+        self.assertEqual(ai_energy_cost(u, "opus"), 18)
         at(u, "statz"); self.assertEqual(ai_energy_cost(u, None), 4)
-        self.assertEqual(ai_energy_cost(u, "fable"), 32)
+        self.assertEqual(ai_energy_cost(u, "fable"), 16)
 
     def test_a_free_days_prompts_fit_inside_a_free_days_regeneration(self):
         # The reason the number is what it is: using every free prompt must not leave a

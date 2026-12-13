@@ -87,7 +87,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "music_connectz.wsgi.application"
 
-# Database — Render Postgres via DATABASE_URL, else sqlite for local dev.
+# Database — Neon Postgres via DATABASE_URL (the DIRECT address, not -pooler), else sqlite for local dev.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -123,6 +123,21 @@ if _db_url:
     if _serving and _statement_timeout_ms > 0:
         _db_options.setdefault(
             "options", f"-c statement_timeout={_statement_timeout_ms}"
+        )
+    # A pooled address (Neon's `-pooler` host, PgBouncer in transaction mode)
+    # breaks `.iterator()` and leaks session settings to other clients.
+    # music_connectz/dbconfig.py says why. Use the direct address; if a pooled
+    # one is pasted anyway, adapt rather than break.
+    from music_connectz.dbconfig import is_pooled, make_pool_safe
+
+    if is_pooled(_db_url):
+        make_pool_safe(DATABASES["default"])
+        import warnings
+
+        warnings.warn(
+            "DATABASE_URL is a pooled (-pooler) address. Server-side cursors and "
+            "the statement timeout are off. Use the direct address instead.",
+            RuntimeWarning,
         )
 elif not DEBUG:
     import warnings

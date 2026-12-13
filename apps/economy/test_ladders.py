@@ -69,7 +69,7 @@ class EqBandsRowTests(TestCase):
     def test_eq_bands_are_on_the_ladder_at_coreys_numbers(self):
         from apps.economy.ladders import ladders
         row = next(r for r in ladders() if r["key"] == "eq_bands")
-        self.assertTrue(row["coreys_numbers"], row["values"])
+        self.assertEqual(row["values"], {"free": "3", "premium": "6", "statz": "Unlimited"})
 
 
 class AlbumRowTests(TestCase):
@@ -96,8 +96,16 @@ class SplitOpensRowTests(TestCase):
     def test_split_opens_are_coreys_numbers_and_on_the_ladder(self):
         from apps.economy.catalog import limits_for
         from apps.economy.ladders import ladders
-        self.assertEqual([limits_for(t)["split_opens"] for t in ("free", "premium", "statz")], [3, 6, 12])
-        self.assertTrue(next(r for r in ladders() if r["key"] == "split_opens")["coreys_numbers"])
+        self.assertEqual([limits_for(t)["split_opens"] for t in ("free", "premium", "statz")], [3, 6, None])
+        self.assertFalse(next(r for r in ladders() if r["key"] == "split_opens")["coreys_numbers"])
+
+
+class DawUndoStepsRowTests(TestCase):
+    def test_undo_steps_are_3_6_unlimited_and_on_the_ladder(self):
+        from apps.economy.catalog import limits_for
+        self.assertEqual([limits_for(t)["daw_undo_steps"] for t in ("free", "premium", "statz")], [3, 6, None])
+        row = next(r for r in ladders() if r["key"] == "daw_undo_steps")
+        self.assertFalse(row["coreys_numbers"], "StatZ is unlimited here, so it is a named exception to 3 / 6 / 12")
 
 
 class StatZLadderRuleTests(TestCase):

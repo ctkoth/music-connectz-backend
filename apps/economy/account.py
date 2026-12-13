@@ -62,7 +62,7 @@ class AccountExportView(APIView):
             "journal": list(JournalEntry.objects.filter(author=u).values(
                 "id", "day", "title", "body", "mood", "weather", "tags", "people",
                 "place_name", "place_lat", "place_lng", "items", "visibility",
-                "created_at")),
+                "starred", "journal__name", "created_at")),
             "ratings_given": list(ItemRating.objects.filter(user=u).values("item_id", "score")),
             "comments": list(SocialComment.objects.filter(user=u).values("item_id", "body", "created_at")),
         })

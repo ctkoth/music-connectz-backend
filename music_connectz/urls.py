@@ -62,9 +62,14 @@ except Exception:  # pragma: no cover - never take the deploy down
 # folding them together would mean an import error in the new module takes the
 # old feature off the platform.
 try:
-    from apps.economy.takescorez import AgreeView, ShareRecapView, ShareTakeView, ShareWinView, TakePromoView, TakePostView, TakeDownloadView, TakesExportView, GameProfileView, GoalView, ProgressView
+    from apps.economy.takescorez import AgreeView, ShareRecapView, ShareTakeView, ShareWinView, TakePromoView, TakePostView, TakeMineView, TakeDownloadView, TakesExportView, GameProfileView, GoalView, ProgressView
 except Exception:  # pragma: no cover - never take the deploy down
-    AgreeView = ShareRecapView = ShareTakeView = ShareWinView = TakePromoView = TakePostView = TakeDownloadView = TakesExportView = GameProfileView = GoalView = ProgressView = None
+    AgreeView = ShareRecapView = ShareTakeView = ShareWinView = TakePromoView = TakePostView = TakeMineView = TakeDownloadView = TakesExportView = GameProfileView = GoalView = ProgressView = None
+
+try:
+    from apps.economy.readpost import ReadPostView
+except Exception:  # pragma: no cover - never take the deploy down
+    ReadPostView = None
 
 # GroupZ. Mounted at /api/groupz/ rather than under /api/economy/, because that
 # is where `GroupZ.jsx` has been calling since it was written — the tab has sat
@@ -235,6 +240,12 @@ urlpatterns = [
     path(f"api/{key}/take/<int:pk>/post/", TakePostView.as_view(app_key=key), name=f"{key}-take-post")
     for key in INSTRUMENT_APP_KEYS
 ] if TakePostView else []) + ([
+    path(f"api/{key}/take/<int:pk>/mine/", TakeMineView.as_view(app_key=key), name=f"{key}-take-mine")
+    for key in INSTRUMENT_APP_KEYS
+] if TakeMineView else []) + ([
+    path(f"api/{key}/read/post/", ReadPostView.as_view(app_key=key), name=f"{key}-read-post")
+    for key in INSTRUMENT_APP_KEYS
+] if ReadPostView else []) + ([
     path(f"api/{key}/take/<int:pk>/download/", TakeDownloadView.as_view(app_key=key), name=f"{key}-take-download")
     for key in INSTRUMENT_APP_KEYS
 ] if TakeDownloadView else []) + ([

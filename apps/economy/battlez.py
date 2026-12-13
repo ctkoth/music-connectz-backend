@@ -616,7 +616,7 @@ class BattleChallengeView(APIView):
             failed = failing_gate(member_metrics(profile_for(opponent), origin), gates)
             if failed:
                 body = refusal(failed, gates)
-                body["detail"] = f"@{opponent.username} is outside this battle's range — {describe(failed, gates)}."
+                body["detail"] = f"@{opponent.username} is outside this battle's RequirementZ — {describe(failed, gates)}."
                 return Response(body, status=status.HTTP_403_FORBIDDEN)
 
         genre = str(d.get("genre", "") or "")[:40] or (post.genre if post else "")

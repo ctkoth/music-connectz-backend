@@ -65,7 +65,7 @@ FORM_CAVEAT = (
 )
 READ_CAVEAT = (
     "A log read comes from what you logged — weights, reps and days — not from watching you. "
-    "It has no score of its own: the number on it is your Thorough rating, worked out from the same logs. "
+    "It has no score of its own: the number on it is your Brolic rating, worked out from the same logs. "
     "Use a form check to have a set watched."
 )
 NOT_CHARGED = "Nothing was charged."
@@ -97,7 +97,8 @@ def _kg(v):
 def _set_text(s):
     side = f" ({s.one_sided})" if s.one_sided else ""
     rest = f", rest {s.rest_seconds}s" if s.rest_seconds else ""
-    return f"{_kg(s.weight_kg)} x {s.reps}{side}{rest}"
+    kind = {"warmup": " (warm-up)", "drop": " (drop set)", "failure": " (to failure)"}.get(getattr(s, "kind", ""), "")
+    return f"{_kg(s.weight_kg)} x {s.reps}{side}{kind}{rest}"
 
 
 def _context_lines(user):
@@ -128,7 +129,7 @@ def _history_for(user, exercise_ids, before=None):
     """Per lift, the best set of each earlier session in the window — the trend the model may read."""
     since = timezone.now() - timedelta(days=HISTORY_DAYS)
     q = (BodieZSet.objects.filter(session__user=user, session__ended_at__isnull=False,
-                                  session__started_at__gte=since, exercise_id__in=exercise_ids)
+                                  session__started_at__gte=since, exercise_id__in=exercise_ids).exclude(kind="warmup")
          .select_related("exercise", "session").order_by("session__started_at"))
     if before is not None:
         q = q.filter(session__started_at__lt=before)
@@ -208,7 +209,7 @@ def muscle_facts(user, key):
     lines = [f"Muscle group: {labels[key]}", row["why"]]
     for x in row["exercises"]:
         trend = f", {x['trend']} against earlier best" if x.get("trend") else ""
-        lines.append(f"- {x['exercise_name']}: Thorough {x['rating']}/10, {x['days_trained']} days, "
+        lines.append(f"- {x['exercise_name']}: Brolic {x['rating']}/10, {x['days_trained']} days, "
                      f"{x['sets_per_week']} sets a week{trend}")
     hist = _history_for(user, {x["exercise_id"] for x in row["exercises"]})
     if hist:
@@ -224,7 +225,7 @@ FACTS = {"session": session_facts, "routine": routine_facts, "muscle": muscle_fa
 
 def read_prompt(facts, context):
     thorough = facts.get("thorough") or {}
-    t_line = (f"Thorough rating (worked out by the app, not you): {thorough['rating']}/10 — {thorough['why']}"
+    t_line = (f"Brolic rating (worked out by the app, not you): {thorough['rating']}/10 — {thorough['why']}"
               if thorough.get("rating") else "")
     notes = f"\n<member_notes>\n{facts['notes']}\n</member_notes>" if facts.get("notes") else ""
     return (
@@ -389,7 +390,7 @@ def export_text(row):
             v = (r.get("scores") or {}).get(k)
             out.append(f"  {lab}: {v if v is not None else 'not seen'}")
     elif (r.get("thorough") or {}).get("rating"):
-        out.append(f"Thorough {r['thorough']['rating']}/10 — {r['thorough'].get('why', '')}")
+        out.append(f"Brolic {r['thorough']['rating']}/10 — {r['thorough'].get('why', '')}")
     out += ["", r.get("verdict", "")]
     for head, key in (("Working", "working"), ("Next session", "next"), ("Watch for", "safety")):
         if r.get(key):

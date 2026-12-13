@@ -64,6 +64,18 @@ COLORS = {"", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pin
 _APP_KEY = re.compile(r"^[a-z0-9_]{1,50}$")
 ACTIVITY_SHOWN = 10
 
+# One set of cards, four ways to look at it. The views are the screen's; the
+# server's part is that a card carries both ends of its span, and that a card
+# with no date is said to have none rather than placed on a day it never had.
+VIEWS = [
+    {"key": "board", "label": "Board", "what": "Cards in columns, moved by hand."},
+    {"key": "table", "label": "Table", "what": "Every card as a row: sort and filter by column, colour or date."},
+    {"key": "timeline", "label": "Timeline", "what": "Each card as a bar from its start to its due date."},
+    {"key": "calendar", "label": "Calendar", "what": "Each card on its due date, by month."},
+]
+VIEWS_NOTE = ("A card with no dates is listed under \"No date\" on the timeline and calendar, "
+              "never placed on a day. A card with only a due date is a single day.")
+
 OWNER, EDITOR, VIEWER = SondayPermission.ROLE_OWNER, SondayPermission.ROLE_EDITOR, SondayPermission.ROLE_VIEWER
 
 
@@ -138,12 +150,18 @@ def open_in(card):
     return None
 
 
-def card_dict(card, activities=None):
+def card_dict(card, activities=None, ctx=None, comments_n=None):
+    from . import sonday_fields as sf
     acts = activities if activities is not None else list(card.activities.all()[:ACTIVITY_SHOWN])
+    ctx = ctx or sf.Ctx(card.board)
+    if comments_n is None:
+        comments_n = card.comments.count()
     return {
+        "values": sf.values_out(card.field_values, ctx), "comments_n": comments_n,
         "id": card.id, "board": card.board_id, "column": card.column_id,
         "title": card.title, "description": card.description,
         "position": card.position, "color": card.color or "",
+        "start_date": card.start_date.isoformat() if card.start_date else None,
         "due_date": card.due_date.isoformat() if card.due_date else None,
         "linked_app_key": card.linked_app_key, "linked_target": card.linked_target,
         "open_in": open_in(card),
@@ -162,7 +180,9 @@ def column_dict(c):
             "is_default": c.is_default, "created_at": c.created_at}
 
 
-def board_dict(board, role, full=True):
+def board_dict(board, role, full=True, ctx=None):
+    """`ctx` says who can be NAMED. Without one nobody is: a caller that has not worked out whether
+    the reader is a member must not hand a public board's visitors its people list."""
     out = {
         "id": board.id, "user_display": board.user.username, "name": board.name,
         "description": board.description, "is_public": board.is_public,
@@ -175,12 +195,20 @@ def board_dict(board, role, full=True):
                  .prefetch_related(Prefetch(
                      "activities",
                      queryset=SondayActivity.objects.select_related("user").order_by("-created_at"))))
+        from . import sonday_fields as sf
+        ctx = ctx or sf.Ctx(board, names={})
+        cards = list(cards)
+        counts = sf.comment_counts([c.id for c in cards])
         out["columns"] = [column_dict(c) for c in board.columns.all()]
-        out["cards"] = [card_dict(c, list(c.activities.all())) for c in cards]
+        out["cards"] = [card_dict(c, list(c.activities.all()), ctx, counts.get(c.id, 0)) for c in cards]
+        out["fields"] = [sf.field_dict(f) for f in ctx.fields]
+        out["field_quota"] = sf.field_quota(board)
+        out["field_summary"] = sf.summary(ctx, cards)
+        out["people"] = sorted(ctx.names.values(), key=str.lower)
     return out
 
 
-def _clean_card_fields(data, tier):
+def _clean_card_fields(data, tier, card=None):
     """The editable card fields, cleaned, or (None, error)."""
     out = {}
     if "title" in data:
@@ -199,15 +227,26 @@ def _clean_card_fields(data, tier):
         if color not in COLORS:
             return None, f"color must be one of: {', '.join(sorted(c for c in COLORS if c))}"
         out["color"] = color or None
-    if "due_date" in data:
-        raw = data.get("due_date")
+    for key in ("start_date", "due_date"):
+        if key not in data:
+            continue
+        raw = data.get(key)
         if raw in (None, ""):
-            out["due_date"] = None
-        else:
+            out[key] = None
+            continue
+        try:
             d = parse_date(str(raw))
-            if not d:
-                return None, "due_date must be YYYY-MM-DD."
-            out["due_date"] = d
+        except ValueError:
+            d = None
+        if not d:
+            return None, f"{key} must be YYYY-MM-DD."
+        out[key] = d
+    # A span that ends before it starts is not a span: refused, never swapped,
+    # because swapping would put a date on the card the member did not type.
+    start = out["start_date"] if "start_date" in out else getattr(card, "start_date", None)
+    due = out["due_date"] if "due_date" in out else getattr(card, "due_date", None)
+    if start and due and start > due:
+        return None, "The start date is after the due date."
     if "linked_app_key" in data:
         app = str(data.get("linked_app_key") or "").strip().lower()
         if app and not _APP_KEY.match(app):
@@ -261,13 +300,17 @@ class SondayBoardViewSet(ViewSet):
         board = SondayBoard.objects.create(user=request.user, name=name, description=desc)
         for pos, (key, label) in enumerate(DEFAULT_COLUMNS):
             SondayColumn.objects.create(board=board, key=key, label=label, position=pos, is_default=True)
-        return Response(board_dict(board, OWNER), status=status.HTTP_201_CREATED)
+        from . import sonday_fields as sf
+        return Response(board_dict(board, OWNER, ctx=sf.Ctx(board)), status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, id=None):
         board, role = _board(id, request.user)
         if not role:
             return _deny()
-        return Response(board_dict(board, role))
+        from .sonday_auto import sweep_dates
+        sweep_dates(board)      # a date rule fires on open as well as on the hourly sweep
+        from . import sonday_fields as sf
+        return Response(board_dict(board, role, ctx=sf.Ctx.for_user(board, request.user, role)))
 
     def partial_update(self, request, id=None):
         board, role = _board(id, request.user)
@@ -296,7 +339,8 @@ class SondayBoardViewSet(ViewSet):
             fields.append("is_public")
         if fields:
             board.save(update_fields=fields + ["updated_at"])
-        return Response(board_dict(board, role))
+        from . import sonday_fields as sf
+        return Response(board_dict(board, role, ctx=sf.Ctx(board)))      # an editor is a member
 
     update = partial_update
 
@@ -430,14 +474,16 @@ class SondayMetaView(ViewSet):
             "quota": quota_for(request.user),
             "default_columns": [label for _, label in DEFAULT_COLUMNS],
             "colors": sorted(c for c in COLORS if c),
+            "views": VIEWS,
+            "views_note": VIEWS_NOTE,
         })
 
 
 # ---- cards -----------------------------------------------------------------
 
-def _log(card, user, action, frm=None, to=None):
+def _log(card, user, action, frm=None, to=None, details=None):
     SondayActivity.objects.create(card=card, user=user, action=action,
-                                  from_column=frm, to_column=to)
+                                  from_column=frm, to_column=to, details=details or {})
 
 
 class SondayCardViewSet(ViewSet):
@@ -452,7 +498,10 @@ class SondayCardViewSet(ViewSet):
                  .prefetch_related(Prefetch(
                      "activities",
                      queryset=SondayActivity.objects.select_related("user").order_by("-created_at"))))
-        return Response([card_dict(c, list(c.activities.all())) for c in cards])
+        from . import sonday_fields as sf
+        cards = list(cards)
+        ctx, counts = sf.Ctx.for_user(board, request.user, role), sf.comment_counts([c.id for c in cards])
+        return Response([card_dict(c, list(c.activities.all()), ctx, counts.get(c.id, 0)) for c in cards])
 
     def create(self, request):
         board, role = _board(request.data.get("board_id"), request.user)
@@ -473,15 +522,26 @@ class SondayCardViewSet(ViewSet):
                 return _deny("Column not found")
         else:
             column = board.columns.order_by("position").first()
-        card = SondayCard.objects.create(board=board, column=column, created_by=request.user, **fields)
+        values = {}
+        if "values" in request.data:
+            from . import sonday_fields as sf
+            values, err = sf.clean_values(sf.Ctx(board), request.data.get("values"), {})
+            if err:
+                return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+        card = SondayCard.objects.create(board=board, column=column, created_by=request.user,
+                                         field_values=values, **fields)
         _log(card, request.user, SondayActivity.ACTION_CREATED, to=column.key if column else None)
+        from .sonday_auto import on_event
+        on_event(card, "created")
+        card.refresh_from_db()
         return Response(card_dict(card), status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, id=None):
         card, role = _card(id, request.user)
         if not role:
             return _deny("Card not found")
-        return Response(card_dict(card))
+        from . import sonday_fields as sf
+        return Response(card_dict(card, ctx=sf.Ctx.for_user(card.board, request.user, role)))
 
     def partial_update(self, request, id=None):
         card, role = _card(id, request.user)
@@ -489,9 +549,15 @@ class SondayCardViewSet(ViewSet):
             return _deny("Card not found")
         if not can_edit(role):
             return _deny("No write access", status.HTTP_403_FORBIDDEN)
-        fields, err = _clean_card_fields(request.data, membership_for(request.user).tier)
+        fields, err = _clean_card_fields(request.data, membership_for(request.user).tier, card)
         if err:
             return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+        if "values" in request.data:
+            from . import sonday_fields as sf
+            new, err = sf.clean_values(sf.Ctx(card.board), request.data.get("values"), card.field_values)
+            if err:
+                return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+            fields["field_values"] = new
         for k, v in fields.items():
             setattr(card, k, v)
         if fields:
@@ -531,4 +597,8 @@ class SondayCardViewSet(ViewSet):
         card.position = position
         card.save(update_fields=["column", "position", "updated_at"])
         _log(card, request.user, SondayActivity.ACTION_MOVED, frm=from_col, to=column.key)
+        if from_col != column.key:
+            from .sonday_auto import on_event
+            on_event(card, "moved_to")
+            card.refresh_from_db()
         return Response(card_dict(card))

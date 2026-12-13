@@ -99,6 +99,33 @@ def clean_mix(raw):
     return out
 
 
+def _list(v):
+    return [str(x) for x in v] if isinstance(v, list) else []
+
+
+def card_facts(payload, app_key, score):
+    """What a picture of this card draws, worked out again from the numbers the coach stored.
+
+    Recomputed on every read, never stored: a card minted before the radar existed draws it now, and nothing a
+    client sent can reach it (the payload is the server's record of what the coach said). `parts` are the
+    coach's own scores for the instrument's dimensions, in the instrument's order; the rung, the feedback line
+    and the drill all come from the one card the member read (`scorecard.build`). None when there is no number."""
+    from . import scorecard
+    payload = payload if isinstance(payload, dict) else {}
+    exact = payload.get("score_exact")
+    exact = float(exact) if isinstance(exact, (int, float)) and not isinstance(exact, bool) and 1 <= exact <= 10 else float(score)
+    scores = payload.get("scores") if isinstance(payload.get("scores"), dict) else {}
+    try:
+        c = scorecard.build(scores, exact=exact, app_key=app_key,
+                            strengths=_list(payload.get("strengths")), fixes=_list(payload.get("fixes")))
+    except Exception:                                    # a card must still open if its facts cannot be worked out
+        return None
+    if not c:
+        return None
+    return {"parts": c["parts"], "tier": c["overall"]["tier"], "next": c["overall"]["next"],
+            "ladder": c["ladder"], "feedback": c["feedback"], "drill": c["drill"]}
+
+
 def share_dict(row):
     progress = (row.payload or {}).get("progress") or None
     payload = row.payload or {}
@@ -131,7 +158,12 @@ def share_dict(row):
         # The referral code is the member's handle; a trial take has none.
         "username": row.user.username if row.user_id else "",
         "created_at": row.created_at,
+        # The same card in three shapes: 1200x630 for a link preview, 1080x1080 for a feed, 1080x1920 for a story.
         "image": f"/api/economy/scores/{row.token}/card.png",
+        "image_square": f"/api/economy/scores/{row.token}/card.png?format=square",
+        "image_story": f"/api/economy/scores/{row.token}/card.png?format=story",
+        # The radar's real numbers, the rung, the feedback line and the drill: what the picture draws, as data.
+        "card": card_facts(payload, row.app_key, row.score),
     }
 
 
@@ -269,6 +301,12 @@ def wants_story(request):
     return str(request.GET.get("format", "")).lower() == "story"
 
 
+def wants_format(request):
+    """"card" (1200x630, the default), "square" or "story". Anything else is the link-preview card."""
+    fmt = str(request.GET.get("format", "")).lower()
+    return fmt if fmt in ("square", "story") else "card"
+
+
 def extras_line(d):
     """"HookZ 8 · FeelZ 7 · longing" for the picture — the same numbers the page shows, nothing more.
     The tips stay on the page: a card is a result, and fixes are for the person who made it."""
@@ -281,87 +319,31 @@ def extras_line(d):
     return "  ·  ".join(bits)
 
 
-def render_card(d, story=False):
-    """The score card as PNG bytes, drawn from a plain dict.
+# What the renderer reads from a card's dict. Nothing else is passed on, so a card is the same bytes for the same
+# stored numbers and a crawler stampede on one fresh share costs one drawing, not twenty.
+_DRAWN = ("label", "genre", "score", "shown", "verdict", "username", "human", "progress", "recap", "challenge",
+          "extras", "card")
 
-    `d` needs `label`, `genre`, `score`, `verdict` and `username` — the shape
-    `share_dict` returns. It is a dict, not a ScoreShare row, so the same card
-    can be drawn for a coach read that lives on a POST (see coachshare.py) and
-    not only for one that has its own share row. The caller decides whether the
-    card may be drawn at all; this only draws.
-    """
-    from PIL import Image, ImageDraw
-    W, H = STORY_SIZE if story else CARD_SIZE
-    img = Image.new("RGB", (W, H), (7, 6, 13))
-    g = ImageDraw.Draw(img)
-    # Neon frame, the house look.
-    g.rounded_rectangle((24, 24, W - 24, H - 24), radius=36, outline=(255, 85, 0), width=6)
-    g.rounded_rectangle((36, 36, W - 36, H - 36), radius=30, outline=(56, 227, 255), width=2)
-    who = f"@{d['username']}  ·  " if d["username"] else ""
-    coach_line = (f"{d['label']} · glow-up" if d.get("progress")
-                  else f"{d['label']} · my month" if d.get("recap")
-                  else f"{d['label']} · {d['challenge']} challenge" if d.get("challenge")
-                  else f"{d['label']} coach") \
-        + (f" · {d['genre']}" if d["genre"] else "")
-    quote = f"“{d['verdict']}”" if d["verdict"] else ""
-    score = str(d.get("shown") or d["score"])
 
-    if not story:
-        g.text((80, 70), "MUSIC CONNECTZ", font=_font(34), fill=(56, 227, 255))
-        g.text((80, 120), coach_line, font=_font(40), fill=(255, 255, 255))
-        big = _font(220 if len(score) <= 2 else 190)
-        g.text((80, 150), score, font=big, fill=(255, 85, 0))
-        sw = g.textlength(score, font=big)
-        g.text((80 + sw + 16, 310), "/10", font=_font(90), fill=(255, 255, 255))
-        ex_line = extras_line(d)
-        if ex_line:
-            g.text((80, 372), ex_line, font=_font(32), fill=(244, 114, 182))
-        y = 430 if ex_line else 420
-        for line in _wrap(g, quote, _font(36), W - 160):
-            g.text((80, y), line, font=_font(36), fill=(220, 220, 230))
-            y += 46
-        g.text((80, H - 140), (HUMAN_LINE.format(who=d["username"]) if d.get("human") and d["username"] else AI_ONLY_LINE),
-               font=_font(26), fill=(255, 255, 255))
-        g.text((80, H - 92), f"{who}Get your take scored free → musicconnectz.net",
-               font=_font(30), fill=(52, 211, 153))
-    else:
-        # The same four things, stacked for a phone held upright. Side margins
-        # are wider than the feed card's because Stories overlays its own UI at
-        # the top and bottom edges; nothing that matters sits inside them.
-        g.text((90, 190), "MUSIC CONNECTZ", font=_font(48), fill=(56, 227, 255))
-        for i, line in enumerate(_wrap(g, coach_line, _font(60), W - 180, max_lines=2)):
-            g.text((90, 270 + i * 74), line, font=_font(60), fill=(255, 255, 255))
-        big = _font(520 if len(score) <= 2 else 400)
-        g.text((90, 470), score, font=big, fill=(255, 85, 0))
-        sw = g.textlength(score, font=big)
-        g.text((90 + sw + 20, 800), "/10", font=_font(150), fill=(255, 255, 255))
-        ex_line = extras_line(d)
-        if ex_line:
-            g.text((90, 1050), ex_line, font=_font(54), fill=(244, 114, 182))
-        y = 1150 if ex_line else 1130
-        for line in _wrap(g, quote, _font(58), W - 180, max_lines=6):
-            g.text((90, y), line, font=_font(58), fill=(220, 220, 230))
-            y += 76
-        foot = ([(HUMAN_LINE.format(who=d["username"]) if d.get("human") and d["username"] else AI_ONLY_LINE)]) + \
-               ([f"@{d['username']}"] if d["username"] else []) + [
-            "Get your take scored free", "musicconnectz.net"]
-        y = H - 150 - 66 * len(foot)
-        for line in foot:
-            g.text((90, y), line, font=_font(46), fill=(52, 211, 153))
-            y += 66
+def render_card(d, story=False, fmt=None):
+    """The score card as PNG bytes, drawn from a plain dict (`apps/economy/cardimage.py` does the drawing).
 
-    buf = io.BytesIO()
-    img.save(buf, "PNG", optimize=True)
-    return buf.getvalue()
+    `d` needs `label`, `genre`, `score`, `verdict` and `username` — the shape `share_dict` returns — and the
+    `card` facts it carries. It is a dict, not a ScoreShare row, so the same card can be drawn for a coach read
+    that lives on a POST (see coachshare.py) and not only for one that has its own share row. The caller decides
+    whether the card may be drawn at all; this only draws. `fmt` is "card" (1200x630), "square" or "story";
+    `story=True` is the older spelling of the last."""
+    from . import cardimage
+    kind = fmt if fmt in cardimage.FORMATS else (cardimage.STORY if story else cardimage.WIDE)
+    return cardimage.render_cached({k: d[k] for k in _DRAWN if k in d}, kind)
 
 
 def score_card_png(request, token):
     """GET /api/economy/scores/<token>/card.png — 1200x630, the size every
-    social preview (Open Graph / X large card) expects. `?format=story` is the
-    same card at 1080x1920 for TikTok, Reels and Stories."""
+    social preview (Open Graph / X large card) expects. `?format=square` is the same card at 1080x1080 for a
+    feed and `?format=story` at 1080x1920 for TikTok, Reels and Stories."""
     row = get_object_or_404(ScoreShare.objects.select_related("user"), token=token)
-    resp = HttpResponse(render_card(share_dict(row), story=wants_story(request)),
-                        content_type="image/png")
+    resp = HttpResponse(render_card(share_dict(row), fmt=wants_format(request)), content_type="image/png")
     # The row never changes, so crawlers and CDNs may keep it.
     resp["Cache-Control"] = "public, max-age=86400"
     return resp

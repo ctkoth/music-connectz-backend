@@ -1,6 +1,6 @@
 """Opus-written coach takes included in a plan, a few a month.
 
-Opus costs the platform about 4.8¢ a take and is otherwise paid for in PromptZ (`ENGINE_PROMPTZ`); the free daily prompts never cover it. A
+Opus costs the platform about 4.8¢ a take and is otherwise paid for in PromptZ (`ENGINE_PROMPTZ`: Opus 3); the free daily prompts never cover it. A
 plan that says "you can pick Opus" and then charges for every use has a capability the member cannot afford to try, so Premium includes
 5 a month and StatZ 12 (`TIER_LIMITS["coach_opus_monthly"]`, a rolling 30 days, so no calendar-day cliff). Worst case to us is the count
 times ~4.8¢ — about 24¢ and 58¢ — and it is capped by the count, not by anyone's behaviour.

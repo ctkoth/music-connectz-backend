@@ -36,7 +36,7 @@ def _state(user):
         "form_scores": ai.FORM_SCORES, "form_means": ai.FORM_MEANS, "form_rule": ai.FORM_RULE,
         "read_caveat": ai.READ_CAVEAT, "form_caveat": ai.FORM_CAVEAT,
         "read_note": ("Reads what you logged and says what's working, what to change and what your next "
-                      "session should be. No new score — it shows your Thorough rating."),
+                      "session should be. No new score — it shows your Brolic rating."),
         "form_note": ("Watches one video of one set and scores setup, range, control, path and bracing, "
                       "with cues for the next set. The video is used for this read and not stored."),
         "cost_note": "One price per read. A read that can't be done is never charged.",

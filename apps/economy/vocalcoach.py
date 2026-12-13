@@ -36,6 +36,8 @@ from rest_framework.views import APIView
 from .catalog import COACH_POST_ENERGY, COACH_TAKE_ENERGY, ai_cost
 from .deadline import (COACH_BUDGET_SECONDS, COACH_THINK_RESERVE_SECONDS, Deadline,
                        Expired)
+from .scorehelp import DESCRIBE
+from .scorecard import build as build_card
 from .instruments import (DIFFICULTIES, LYRIC_SCORE, MIX_SCORE, NEVER_COUNTED_EXTRAS, WIT_SCORE, clean_extras, extras_offered, rates_wit, profile_for_app,
                           prompt_for, reference_prompt_for, rates_lyrics, rates_mix,
                           scores_for)
@@ -1003,6 +1005,13 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         coach_think.apply(
             app_key, result, user=user, genre=genre, target=target,
             difficulty=difficulty, style=style, deadline=whole, trial=user is None)
+    # The card a member reads. Built AFTER the second pass, so its praise and fixes are the words the member
+    # is shown. The parts are the ones the number weighs (HookZ and FeelZ only when they counted).
+    result["card"] = build_card(
+        {**{k: v for k, v in perf.items() if v is not None},
+         **({"hookz": hook} if hook_counted else {}), **({"feelz": feelz} if feelz_counted else {})},
+        exact=result["score_exact"], app_key=app_key,
+        strengths=result.get("strengths"), fixes=result.get("fixes"), advice=not reference)
     return result, None
 
 
@@ -1380,6 +1389,8 @@ class SingZCoachView(APIView):
                         "max_parts": MY_PARTS_MAX},
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
+            # What each score the coach can give means, so the result card can say beside each number what it measures.
+            "describe": DESCRIBE,
             # The second pass and the opt-in gear advice, priced BEFORE either
             # is pressed. The logic check is inside the take's price.
             # `engine` is the Claude that will write THIS member's answer (their own pick, capped by their tier) and
@@ -1725,6 +1736,30 @@ class SingZCoachView(APIView):
                 take_id=getattr(_row, "pk", None))
         except Exception:                                    # pragma: no cover - never cost a paid take
             out["collab"] = None
+        # The writer's door: this take written up in Sentence ConnectZ, from the facts the coach
+        # stored, priced before the press. Only a member's own take has a row, so a reference
+        # listen and a radar read (which record nothing) never get one.
+        if _row is not None:
+            from .crosspost import coach_price
+            _writer = takescorez.writer_door(_row, profile_for_app(self.app_key)["label"],
+                                             price=coach_price(request.user))
+            # "Post it" leads: the member just got a score and the next thing they want is to put it
+            # somewhere. It is the history's own door (free, the member ticks what goes in), so the
+            # fresh result and the history row cannot disagree about what posting does.
+            _doors = []
+            if _row.overall is not None:
+                _doors.append(takescorez.post_take_door(_row))
+            if _writer:
+                _doors.append(_writer)
+            # Said while it is fresh: the member knows right now whether the file was theirs.
+            _doors.append(takescorez.not_mine_door(_row))
+            out["exports"] = _doors
+            # "Is this you?": only when the range heard here is far from the member's usual. A question, never an
+            # exclusion; the take counts until they answer (takescorez.range_check).
+            try:
+                out["range_check"] = takescorez.range_check(request.user, self.app_key, _row)
+            except Exception:                                # pragma: no cover - never cost a paid take
+                out["range_check"] = None
         if _share and _row is not None:
             # Remember the link ON the take, so sharing it later from the history
             # hands back this same card instead of minting a second one.
@@ -1837,7 +1872,12 @@ class SingZCoachView(APIView):
         charged = _bill(request.user,
                         note=f"{profile_for_app(self.app_key)['label']} Radar read — AI",
                         count_daily=True)
+        from . import readpost
+        read_door = readpost.door(request.user, self.app_key, payload,
+                                  {"kind": "post", "post_id": post.id, "title": post.title,
+                                   "author": post.author.username})
         return Response({**payload, "cost_cents": charged, "energy_cost": energy_cost,
+                         "exports": [read_door] if read_door else [],
                          "reference": True, "radar": True, "saved": False,
                          "take_score_id": None, "share_url": "", "saved_to_post": False,
                          "source": "post", "post_id": post.id, "post_title": post.title,
@@ -1874,7 +1914,12 @@ class SingZCoachView(APIView):
         charged = _bill(request.user,
                         note=f"{profile_for_app(self.app_key)['label']} Reference listen — AI",
                         count_daily=True)
+        from . import readpost
+        src = ({"kind": "link", "url": link.get("url"), "label": link.get("title")} if link
+               else {"kind": "file", "label": (getattr(f, "name", "") or "").rsplit(".", 1)[0]})
+        read_door = readpost.door(request.user, self.app_key, payload, src)
         return Response({**payload, "cost_cents": charged, "reference": True,
+                         "exports": [read_door] if read_door else [],
                          "saved": False, "take_score_id": None, "share_url": ""})
 
     def _take_from_post(self, request):
@@ -2037,7 +2082,7 @@ class SingZCoachView(APIView):
         from .models import owns_post
         from django.utils import timezone
 
-        if not owns_post(post, user):
+        if not owns_post(post, user) or getattr(post, "not_mine", False):
             return False
         post.score = {**payload, "app_key": app_key,
                       "coached_by": user.username,

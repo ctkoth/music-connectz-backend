@@ -26,7 +26,7 @@ from .models import VenueBooking, VenueEvent, award_spinaz, spend_spinaz, wallet
 from .postz import (
     charge_skill_energy, post_cost_cents, skill_price_units, skill_prices, skills_from, undeclared_refusal,
 )
-from .gates import clean_gates, describe, failing_gate, member_metrics
+from .gates import clean_gates, describe, failing_gate, member_metrics, refusal
 
 
 def provider_for(event, visitor):
@@ -176,7 +176,7 @@ def can_book(user, event):
         return False, why
     failed = gate_fail(user, event)
     if failed:
-        return False, f"This one is gated on {describe(failed, event.gates)} — you're outside it."
+        return False, refusal(failed, event.gates)["detail"]
     return True, ""
 
 
@@ -844,8 +844,8 @@ class VenueBookingRespondView(APIView):
                 return Response({"detail": age_why}, status=status.HTTP_409_CONFLICT)
             failed = gate_fail(b.visitor, b.event)
             if failed:
-                return Response({"detail": f"@{b.visitor.username} is outside this room's "
-                                           f"{describe(failed, b.event.gates)} gate now."},
+                return Response({"detail": f"@{b.visitor.username} is outside this room's RequirementZ now — "
+                                           f"{describe(failed, b.event.gates)}."},
                                 status=status.HTTP_409_CONFLICT)
 
         if accept and b.event.kind == VenueEvent.KIND_SESSION and b.quoted_cents:

@@ -1,3 +1,8 @@
+from .owner_moderate import OwnerModerateView
+from .owner_grant import OwnerGrantView
+from .spinaz_membership import SpinazMembershipView
+from .nexttake import NextTakeView
+from .tabopens import TabOpenSummaryView, TabOpenView
 from django.urls import path, re_path
 
 from .bodiez_ai_view import BodieZAIDetailView, BodieZAIFormView, BodieZAIReadView, BodieZAIView
@@ -7,18 +12,24 @@ from .media import MediaFileView
 from .uploadcheck import UploadCheckView
 from .uploadrestore import UploadRestoreView
 from .questz import QuestBoardView, QuestClaimView
-from .journalz import (JournalCostView, JournalEntryView, JournalExportView,
+from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
+from .journalz_insight import JournalCalendarView, JournalStatsView, JournalTagsView
+from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
 from .embedplays import EmbedPlayView
-from .budgetz import (BudgetBankLinkView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
+from .promoz import PromoDeclineView, PromoOpenView, PromoteView
+from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
+from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
+                            BudgetRuleView, BudgetRulesView)
 from .derivedroyalty import DerivedTermsView
-from .postz import (PostBoostView, PostCostView, PostDeleteView, PostOpenView, PostsView,
+from .postz import (MoodCatalogView, PostBoostView, PostCostView, PostDeleteView, PostOpenView, PostsView,
                     PostJoinView, PostShareView, SubmissionsView, PostProgressionView, DiscoveryFeedView, PostSaleView)
 from .publicz import PublicBrowseView, PublicPostView, PublicProfileView
 from .gallery import GalleryView
 from .aienergy import AiEnergyView
 from .writecoach import WriteCoachView
+from .ghostboard import GhostBoardView, GhostRankView
 from .characterz import CharacterDetailView, CharactersView
 from .mangaz import MangaPageView, MangaPagesView, MangaPanelDrawView
 from .statshare import FunnelShareView, ViewShareView
@@ -26,6 +37,7 @@ from .links import LinkClickView, LinkTalliesView
 from .widgetz import WidgetOpenView, WidgetZView
 from .rulez import RulezView
 from .classz import ClassZView
+from .requirementz import RequirementZView
 from .personalityz import PersonalityAxesView, PersonalityTestView
 from .religionz import ReligionsView
 from .languagez import LanguagesView
@@ -44,7 +56,7 @@ from .karmaz import KarmaRewardsView
 from .signbonus import SignBonusView
 from .interestz import InterestCatalogView, InterestSaveView, InterestScanView
 from .voice import VoiceZView
-from .voicez import VoiceDetailView, VoicePreviewView, VoicesView
+from .voicez import GuideRewriteView, VoiceDetailView, VoicePreviewView, VoicesView
 from .dupez import (DupeZClaimView, DupeZDeleteView, DupeZFlagsView, DupeZVerifyView,
                     DupeZReviewView, DupeZView)
 from .callz import CallDetailView, CallRateView, CallsView
@@ -125,15 +137,21 @@ from .playlistz import (PlaylistCollaboratorsView, PlaylistDetailView,
                         MyAppearancesView, PostPlaylistAppearancesView)
 from .moderation import ReportView, BlockView
 from .account import AccountExportView, AccountDeleteView
-from .messages_view import MessagesView
+from .messages_view import (MessagePinView, MessageReactView, MessageReceiptsView, MessageReportView,
+                            MessagesView)
 from .logz import FeaturesView, LogZExportView, LogZView
 from .observationz import ObservationConsentView, ObservationZView
 from .social_verify import SocialReviewQueueView, SocialVerifyView
-from .parcel import ParcelCampaignView, ParcelEmailPrefView, ParcelUnsubscribeView
+from .parcel_sequences import (ParcelSequenceDetailView, ParcelSequencePreviewView, ParcelSequencesView,
+                               ParcelSequenceStopView)
+from .parcel import (ParcelCampaignDetailView, ParcelCampaignView, ParcelClickView, ParcelEmailPrefView,
+                     ParcelFollowersView, ParcelGroupDetailView, ParcelGroupView,
+                     ParcelExportView, ParcelPreviewView, ParcelReportView, ParcelTemplateView, ParcelUnsubscribeView)
 from .reach import ReachGatesView
 from .autotopup import AutoTopUpView, AutoTopUpCancelView
 from .identity import IdentityView
 from .royaltyfactor import RoyaltyRatingsView, SkillzCoachView
+from .postparts import PostPartsView
 from .collab import (
     CollabAcceptView,
     PostCollabsView,
@@ -153,8 +171,8 @@ from .occ_taskz import (OccSettingsView, OccSpecView, OccTaskDetailView,
                         OccTaskUndoView, OccTasksView)
 from .occ_run import OccRunView
 from .occ_agent_view import OccAgentView
-from .gamez import GameAssetView, GameDetailView, GamezView
-from .gamez_build import GameBuildView, GamePlayView
+from .gamez import GameAssetView, GameDetailView, GameFromProjectView, GamezView
+from .gamez_build import GameBuildView, GamePlayLinkView, GamePlayTokenView, GamePlayView
 from .occ_suggest import OccSuggestView
 from .releasez import (CollabDistributeView, PostDistributeView, ReleaseDetailView,
                        ReleaseQueueView, ReleaseSubmitView, ReleasesView)
@@ -232,16 +250,21 @@ from .views import (
     LeaderboardsView,
     InstrumentLeaderboardView,
 )
-from .habits import HabitCreateView, HabitCompleteView
+from .habits import HabitCompleteView, HabitCreateView, HabitListView, HabitScheduleView
+from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
+from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
+from .calendarz import CalendarView
+from .inferno import InfernoDeckView, InfernoMatchesView, InfernoStateView, InfernoSwipeView
+from .boardz import BoardListView, BoardPostDeleteView, BoardThreadView, BoardView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
 from .bodiez_autotrim import BodieZAutoTrimStateView, BodieZSessionAutoTrimView
 from .cleandupes import CleanDupesView
 from .dawpro import DawProView
 from .healthsync import HealthLinkView, HealthPairView, HealthStateView, HealthStepsView
 from .bodiez import (
-    BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
+    BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZRoutineThoroughView, BodieZRoutineAddLiftsView, BodieZSessionAddLiftsView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
     BodieZGoalDetailView, BodieZGoalsView, BodieZRecoveryView, BodieZRoutinesView,
-    BodieZRoutineDetailView, BodieZRoutineCopyView, BodieZRoutineShareView, BodieZRoutineRedeemView, BodieZSessionRoutineView, BodieZSessionsView, BodieZSessionDetailView, BodieZSessionSummaryView, BodieZSessionWriteView, BodieZSessionAICoachView, BodieZSetsView, BodieZSetDetailView, BodieZSetOrderView, BodieZLbFixView,
+    BodieZRoutineDetailView, BodieZRoutineCopyView, BodieZRoutineShareView, BodieZRoutineRedeemView, BodieZSessionRoutineView, BodieZSessionsView, BodieZSessionPingView, BodieZSessionDetailView, BodieZSessionSummaryView, BodieZSessionWriteView, BodieZSessionAICoachView, BodieZSetsView, BodieZSetDetailView, BodieZSetOrderView, BodieZLbFixView,
     BodieZProgressView, BodieZWeightLogView,
 )
 from .lessonz import (
@@ -257,6 +280,9 @@ from .beatz import (
     BeatEarningsView, ProducerBeatsView,
 )
 from .sonday import SondayBoardViewSet, SondayCardViewSet, SondayMetaView
+from .sonday_fields import SondayCommentDetailView, SondayCommentsView, SondayFieldDetailView, SondayFieldsView
+from .sonday_auto import SondayAutomationDetailView, SondayAutomationsView
+from .sonday_forms import SondayDashboardView, SondayFormDetailView, SondayFormFillView, SondayFormsView
 
 urlpatterns = [
     path("wallet/", WalletView.as_view(), name="economy-wallet"),
@@ -349,8 +375,11 @@ urlpatterns = [
     path("keyz/transcribe/", KeyTranscribeView.as_view(), name="economy-keyz-transcribe"),
     path("keyz/speak/", KeySpeakView.as_view(), name="economy-keyz-speak"),
     path("wallet/add/", AddFundsView.as_view(), name="economy-wallet-add"),
+    path("owner/moderate/", OwnerModerateView.as_view(), name="economy-owner-moderate"),
+    path("owner/grant/", OwnerGrantView.as_view(), name="economy-owner-grant"),
     path("owner/revenue/", OwnerRevenueView.as_view(), name="economy-owner-revenue"),
     path("membership/", MembershipView.as_view(), name="economy-membership"),
+    path("membership/spinaz/", SpinazMembershipView.as_view(), name="economy-membership-spinaz"),
     path("membership/refund/", MembershipRefundView.as_view(), name="economy-membership-refund"),
     path("owner/claim/", OwnerClaimView.as_view(), name="economy-owner-claim"),
     path("limits/", LimitsView.as_view(), name="economy-limits"),
@@ -373,10 +402,20 @@ urlpatterns = [
     # GameZ — the tab occ_spec has advertised, and EXPORT_ROUTES has pointed
     # at, since before anything served either.
     path("gamez/", GamezView.as_view(), name="economy-gamez"),
+    # OCC project -> GameZ game. GET states what it will hold; POST makes it (once per project).
+    path("gamez/from-project/", GameFromProjectView.as_view(), name="economy-gamez-from-project"),
     path("gamez/<int:pk>/", GameDetailView.as_view(), name="economy-game"),
     path("gamez/<int:pk>/assets/", GameAssetView.as_view(), name="economy-game-assets"),
     path("gamez/<int:pk>/build/", GameBuildView.as_view(), name="economy-game-build"),
     # The bundle. Every response carries a CSP sandbox — see gamez_build.py.
+    # A frame cannot send the login header, so it opens a link from play-link/.
+    # The token routes come BEFORE the bearer routes below, or "play/t/<token>/"
+    # would be read as a file path under the owner's login.
+    path("gamez/<int:pk>/play-link/", GamePlayLinkView.as_view(), name="economy-game-play-link"),
+    path("gamez/<int:pk>/play/t/<str:token>/", GamePlayTokenView.as_view(),
+         name="economy-game-play-token"),
+    path("gamez/<int:pk>/play/t/<str:token>/<path:path>", GamePlayTokenView.as_view(),
+         name="economy-game-play-token-file"),
     path("gamez/<int:pk>/play/", GamePlayView.as_view(), name="economy-game-play"),
     path("gamez/<int:pk>/play/<path:path>", GamePlayView.as_view(),
          name="economy-game-play-file"),
@@ -494,7 +533,13 @@ urlpatterns = [
     path("push/prefs/", PushPrefsView.as_view(), name="economy-push-prefs"),
     path("push/test/", PushTestView.as_view(), name="economy-push-test"),
     path("messages/", MessagesView.as_view(), name="economy-messages"),
+    path("messages/receipts/", MessageReceiptsView.as_view(), name="economy-messages-receipts"),
+    path("messages/<int:pk>/react/", MessageReactView.as_view(), name="economy-message-react"),
+    path("messages/<int:pk>/pin/", MessagePinView.as_view(), name="economy-message-pin"),
+    path("messages/<int:pk>/report/", MessageReportView.as_view(), name="economy-message-report"),
     path("habits/", HabitCreateView.as_view(), name="economy-habits"),
+    path("habits/list/", HabitListView.as_view(), name="economy-habits-list"),
+    path("habits/<int:habit_id>/schedule/", HabitScheduleView.as_view(), name="economy-habit-schedule"),
     path("habits/<int:habit_id>/complete/", HabitCompleteView.as_view(), name="economy-habit-complete"),
     path("logz/", LogZView.as_view(), name="economy-logz"),
     # A ledger you can read and not act on is the read-only surface the
@@ -504,9 +549,19 @@ urlpatterns = [
     path("observationz/", ObservationZView.as_view(), name="economy-observationz"),
     path("observationz/consent/", ObservationConsentView.as_view(), name="economy-observationz-consent"),
     path("report/", ReportView.as_view(), name="economy-report"),
+    path("calendarz/", CalendarView.as_view(), name="economy-calendarz"),
+    path("inferno/", InfernoStateView.as_view(), name="economy-inferno"),
+    path("inferno/deck/", InfernoDeckView.as_view(), name="economy-inferno-deck"),
+    path("inferno/swipe/", InfernoSwipeView.as_view(), name="economy-inferno-swipe"),
+    path("inferno/matches/", InfernoMatchesView.as_view(), name="economy-inferno-matches"),
+    path("boardz/", BoardListView.as_view(), name="economy-boardz"),
+    path("boardz/thread/<int:pk>/", BoardThreadView.as_view(), name="economy-boardz-thread"),
+    path("boardz/post/<int:pk>/", BoardPostDeleteView.as_view(), name="economy-boardz-post"),
+    path("boardz/<slug:key>/", BoardView.as_view(), name="economy-boardz-board"),
     path("block/", BlockView.as_view(), name="economy-block"),
     path("account/export/", AccountExportView.as_view(), name="economy-account-export"),
     path("account/delete/", AccountDeleteView.as_view(), name="economy-account-delete"),
+    path("moods/", MoodCatalogView.as_view(), name="economy-moods"),
     path("social/", SocialView.as_view(), name="economy-social"),
     path("social/react/", SocialView.as_view(), {"action": "react"}, name="economy-social-react"),
     path("social/comment/", SocialView.as_view(), {"action": "comment"}, name="economy-social-comment"),
@@ -543,6 +598,16 @@ urlpatterns = [
     path("ratez/queue/", RateQueueView.as_view(), name="economy-ratez-queue"),
     path("budgetz/", BudgetView.as_view(), name="economy-budgetz"),
     path("budgetz/line/<int:pk>/", BudgetLineView.as_view(), name="economy-budgetz-line"),
+    path("budgetz/compare/", BudgetCompareView.as_view(), name="economy-budgetz-compare"),
+    path("budgetz/trends/", BudgetTrendsView.as_view(), name="economy-budgetz-trends"),
+    path("budgetz/export/", BudgetExportView.as_view(), name="economy-budgetz-export"),
+    path("budgetz/import/", BudgetImportView.as_view(), name="economy-budgetz-import"),
+    path("budgetz/rules/", BudgetRulesView.as_view(), name="economy-budgetz-rules"),
+    path("budgetz/rules/post-due/", BudgetPostDueView.as_view(), name="economy-budgetz-rules-postdue"),
+    path("budgetz/rules/auto/", BudgetAutoView.as_view(), name="economy-budgetz-rules-auto"),
+    path("budgetz/rules/<int:pk>/", BudgetRuleView.as_view(), name="economy-budgetz-rule"),
+    path("budgetz/rules/<int:pk>/post/", BudgetRuleActView.as_view(), name="economy-budgetz-rule-post"),
+    path("budgetz/rules/<int:pk>/skip/", BudgetRuleSkipView.as_view(), name="economy-budgetz-rule-skip"),
     path("budgetz/earnings/", EarningsImportView.as_view(), name="economy-budgetz-earnings"),
     path("budgetz/limit/", BudgetLimitView.as_view(), name="economy-budgetz-limit"),
     path("budgetz/bank/session/", BudgetBankSessionView.as_view(), name="economy-budgetz-session"),
@@ -561,6 +626,8 @@ urlpatterns = [
     path("public/browse/", PublicBrowseView.as_view(), name="economy-public-browse"),
     path("gallery/<str:username>/", GalleryView.as_view(), name="economy-gallery"),
     path("ai/energy/", AiEnergyView.as_view(), name="economy-ai-energy"),
+    path("ghostboard/", GhostBoardView.as_view(), name="economy-ghostboard"),
+    path("writecoach/<int:pk>/rank/", GhostRankView.as_view(), name="economy-writecoach-rank"),
     path("writecoach/", WriteCoachView.as_view(), name="economy-writecoach"),
     path("characterz/", CharactersView.as_view(), name="economy-characterz"),
     path("characterz/<int:pk>/", CharacterDetailView.as_view(), name="economy-character"),
@@ -576,6 +643,9 @@ urlpatterns = [
     # Nothing is a dead end: every app this post can open in, and the price of
     # each before it is spent.
     path("postz/<int:pk>/embed-play/", EmbedPlayView.as_view(), name="economy-postz-embed-play"),
+    path("postz/<int:pk>/promote/", PromoteView.as_view(), name="economy-postz-promote"),
+    path("postz/<int:pk>/promote/decline/", PromoDeclineView.as_view(), name="economy-postz-promote-decline"),
+    path("promoz/open/", PromoOpenView.as_view(), name="economy-promoz-open"),
     path("postz/<int:pk>/open/", PostOpenView.as_view(), name="economy-postz-open"),
     path("postz/<int:pk>/join/", PostJoinView.as_view(), name="economy-postz-join"),
     path("postz/<int:pk>/playlists/", PostPlaylistAppearancesView.as_view(), name="economy-postz-playlists"),
@@ -600,6 +670,14 @@ urlpatterns = [
     # On This Day and the formatted export — Premium, through the standard gate.
     path("journalz/lookback/", JournalLookbackView.as_view(), name="economy-journalz-lookback"),
     path("journalz/export/", JournalExportView.as_view(), name="economy-journalz-export"),
+    path("journalz/journals/", JournalsView.as_view(), name="economy-journalz-journals"),
+    path("journalz/journals/<int:pk>/", JournalDetailView.as_view(), name="economy-journalz-journal"),
+    path("journalz/calendar/", JournalCalendarView.as_view(), name="economy-journalz-calendar"),
+    path("journalz/stats/", JournalStatsView.as_view(), name="economy-journalz-stats"),
+    path("journalz/tags/", JournalTagsView.as_view(), name="economy-journalz-tags"),
+    path("journalz/prompts/", JournalPromptsView.as_view(), name="economy-journalz-prompts"),
+    path("journalz/templates/", JournalTemplatesView.as_view(), name="economy-journalz-templates"),
+    path("journalz/templates/<int:pk>/", JournalTemplateDetailView.as_view(), name="economy-journalz-template"),
     path("journalz/<int:pk>/", JournalEntryView.as_view(), name="economy-journalz-entry"),
     path("journalz/<int:pk>/share/", JournalShareView.as_view(), name="economy-journalz-share"),
     # QuestZ — the Energy on-ramp for members who have no reach yet.
@@ -625,6 +703,8 @@ urlpatterns = [
     # form, which is the one screen where nobody is signed in yet.
     path("rulez/", RulezView.as_view(), name="economy-rulez"),
     path("classz/", ClassZView.as_view(), name="economy-classz"),
+    # What a poster asks of whoever joins (RequirementZ): the lists to pick from and where the caller stands.
+    path("requirementz/", RequirementZView.as_view(), name="economy-requirementz"),
     path("priorities/", PrioritiesView.as_view(), name="economy-priorities"),
     # Logged-out: which coaches a stranger can reach without an account.
     path("trialdoorz/", TrialDoorsView.as_view(), name="economy-trial-doors"),
@@ -695,8 +775,15 @@ urlpatterns = [
          name="economy-bodiez-routine-share"),
     path("bodiez/routines/<int:routine_id>/copy/", BodieZRoutineCopyView.as_view(),
          name="economy-bodiez-routine-copy"),
+    path("bodiez/sessions/<int:session_id>/add-lifts/", BodieZSessionAddLiftsView.as_view(),
+         name="economy-bodiez-session-add-lifts"),
     path("bodiez/sessions/<int:session_id>/routine/", BodieZSessionRoutineView.as_view(),
          name="economy-bodiez-session-routine"),
+    path("postz/<int:pk>/parts/", PostPartsView.as_view(), name="economy-post-parts"),
+    path("bodiez/routines/<int:routine_id>/add-lifts/", BodieZRoutineAddLiftsView.as_view(),
+         name="economy-bodiez-routine-add-lifts"),
+    path("bodiez/routines/<int:routine_id>/thorough/", BodieZRoutineThoroughView.as_view(),
+         name="economy-bodiez-routine-thorough"),
     path("bodiez/routines/<int:routine_id>/", BodieZRoutineDetailView.as_view(),
          name="economy-bodiez-routine"),
     path("bodiez/float/", BodieZFloatStateView.as_view(), name="economy-bodiez-float"),
@@ -704,6 +791,7 @@ urlpatterns = [
     path("health/pair/", HealthPairView.as_view(), name="economy-health-pair"),
     path("health/link/", HealthLinkView.as_view(), name="economy-health-link"),
     path("health/steps/", HealthStepsView.as_view(), name="economy-health-steps"),
+    path("bodiez/sessions/<int:session_id>/ping/", BodieZSessionPingView.as_view(), name="economy-bodiez-session-ping"),
     path("bodiez/sessions/<int:session_id>/float/", BodieZSessionFloatView.as_view(), name="economy-bodiez-session-float"),
     path("bodiez/autotrim/", BodieZAutoTrimStateView.as_view(), name="economy-bodiez-autotrim"),
     path("bodiez/sessions/<int:session_id>/autotrim/", BodieZSessionAutoTrimView.as_view(), name="economy-bodiez-session-autotrim"),
@@ -727,6 +815,13 @@ urlpatterns = [
          name="economy-bodiez-set-order"),
     path("bodiez/lb-fix/", BodieZLbFixView.as_view(), name="economy-bodiez-lb-fix"),
     path("bodiez/progress/", BodieZProgressView.as_view(), name="economy-bodiez-progress"),
+    path("bodiez/lifts/", BodieZLiftsView.as_view(), name="economy-bodiez-lifts"),
+    path("bodiez/exercises/<int:exercise_id>/progress/", BodieZLiftProgressView.as_view(), name="economy-bodiez-lift-progress"),
+    path("bodiez/routines/shared/", BodieZSharedRoutinesView.as_view(), name="economy-bodiez-shared-routines"),
+    path("bodiez/routines/shared/<int:pk>/copy/", BodieZSharedCopyView.as_view(), name="economy-bodiez-shared-copy"),
+    path("bodiez/routines/<int:pk>/publish/", BodieZRoutinePublishView.as_view(), name="economy-bodiez-routine-publish"),
+    path("bodiez/measurements/", BodieZMeasurementsView.as_view(), name="economy-bodiez-measurements"),
+    path("bodiez/measurements/<int:pk>/", BodieZMeasurementDetailView.as_view(), name="economy-bodiez-measurement"),
     path("bodiez/board/", BodieZBoardView.as_view(), name="economy-bodiez-board"),
     path("bodiez/access/", BodieZAccessView.as_view(), name="economy-bodiez-access"),
     path("bodiez/bodymap/", BodieZBodyMapView.as_view(), name="economy-bodiez-bodymap"),
@@ -745,6 +840,9 @@ urlpatterns = [
     path("offerz/funnel/", FunnelOffersView.as_view(), name="economy-funnel-offers"),
     path("offerz/funnel/redeem/", FunnelOfferRedeemView.as_view(),
          name="economy-funnel-offer-redeem"),
+    path("nexttake/", NextTakeView.as_view(), name="economy-nexttake"),
+    path("tabopen/", TabOpenView.as_view(), name="economy-tabopen"),
+    path("tabopen/summary/", TabOpenSummaryView.as_view(), name="economy-tabopen-summary"),
     path("offerz/catalog/", FunnelCatalogView.as_view(),
          name="economy-funnel-catalog"),
     # One voice, set once and followed by every surface a model writes through.
@@ -753,6 +851,7 @@ urlpatterns = [
     path("voicez/voices/", VoicesView.as_view(), name="economy-voicez-voices"),
     path("voicez/voices/<int:pk>/", VoiceDetailView.as_view(), name="economy-voicez-voice"),
     path("voicez/preview/", VoicePreviewView.as_view(), name="economy-voicez-preview"),
+    path("voicez/guide/", GuideRewriteView.as_view(), name="economy-voicez-guide"),
     # DupeZ — one person, one account. Groups, the member's claim on their own
     # other account, the owner's review queue, and the owner override.
     path("dupez/", DupeZView.as_view(), name="economy-dupez"),
@@ -840,6 +939,19 @@ urlpatterns = [
     path("parcel/", ParcelCampaignView.as_view(), name="economy-parcel"),
     path("parcel/email-pref/", ParcelEmailPrefView.as_view(), name="economy-parcel-email-pref"),
     path("parcel/unsubscribe/", ParcelUnsubscribeView.as_view(), name="economy-parcel-unsubscribe"),
+    path("parcel/<int:pk>/", ParcelCampaignDetailView.as_view(), name="economy-parcel-detail"),
+    path("parcel/preview/", ParcelPreviewView.as_view(), name="economy-parcel-preview"),
+    path("parcel/groups/", ParcelGroupView.as_view(), name="economy-parcel-groups"),
+    path("parcel/groups/<int:pk>/", ParcelGroupDetailView.as_view(), name="economy-parcel-group"),
+    path("parcel/report/", ParcelReportView.as_view(), name="economy-parcel-report"),
+    path("parcel/export/", ParcelExportView.as_view(), name="economy-parcel-export"),
+    path("parcel/followers/", ParcelFollowersView.as_view(), name="economy-parcel-followers"),
+    path("parcel/sequences/", ParcelSequencesView.as_view(), name="economy-parcel-sequences"),
+    path("parcel/sequences/preview/", ParcelSequencePreviewView.as_view(), name="economy-parcel-sequence-preview"),
+    path("parcel/sequences/stop/", ParcelSequenceStopView.as_view(), name="economy-parcel-sequence-stop"),
+    path("parcel/sequences/<int:pk>/", ParcelSequenceDetailView.as_view(), name="economy-parcel-sequence"),
+    path("parcel/templates/", ParcelTemplateView.as_view(), name="economy-parcel-templates"),
+    path("parcel/c/<str:token>/", ParcelClickView.as_view(), name="economy-parcel-click"),
     path("cleanconnectz/dupes/", CleanDupesView.as_view(), name="economy-clean-dupes"),
     path("dawz/pro/", DawProView.as_view(), name="economy-daw-pro"),
     path("autotopup/", AutoTopUpView.as_view(), name="economy-autotopup"),
@@ -883,6 +995,16 @@ urlpatterns = [
     path("sonday/<int:id>/add_column/", SondayBoardViewSet.as_view({"post": "add_column"}), name="economy-sonday-add-column"),
     path("sonday/<int:id>/invite_user/", SondayBoardViewSet.as_view({"post": "invite_user"}), name="economy-sonday-invite-user"),
     path("sonday/<int:id>/permissions/", SondayBoardViewSet.as_view({"get": "permissions"}), name="economy-sonday-permissions"),
+    path("sonday/<int:id>/automations/", SondayAutomationsView.as_view(), name="economy-sonday-automations"),
+    path("sonday/<int:id>/automations/<int:rid>/", SondayAutomationDetailView.as_view(), name="economy-sonday-automation"),
+    path("sonday/<int:id>/fields/", SondayFieldsView.as_view(), name="economy-sonday-fields"),
+    path("sonday/<int:id>/fields/<int:fid>/", SondayFieldDetailView.as_view(), name="economy-sonday-field"),
+    path("sonday/<int:id>/forms/", SondayFormsView.as_view(), name="economy-sonday-forms"),
+    path("sonday/<int:id>/forms/<int:fid>/", SondayFormDetailView.as_view(), name="economy-sonday-form"),
+    path("sonday/<int:id>/dashboard/", SondayDashboardView.as_view(), name="economy-sonday-dashboard"),
+    path("sonday/forms/<str:token>/", SondayFormFillView.as_view(), name="economy-sonday-form-fill"),
+    path("sonday/cards/<int:id>/comments/", SondayCommentsView.as_view(), name="economy-sonday-comments"),
+    path("sonday/cards/<int:id>/comments/<int:cid>/", SondayCommentDetailView.as_view(), name="economy-sonday-comment"),
     path("sonday/meta/", SondayMetaView.as_view({"get": "retrieve"}), name="economy-sonday-meta"),
     path("sonday/<int:id>/columns/<int:column_id>/", SondayBoardViewSet.as_view({"patch": "column", "delete": "column"}), name="economy-sonday-column"),
     path("sonday/<int:id>/members/<int:user_id>/", SondayBoardViewSet.as_view({"delete": "remove_user"}), name="economy-sonday-remove-user"),

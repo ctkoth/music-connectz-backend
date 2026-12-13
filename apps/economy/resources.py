@@ -15,7 +15,7 @@ what makes a cost a price rather than a quantity.
 """
 from .models import Transaction
 
-ENERGY = "⚡"     # mana; regenerates hourly at reach ÷ tier
+ENERGY = "⚡"     # mana; resets daily (use it or lose it)
 SPINAZ = "🍥"     # coin; earned by rating, referring, AdZ/OfferZ
 PROMPTZ = "🏷️"   # prepaid AI credits; the daily free allowance is separate
 MONEY = "💵"      # real cash balance, in cents server-side

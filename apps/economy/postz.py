@@ -4,6 +4,7 @@ Posting costs energy equal to the combined price of the skills used (in cents).
 Restricted posts reward the author 300 SpinAZ per valid join from a distinct,
 non-author visitor.
 """
+from .owner_moderate import public_history
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -15,6 +16,10 @@ from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Sum, When
 from django.utils import timezone
 
+from . import songmoods
+
+NOT_MINE_POST_DISCLAIMER = ("Not my work — posted to share, credit and talk about. I did not make or perform this, "
+                            "and it does not count toward my scores or earn me as its author.")
 from .catalog import (SUBMISSION_PACK, SUBMISSION_PACK_ENERGY, SUBMISSION_PACKS_MAX, BOOST_ENERGY, BOOST_HOURS, BOOST_MAX_AHEAD_HOURS, BOOST_SLOTS,
                       POST_ENERGY_FLOOR, edit_window_for)
 from .coachshare import clean_visibility, coach_read_for, for_new_post, legacy_score
@@ -28,6 +33,7 @@ from .models import (
     POST_RATE_UNLOCK_SEC,
     DailySubmission,
     Post,
+    PostPart,
     PostJoin,
     PostShare,
     Reaction,
@@ -57,6 +63,7 @@ from .models import (
     post_is_collab_eligible,
 )
 from .embedplays import play_count, plays_for
+from .promoz import promos_for
 from .personaz import personas_of
 from .views import credit_owner
 
@@ -159,7 +166,7 @@ def clean_post_price(value):
 
 def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_UNSET,
                cap=None, shares=None, joins=None, rating=_UNSET, bought=_UNSET,
-               plays=None, marks=_UNSET):
+               plays=None, marks=_UNSET, parts=None, promo=_UNSET):
     vibe = up - down
     # Thorough marks (thoroughz.py): the author's and any credited
     # contributor's, by name. A list passes them in one batch; a single post
@@ -203,6 +210,11 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         # Listens counted on Music ConnectZ from the embedded SoundCloud player
         # (embedplays.py) — never SoundCloud's own number. 0 = say nothing.
         "mcz_plays": play_count(p) if plays is None else plays,
+        # How many named parts (Verse, Chorus...) the author split it into: each is rated and paid on its own
+        # (postparts.py). One batched count per list, one query for a single post.
+        "parts_n": PostPart.objects.filter(post=p).count() if parts is None else parts,
+        # A running Promote campaign on this post: what listening or commenting pays, said before the press (promoz.py).
+        "promo": (promos_for([p], request.user).get(p.id) if promo is _UNSET else promo),
         # One of each, resolved for the client so it renders every attachment
         # rather than only the primary one.
         "media": media,
@@ -217,10 +229,15 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         "slots": list(MEDIA_SLOTS),
         # The legacy key: the whole stored read, but only when `coach` says it
         # is shown. A viewer the read was refused gets nothing in either place.
-        "score": legacy_score(p, coach),
+        # Somebody else's work never shows a score as the poster's, and says so.
+        "score": None if p.not_mine else legacy_score(p, coach),
+        "not_mine": bool(p.not_mine),
+        "not_mine_note": NOT_MINE_POST_DISCLAIMER if p.not_mine else "",
         # {state: none|locked|shown, read?, reason?, visibility? (author only)}
         "coach": coach,
         "genre": p.genre,
+        # The mood the artist declared (songmoods.py): a tag to filter by, never a score.
+        "moods": songmoods.describe(p.moods),
         # A flag beside the genre, never instead of it — a freestyle Trap verse
         # is still Trap, and ChartZ must still be able to slice it as Trap.
         "freestyle": p.freestyle,
@@ -285,7 +302,7 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         "rating": item_rating_median(f"post:{p.id}") if rating is _UNSET else rating,
         "created_at": p.created_at.isoformat(),
         "edited_at": p.edited_at.isoformat() if p.edited_at else None,
-        "edit_history": p.edit_history or [],
+        "edit_history": public_history(p.edit_history),
         # Who touched it last, when that wasn't the author. A post carries its
         # author's name; an edit by anybody else has to be visible on the post
         # itself, not buried in a history nobody opens.
@@ -652,6 +669,8 @@ def create_post(user, d, keep_skills=()):
         is_album=is_album, items=items,
         score=score, score_visibility=score_vis, visibility=vis, skill_cost_cents=cost,
         genre=str(d.get("genre", ""))[:40],
+        moods=songmoods.pack(songmoods.clean_list(d.get("moods"))),
+        not_mine=bool(d.get("not_mine")),
         freestyle=freestyle,
         skills_used=skills,
         allow_in_playlists=bool(d.get("allow_in_playlists", True)),
@@ -888,15 +907,19 @@ class PostsView(APIView):
 
     def get(self, request):
         sort = (request.query_params.get("sort") or "hot").lower()
-        qs = Post.objects.select_related("author", "author__membership").exclude(visibility="private").order_by("-created_at")[:300]
+        # ?mood=cozy — only songs their artist declared that mood. A filter on what is SHOWN: it never changes the
+        # order (songmoods.py), and it is applied before the 300 cut so a narrow mood is not starved by it.
+        mood = songmoods.wanted(request.query_params.get("mood"))
+        by_mood = (lambda q: q.filter(moods__contains=songmoods.needle(mood))) if mood else (lambda q: q)
+        qs = by_mood(Post.objects.select_related("author", "author__membership").exclude(visibility="private")).order_by("-created_at")[:300]
         # ?mine=1 — only my own posts, all of them rather than the newest 300
         # platform-wide. DistributeZ starts a release from one of YOUR posts,
         # and an older track must not fall out of reach because the platform
         # grew past it (the same bug CollabParticipant fixed for deals).
         if request.query_params.get("mine") in ("1", "true"):
-            qs = Post.objects.select_related("author", "author__membership").filter(
-                author=request.user).exclude(visibility="private").order_by("-created_at")[:500]
-        mine = Post.objects.filter(author=request.user, visibility="private")
+            qs = by_mood(Post.objects.select_related("author", "author__membership").filter(
+                author=request.user).exclude(visibility="private")).order_by("-created_at")[:500]
+        mine = by_mood(Post.objects.filter(author=request.user, visibility="private"))
         # A collab post belongs to its contributors too, so a private one has
         # to reach them — `can_view_post` already allows it, but the query never
         # fetched it, and a post you may see that is never selected is invisible
@@ -905,8 +928,8 @@ class PostsView(APIView):
         # One indexed join through PostContributor. Reaching it through the
         # deal's participants JSON instead cost two extra queries on every feed
         # load, which the query-count test below caught immediately.
-        ours = Post.objects.filter(visibility="private",
-                                   contributor_rows__user=request.user)
+        ours = by_mood(Post.objects.filter(visibility="private",
+                                           contributor_rows__user=request.user))
         seen_ids, visible = set(), []
         for p in list(qs) + list(mine) + list(ours):
             if p.id in seen_ids or not can_view_post(p, request.user):
@@ -944,16 +967,18 @@ class PostsView(APIView):
         ratings = item_rating_medians([f"post:{i}" for i in ids])
         bought = _bought_ids(request, ids)
         plays = plays_for(visible)
+        parts_n = dict(PostPart.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
         marks = marks_for_posts(visible)
+        promo = promos_for(visible, request.user)
         posts = [_post_dict(p, request, *reactions.get(p.id, (0, 0)),
-                            marks=marks,
+                            marks=marks, promo=promo.get(p.id),
                             collabs=deals.get(p.id, 0), price=price, cap=cap,
                             take_state=sizes.get(p.id),
                             shares=shares.get(p.id, 0),
                             joins=joins.get(p.id, 0) if p.visibility == "restricted" else 0,
                             rating=ratings.get(f"post:{p.id}"),
                             bought=p.id in bought,
-                            plays=plays.get(p.id, 0))
+                            plays=plays.get(p.id, 0), parts=parts_n.get(p.id, 0))
                  for p in visible]
 
         now = timezone.now()
@@ -1096,7 +1121,7 @@ class PostsView(APIView):
         before = {"title": p.title, "description": p.description,
                   "media_url": p.media_url, "media_type": p.media_type,
                   "items": p.items, "is_album": p.is_album, "links": p.links,
-                  "genre": p.genre, "skills_used": p.skills_used}
+                  "genre": p.genre, "skills_used": p.skills_used, "moods": p.moods}
         fields = ["title", "description"]
         p.title, p.description = title, description
         if "media_url" in d:
@@ -1129,6 +1154,12 @@ class PostsView(APIView):
         if "genre" in d:
             p.genre = str(d.get("genre") or "")[:40]
             fields.append("genre")
+        if "moods" in d:
+            p.moods = songmoods.pack(songmoods.clean_list(d.get("moods")))
+            fields.append("moods")
+        if "not_mine" in d:
+            p.not_mine = bool(d.get("not_mine"))
+            fields.append("not_mine")
         if "skills_used" in d:
             new_skills = [str(x)[:60] for x in (d.get("skills_used") or [])
                           if isinstance(x, (str, int))][:40]
@@ -1455,17 +1486,19 @@ class DiscoveryFeedView(APIView):
         ratings = item_rating_medians([f"post:{i}" for i in ids])
         bought = _bought_ids(request, ids)
         plays = plays_for(recommendations)
+        parts_n = dict(PostPart.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
         marks = marks_for_posts(recommendations)
+        promo = promos_for(recommendations, request.user)
 
         posts = [_post_dict(p, request, *reactions.get(p.id, (0, 0)),
-                            marks=marks,
+                            marks=marks, promo=promo.get(p.id),
                             collabs=deals.get(p.id, 0), price=price, cap=cap,
                             take_state=sizes.get(p.id),
                             shares=shares.get(p.id, 0),
                             joins=joins.get(p.id, 0) if p.visibility == "restricted" else 0,
                             rating=ratings.get(f"post:{p.id}"),
                             bought=p.id in bought,
-                            plays=plays.get(p.id, 0))
+                            plays=plays.get(p.id, 0), parts=parts_n.get(p.id, 0))
                  for p in recommendations]
 
         return Response({
@@ -1498,7 +1531,8 @@ class PostSaleView(APIView):
         is_author = post.author_id == request.user.id
         bought = post.sales.filter(buyer_id=request.user.id).exists()
         fee, net = self._split(post)
-        from .postsplit import post_shares
+        from .postsplit import basis_note, post_shares
+        shares = post_shares(post, net)
         return Response({
             "price_cents": post.price_cents or 0,
             "is_author": is_author,
@@ -1508,7 +1542,9 @@ class PostSaleView(APIView):
             "fee_cents": fee,
             "creators_cents": net,
             "paid_to": [{"username": who.username, "cents": c, "basis": basis}
-                        for who, c, basis in post_shares(post, net) if c > 0],
+                        for who, c, basis in shares if c > 0],
+            # How the creators' side is divided, in words, before the buyer presses anything.
+            "split_note": basis_note(shares),
             "sales": post.sales.count() if is_author else None,
             "min_cents": POST_PRICE_MIN_CENTS, "max_cents": POST_PRICE_MAX_CENTS,
         })
@@ -1572,3 +1608,5 @@ class PostSaleView(APIView):
             "balance_after": wallet_for(request.user).money_cents,
             "message": f"Bought — {post.author.username} has been paid.",
         }, status=status.HTTP_201_CREATED)
+
+MoodCatalogView = songmoods.MoodCatalogView

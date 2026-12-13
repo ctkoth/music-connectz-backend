@@ -54,7 +54,7 @@ class OpusIncludedTests(TestCase):
         u = member("premium")
         w = wallet_for(u); w.promptz = 50; w.save()
         _bill(u, note="Boss Take", count_daily=True, engine="opus")
-        self.assertEqual(wallet_for(u).promptz, 50 - 6)
+        self.assertEqual(wallet_for(u).promptz, 50 - 3)    # Opus is 3 PromptZ
 
     def test_the_price_before_the_press_says_it_is_included_and_how_many_are_left(self):
         u = member("premium")

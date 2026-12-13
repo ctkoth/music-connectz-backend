@@ -804,6 +804,36 @@ publishing a theory about them.
 One writer, reached twice: `clean_code` is imported by BOTH `social.py`'s
 `clean_profile_field` and `accounts/views.py`, per the two-writers note above.
 
+## PersonalitieZ BadgeZ: sixteen badges for a declaration, paying nothing, exactly as private as the field
+
+`apps/economy/badgez_personalities.py`, registered into `models.BADGES` beside the wave. One badge per declared
+four-letter type (`personality_intj` … `personality_esfp`), art is Corey's sixteen neon figures. It is the badge
+version of the line `personalityz.py` already draws: allowed because there is no good side to say.
+
+- **Held while the member's own four letters spell the type, and for nothing else.** All four are needed ("IN--" holds
+  none), nothing is inferred from posts or takes, and `effects` is `{"achievement": True}` (a test fails if it ever
+  carries more). A badge that paid for a letter would be worth retyping.
+- **It is exactly as private as the PERSONALITY field.** A chip saying "Architect INTJ" next to a personality set to
+  Private is the setting doing nothing, so every reader that serves a badge to somebody else asks the field first
+  (`drop_hidden`): `visibility.redact` (both member-card builders), the logged-out profile (`publicz`: only when the
+  field is Public), somebody else's BadgeZ page and the holders list. The holders count follows `shared_by` (anyone not
+  Private) and is never under the list. A fifth reader of badges must use `drop_hidden`.
+- **No title** (`title: ""`). `badge_title` is public by default and wearable beside a name, so a title would publish the
+  type of a member whose field is private. Traded away: it cannot be worn as a name tag.
+- **`declared: True`, not `temporary`.** A temporary badge puts every holder in the hourly `refresh_badges` sweep, which
+  would re-run every badge check for every member who has declared a type. A declared one is moved by a `post_save`
+  signal on `Profile` (guarded on `update_fields`, swallowed) and `recheck_badges` takes it back when its check fails.
+  Both are QUIET: the member changed their answer, nothing lapsed. One at a time (`ladder`).
+- **The names are on Corey's art** (Architect, Logician, …). `personalityz.py` ships no type nicknames on purpose (they
+  are somebody's trademark) and still ships none; this table is the one place they appear, so changing them is one edit.
+- `badge_totals` counts all sixteen in its total though a member can hold one, as it already does for the Thorough ladder.
+  Not changed here (an existing test pins the arithmetic); worth counting a ladder once if the number ever matters.
+- **Open to teens, and discovery stays in an age group** (Corey: PersonalitieZ can be teen). The field, both tests and the
+  badges have no age gate (only orientation is adult-only), and the member search is already age-grouped. The holders list a
+  tap on a badge opens is not a search, so it was a cross-age directory: for these badges it lists only the viewer's own
+  age group (`is_minor` equal). VybeZ, the dating surface, stays 18+ whatever the filter.
+- `test_personalityz`'s "no third writer" guard now skips `test_*` files: tests set the column to build fixtures.
+
 ## ChallengeZ: BattleZ already had the call-out, so this is the defender's door and a way in from a post
 
 The 7/28 audit said `battlez` was an empty app. It was an empty directory in the FRONTEND repo; the real BattleZ has
@@ -1429,6 +1459,50 @@ against this repo before it went live; "we do not show it to other members" need
 exception for the workout summary a member posts or sends themselves, and
 "three movement answers" was five.
 
+## Hashtags: the count is the member's, and a platform sets a default and, where one is reported, a hold
+
+Sentence ConnectZ's post and caption, the promo post and caption made from a coach result, and a BodieZ workout's
+writer all take a hashtag count and now a platform (`hashtag_platform`: `x`, `ig`, `tt`, `fb`, `yt`). The table is
+`apps/economy/hashtags.py`. The writers' GETs and a coach's progress serve it as `hashtag_platforms`, so a screen never
+types a number.
+
+- **The count is the member's.** A platform sets only the default a blank box means. It holds the writer to a `limit`
+  only where a platform is reported to enforce one: Instagram 5, YouTube 15. X, TikTok and Facebook have advice and no
+  limit, so nine hashtags on X is nine. The platform never refuses a count the member picked.
+- **A held count says why.** `hashtags.note` says "Instagram takes up to 5 here." and the screen shows it under the
+  piece. A count is never changed without a reason the member can read.
+- **The writer is asked for the platform's count, and the reply is held to it.** `hashtag_line(n, platform)` names the
+  platform and asks for one-word tags, because a hashtag cannot hold a space on any of them. `fit_hashtags` trims a
+  miscount to the first `n`, which are the most relevant. The response's `hashtags` carries `asked`, `got`, `platform`
+  and `note`, so the screen never claims a number the text does not have.
+- **No platform, nothing changes.** Without one, `hashtags` keeps its old shape, the prompt keeps its old line, and a
+  platform sent with a kind that takes no hashtags (a poem) is ignored.
+- **These numbers are claims from secondary sources.** The Instagram reports are dated December 2025 to January 2026.
+  The other platforms' guides are undated in the results or from 2026. None is a platform's own help page, and those were
+  not reachable when this was written. Instagram's 5 is the most-cited figure, but some reports say 3 and some say 30,
+  which is why its default is 3, the number that is safe under both. The YouTube 15 rule and "the first three show above
+  the title" are repeated by guides and were not checked against YouTube's own help. Check each number against the
+  platform before changing one.
+
+## The database is on Neon, and DATABASE_URL is the DIRECT address
+
+Production moved from Render Postgres to Neon on 2026-12-06 (project "Music ConnectZ",
+AWS us-east-1 like the Render web service, Postgres 18, data on the `import` branch, database
+`neondb`). It was copied with Neon's Import Data Assistant while the web service was suspended.
+The old Render database was kept as a fallback; nothing should point at it.
+
+**Use the direct address, never the `-pooler` one.** Neon's pooler is PgBouncer in
+transaction mode: it does not support `WITH HOLD` cursors (what Django's `.iterator()` uses
+under autocommit) and it hands session settings such as our startup `statement_timeout` to
+the next client. The app keeps a few persistent connections and needs none of the pooler.
+`music_connectz/dbconfig.py` adapts if a pooled address is pasted anyway (server-side cursors
+off, no startup timeout, a warning at boot) so the site does not break, and
+`test_dbconfig` pins it. `pg_dump` must use the direct address too (Neon's own docs).
+
+Render's health check (`/`) touches no database, so after any change to DATABASE_URL a
+"Live" deploy proves nothing: check a route that reads the database (`/api/economy/public/browse/`)
+or log in.
+
 ## Testing
 
 - The suite runs on SQLite by default, but production is PostgreSQL, and
@@ -1872,6 +1946,28 @@ So:
 - **Recovery parses, it never evaluates.** `ast.literal_eval` handles literals
   only, so a persona name cannot become code execution on a profile save.
   A name that merely looks like a dict is kept as typed.
+
+## The score card: the number first, then what is working, then what to do about it
+
+`apps/economy/scorecard.py` is the card a member reads after a take. The coach's result and every history
+row carry it as `card`, built AFTER the second pass so its praise and fixes are the words the member sees.
+
+- **The number is not made there.** `vocalcoach.strength_weighted_exact` makes it: the parts sorted best
+  first and weighted by squared rank, so the strongest part drives it and the weakest barely moves it. It is
+  never above the best part. A harder lean was considered and not built: it would give "strong across the
+  board" (8 on the scale) to a take with two great parts and four ordinary ones.
+- **The badge is the Thorough ladder**, `thoroughz.TIERS`, on the same thresholds (6.9 💯 … 9.9 💎), read off
+  the EXACT number. It is the same art as the routine badges (`badge_<key>.jpg` and `_mark.jpg`). A take at 7.5
+  is Decent, as a routine at 7.5 is.
+- **Strengths** are the parts at 7 or over (clearly above ordinary), the top two. **Work on** is the parts under 7,
+  the weakest two. Nothing under 7 gives "Polish" on the lowest strength, never an invented weakness. Nothing at 7
+  or over names the best part so far.
+- **The advice is curated**, not generated: `ADVICE` holds one exercise per scored part, with a memory aid on
+  flow, timing, story, rhyme and lyric clarity (the lost line, the off beat). A test holds `ADVICE` to exactly
+  the scored parts in both directions. Breath opens BreathZ; every other part opens its drills.
+- **Style Match is never a strength or a weakness** (closeness to a style, not how well it was done), and
+  mainstream never counts (`NEVER_COUNTED_EXTRAS`). A reference listen gets praise only: nothing in it is
+  advice to the listener.
 
 ## Tier limits live on the server
 
@@ -2397,6 +2493,39 @@ verdict, two strengths, the link. Nothing in the request reaches the brief. The 
 to use only those facts and to say "human-made, AI-scored" only when the member declared it on
 the share. The door (`promopost`, second after share) carries its price like every paid door;
 standalone shells never offer it (no writer in their listing or data-safety answers).
+
+## A coach result can be written up in Sentence ConnectZ, from the take's own facts
+
+A fresh coach result carries `exports`, and its one door is **Write about it in Sentence ConnectZ**
+(`takescorez.writer_door`). The writer opens with the take's facts already loaded, the member may
+add an angle, and pressing Write is the only charge. It is the same writer, the same price and the
+same "a failed run is not charged" as the promo post, so the two cannot disagree about what a take
+costs to write up. The history row offers the same door after "Post it".
+
+- **The facts are `take_facts`, and nothing else.** The score, the genre and style, the coach's
+  verdict and two strengths, all read from the stored read. `promo_topic` builds its brief from the
+  same function. `test_takescorez` pins the promo brief word for word, and the refactor was checked
+  byte for byte against the original across twelve takes, because a reworded promo would have
+  changed every post already written.
+- **The request names a take and nothing about it.** `POST sentencez/` with `take_id` goes to
+  `writer_from_take`, which reads the take by id and owner, refuses a take with no score (409) and
+  any kind but `post` or `caption` (400). A `score`, `topic` or `genre` in the body is ignored, so a
+  client cannot make a take read better than the coach scored it.
+- **The angle is the member's own words, and the only words they add.** It is whitespace-collapsed,
+  cut at `WRITER_ANGLE_MAX` (400, served as `take_angle_max`), stripped of its `<<<` and `>>>`
+  delimiters, and passed as data. The rule that mentions an angle appears only when one was given:
+  a rule asking for an angle nobody gave tells the writer to look for something that is not there.
+- **No share link is made.** A promo post carries the public share page, which is free and made
+  once. A writer run from a take makes none, because minting a public card as a side effect of
+  writing a post would publish something the member did not ask for. The writer is told not to add
+  a link.
+- **Reference listens and radar reads never get the door.** A reference listen returns before
+  `takescorez.record` runs, and a radar read records nothing, so neither has a `TakeScore` to point
+  the writer at. `test_scorecard` pins the reference case.
+- **The piece keeps its take.** It is saved with `inputs.promo_take`, the key a promo post uses, so
+  LogZ opens onto the take and shows how its link is doing when one exists.
+- **The facts ride in the door.** `carry.facts` is what the writer will be given, so the Sentence
+  screen can show it before anything is pressed, the way the price is.
 
 ## ViewZ results, and the audit of everything StatZ is the difference for
 
@@ -3663,7 +3792,7 @@ Corey's call: wherever a StatZ count is a number, it is 12. There are two kinds 
 
 `dawpro.py`, `DawProUse` (migration 0257), `GET/POST /api/economy/dawz/pro/`, `TIER_LIMITS["daw_pro_runs"]` = Free 3, Premium 6,
 StatZ 12 in a rolling 24 hours, with a LadderZ row. Counted kinds are a closed list: consolidate, freeze, commit, crossfade, cuthits,
-pitch. The edits run on the member's device; the server only holds the number, so this is a plan's shape, not a security boundary.
+ripple, conform (Beat Detective's Conform to grid), warp (warp markers or Warp to grid, Elastic Audio), pitch (its own day). The edits run on the member's device; the server only holds the number, so this is a plan's shape, not a security boundary.
 **A finished edit counts, a failed one does not** (the screen POSTs after success). **Never counted:** Unfreeze, Heal, Undo, Rec Safe,
 Solo Safe, Spot, jumping to a hit — reversals, safety and navigation must never be gated. Costs no ⚡ 🍥 🏷️.
 
@@ -3681,3 +3810,815 @@ used, Pro Tools edits and pitch changes, storage in use against the plan's numbe
 estimated or a model's opinion, and it changes no price or score. It deliberately does NOT rebuild the per-coach month card (`takescorez.recap`,
 `recap/share/`) — that already existed, inside each coach's progress panel with nothing pointing at it; this names which coaches have one so the
 member can open it.
+
+## Thorough forecast: more sessions raise it, more lifts cannot
+
+Corey asked for the coach to add exercises until a routine's Thorough rating is as high as it goes. It cannot, by
+construction: a lift in the routine that was not logged in the window counts as 1 (`routine_coach_ratings`), so adding
+lifts only drags the mean down. Stamping a 10 would be the substance rule's failure; the answer is the forecast.
+`GET /api/economy/bodiez/routines/<id>/thorough/` (`thorough_forecast`) is `thoroughness()` itself run on "K more
+sessions": each on a new day, the routine's own planned sets per lift, shown twice, weights HELD (tops out at 9, the
+progress part is worth 0.67) and every lift going UP (the only way to a 10). It also serves `top_at` (first K that reaches
+10 going up, or None), and the caveat says the window is still the last 28 days and that adding lifts does not help.
+Free, read-only, own routines only. `test_bodiez.ThoroughForecastTests` pins that it agrees with the rating it starts from.
+
+## Brolic is BodieZ's rating; Thorough is only the title from 6.9 (Corey)
+
+Every user-facing string for the lift / routine / muscle rating says **Brolic** (`RATING_CAVEAT`, `coach_why`, the AI read,
+`PLAN_CAVEAT`). Code names (`thoroughness`, `coach_rating`, the `thorough` key) are unchanged on purpose: renaming keys would
+blank a live client. **Thorough** stays the badge-ladder name and means 6.9 or more and nothing below it
+(`thoroughz.title_for(exact)`); routine rows carry `coach_exact` and `coach_title`. COREY_VOICE.txt PART 8b still says
+"Thorough is the word for every rating" and is now out of date for BodieZ.
+
+`GET bodiez/routines/<id>/add-lifts/` (`add_lifts_preview`) is the add-exercises preview. A lift never logged counts as 1, so it
+lowers Brolic; a lift the member already trains carries its own rating and can raise it, so those come first. The pick stays
+inside the muscles the routine already works, fewest-covered first, accessible lifts only, nothing repeated. Each option is run
+through `routine_plan.polish`, so its Plan score and `exercises` list are exactly what Apply (the routine PATCH) saves.
+Read-only and free; `test_bodiez.AddLiftsPreviewTests`.
+
+### The Brolic badges now pay Corey's royalty formula, gated on outside raters (Corey, Dec 2026)
+
+Corey: apply the royalty bonus to each badge by its score. Each ladder rung carries `royalty_bonus_pct` = (floor − 5) × 10%,
+the same `royaltyfactor.curve`: **Thorough 6.9 = +19%, Decent 7.5 = +25%, Legendary 8.9 = +39%, Supreme 9.4 = +44%,
+Perfect 9.9 = +49%** (`test_thoroughz` derives them from `TIERS`, so a moved floor fails). The bonus is added to a credited
+person's share in `accrue_playlist_royalties_for_date`, after the rating factor and the skill haircut
+(`royaltyfactor.with_badge_bonus`), and **only on a track `MIN_RATERS` (5) people outside the credits have rated**
+(`post_factor(...)["applied"]`). That gate is the answer to this file's older "a rating that paid would be worth faking",
+which this REVERSES for these five badges: the number is self-reported training logs, so the gate is the only thing between a
+logged session and a payout. It is read from the held badge (`badge_effects`), never stored, so a lapse takes it with it.
+
+- **It is ADDED to the track's rating factor, not multiplied** (Corey asked for the cap): a track's multiplier is
+  `factor + pct/100`, at most 1.5 + 0.49 = 1.99, under `BADGE_STACK_MAX` (2.0). Multiplying would have reached 2.24. The bonus
+  is `pct` of the share as it would be at the base rate (`with_badge_bonus(..., factor)`), so it still scales with the
+  credited person's skill haircut. Watch `badge_bonus_cents` in the accrual summary.
+- It is new money (a bonus, not a redistribution), so the platform pays it. It never touches Energy, SpinaZ or price.
+- A hidden badge still pays: the bonus reads the held badge, not the visible one.
+- Served: `GET /royalty/ratings/` carries `badge_rule` and `badge_bonus_pct` (the caller's own).
+
+## Parts of a track: rated one by one, paid one by one (Corey, Dec 2026)
+
+`postparts.py`, `PostPart` (migration 0260, additive), `GET/PUT/DELETE /api/economy/postz/<id>/parts/`. The author splits a
+track into named parts (Verse, Chorus...), says who made each, and listeners rate each part as `part:<id>` through the ordinary
+`social/rate/` path, as well as rating the whole track. The royalty then follows the parts:
+
+- **The pot is split across parts by length** (equally when any part has no times), **each part's slice moves by ITS OWN
+  outside median** (`royaltyfactor.curve`, once `MIN_RATERS` outsiders have rated it), and the slice is split equally between
+  the people credited on that part. **A part nobody outside has rated follows the track's rating**, so a half-rated track is
+  never half-paid.
+- **A part's own rating REPLACES the track's for that part, it does not stack** (the same reason a rated collab split skips
+  `skill_haircut`: paying one listening twice). A track with parts skips the per-skill haircut for the same reason.
+- **The Brolic badge bonus is per part**, gated on that part's outside raters (or the track's while the part has none),
+  added to that part's factor like everywhere else.
+- **Who may rate**: not anyone credited anywhere on the track (`post_interaction_block`), plus the track's own listen
+  requirement and unlock. Credited people are never "outside", so they cannot lift their own part.
+- **The structure locks once any part has been rated** (409), so credits and cuts cannot be changed after the room has judged
+  them. Credits can only be people already credited on the track (author + contributors); empty means the author.
+- `parts_n` rides every post (one batched count per list). A track without parts pays exactly as before; the whole-track
+  path is untouched. **Not decided here:** a part's slice never moves between parts (no redistribution), and the original
+  author's cut on a cover still comes off the pot first. `test_postparts` pins all of it.
+
+### Parts need 3 raters, and the AI coach counts as 3 (Corey, Dec 2026)
+
+`postparts.PART_MIN_RATERS` is 3 (the whole track still needs `royaltyfactor.MIN_RATERS`, 5: only parts were asked about). The
+AI coach counts as `COACH_VOTES` (3) raters for a part when a credited member who let it count (`coach_counts_for_skillz`, the
+same opt-in as skill ratings, because it can lower a rating) has a coach reading of THIS track (`TakeScore.ref == "post:<id>"`,
+their latest). The coach's score is added to the people's scores as three copies before the median is taken, so it adds to
+people and never replaces them, and **it alone satisfies the minimum**. It is the coach's score for the whole take, not for the
+part alone, and the screen says so. A part with its own rating is paid by it whether the track is rated higher or lower
+(`PartBeatsTrackTests`); a part with too few raters follows the track. The badge bonus gate is the same: the part's own count.
+
+## The Play bundle is THIS repo's Android build, and it builds again (Dec 2026)
+
+There were two `.aab`s. The frontend's Capacitor workflow published one labelled "for uploading to Google Play" that Play refuses
+on two counts: it was signed with the DEBUG key, and it targeted API 34. It no longer makes one. The Play bundle is `android/` here
+(the Trusted Web Activity, four flavors), the build that was designed for Play (`GOOGLE_PLAY.md`).
+
+- **Every Android run since Nov 20 failed** before producing anything: `androidx.health.connect:connect-client:1.1.0` (the steps
+  screen) needs AGP 8.9.1+ and compileSdk 36, and the project was on 8.7.2 / 35. It is AGP 8.11.1, compileSdk 36 and targetSdk 36
+  now (36 is also what Play requires of uploads from Aug 2026). Gradle 8.14.3 was already new enough.
+- **The steps screen had never compiled**: `AggregateGroupByPeriodRequest` takes `timeRangeSlicer`, not `timePeriod`. There is no
+  Android SDK in these sessions (dl.google.com is unreachable), so CI is the only compiler: dispatch the workflow on the branch
+  (`gh api -X POST repos/ctkoth/music-connectz-backend/actions/workflows/android.yml/dispatches -f ref=<branch>`) before merging.
+- **Every bundle so far was unsigned** (the run printed "Bundles are unsigned"). Signing needs the four `ANDROID_*` secrets in
+  `GOOGLE_PLAY.md` section 4 — an upload key only the owner can make and store. When they are set, a build from `main` publishes the
+  signed bundles to the `aab-latest` release (`MusicConnectZ.aab`, `BodieZ.aab`, `IntelligenceZ.aab`, `SkillZ.aab`); unsigned ones are
+  never published there. The frontend's desktop ".aab" link points at that address.
+
+## CI ran on Python 3.11 and the code stopped importing there
+
+`dawpro.py` used a nested same-quote f-string (`f"...{"pitch changes" if ...}..."`), valid from Python 3.12 only. Production runs
+newer and was fine; CI runs 3.11, where `urls.py` failed to import, so **CI was red on every push from Nov 30** and no test ran there.
+Fixed by moving the expression to its own line. CI stays on 3.11 on purpose: it is the floor that catches this. A red CI on main is a
+signal to read, not background noise.
+
+## BodieZ lift progress, an estimated max, and tape measurements (Dec 2026, against Jefit)
+
+`bodiez_lifts.py`. `GET bodiez/lifts/` lists the lifts a member has logged (one grouped query); `GET bodiez/exercises/<id>/progress/`
+is one lift over its FINISHED sessions (newest `MAX_SESSIONS` 200), per session: sets, reps, volume, the top set and an **estimated
+1-rep max** (Epley, weight × (1 + reps ÷ 30)), plus the bests. A one-arm lane is its own series (`?side=`); somebody else's custom
+exercise is a 404.
+
+- **The e1RM is an estimate and is labelled one** (`E1RM_RULE`, served): only from sets of 1 to 12 reps (`E1RM_MAX_REPS`), never from a
+  bodyweight set, None when no set qualifies. It sits beside the heaviest set actually lifted, never in place of it. It is arithmetic
+  on logged sets, so it measures what was lifted, and it is not used by Brolic, a badge, a record or anything that pays.
+- **Measurements** (`BodieZMeasurement`, migration 0261, additive): eight tape spots (waist, chest, hips, neck, upper arm, forearm,
+  thigh, calf), stored in cm (5-300, one decimal), shown in inches when the member's unit is lb (the frontend converts). Private to the
+  member, never rated or compared, **never turned into a body-fat figure or a weight** — the same line LookZMaxZ draws on body shape.
+  Deleting one is the member's; account deletion cascades. Progress photos were deliberately not built: a photo of a body is the
+  most sensitive thing this app could hold, and nothing about it is needed to see a waist get smaller. The privacy policy,
+  `delete-account.html` and `play/bodiez/data-safety.md` (frontend) name measurements.
+- Free; nothing is spent or earned. The plate calculator and the % table are the frontend's (`src/liftMath.js`), on the device.
+
+## Warm-up, drop and to-failure sets: a label the member gives, and a warm-up measures nothing
+
+`BodieZSet.kind` (migration 0262, additive, `varchar(7)`; the longest key, `failure`, is 7): `""` working, `warmup`, `drop`,
+`failure`. `bodiez.SET_KINDS` is the list and `SET_KINDS_NOTE` the rule, both served on GET `bodiez/exercises/`. Set on the live
+POST, on a past or edited workout (`clean_set_rows`, which returns a 6-tuple now), and relabelled on the open session with PATCH
+`sessions/<id>/sets/<set_id>/` (only the label moves). Nothing infers a kind.
+
+- **A warm-up is left out of everything that MEASURES, and kept in the session's totals.** Out: records (it neither sets one nor is
+  the bar to beat), Brolic and the Thorough badge (`lift_thoroughness` and `muscle_coach_ratings` drop it, so the badge, BodyMap,
+  the LookZMaxZ body card and the AI muscle read follow), plan completion (`_report` counts working sets and serves
+  `warmup_sets`), lift progress and the estimated max, goal bests, the progression read, "last time" (which the weight box opens
+  on) and the AI's history. In: session volume, sets and reps, because the weight was lifted. That is why it is filtered in the
+  two shared rating functions rather than at a dozen query sites: a new reader of those gets it free.
+- **Drop sets and sets to failure are working sets.** They are labels for the member and the AI read (`_set_text` says them).
+- **A mislabelled set can only take a set OUT of a measurement, never put a weight in one** — the safe direction for a label anybody
+  can set. `test_bodiez_set_kinds`.
+
+## Shared routines: publish one, browse and copy others' (Jefit's community routines)
+
+`bodiez_shared.py`, migration 0263 (additive: `BodieZRoutine.published_at`, `copied_from`, source label `shared`). **Not the share
+CODE** (`bodiez.BodieZRoutineShareView`, a signed 30-day code one person pastes into ImportWorkouts) — that stays. This is the list:
+`POST/DELETE bodiez/routines/<id>/publish/` (GET serves `SHARE_NOTE`, which the screen confirms before publishing),
+`GET bodiez/routines/shared/?q=&muscle=&goal=&sort=popular|new`, `POST bodiez/routines/shared/<id>/copy/`.
+
+- **What is shown is said first**: handle, title, note, lifts with sets and reps. **Never weights** — a weight is a fact about the
+  author's body, not a plan for anyone else — and never the author's own custom lifts (counted as `left_out`, named on screen).
+  A superset whose partner did not come across loses its label (`valid_groups`).
+- **Same age group, blocks both ways** (`may_contact`'s wall: a known minor sees minors' routines, everyone else adults'). The list
+  reads the newest `SCAN` (500) published routines and filters in Python, because "is a minor" is `profile_is_minor`, not a column.
+- **"Copied by N" is derived** (distinct OTHER members whose routine's `copied_from` points here) and ranks the list; it pays
+  nothing, so a second account moving it buys nothing. Every row carries `report: routine:<id>` for the moderation queue, because
+  a title and a note are text a stranger reads.
+- A copy is the copier's own routine, private until they publish it; taking the original down or deleting it leaves every copy.
+- **Found on the way:** the share-code redeem (`BodieZRoutineRedeemView`) copies the author's `weight_kg` rows as they are. Left
+  alone: a code is handed to one person on purpose (a coach to a student), unlike a public list. Free; nothing is spent.
+
+## Parcel Primate wave 1 (against Mailchimp): drafts, schedules, templates, preview, clicks by people
+
+`parcel.py`, migration 0264 (additive; existing campaigns get `status="sent"`, `sent_at=created_at`). The module
+docstring has the rules; the short form:
+
+- **A draft holds nothing; a scheduled send holds its place** in the week (`quota_for` counts sends by `sent_at` plus
+  everything waiting), so nobody can schedule past their week and find out when it silently does not go. Moving a
+  scheduled send needs no second place.
+- **Scheduled sends go out at the hourly cron** (`send_scheduled_parcels`, added to the cron's startCommand) **or when
+  the sender opens Parcel Primate after the time** (`send_due(user)` on GET). A conditional update claims each row, so
+  the two can never send one twice. A send that throws goes back to the drafts with `fail_note` and a notification.
+  Up to an hour late, and the screen says so before the button.
+- **Results are people who clicked, never opens.** Links in DMs and emails go through `parcel/c/<signed lid.uid.via>/`:
+  one `ParcelClick` per person, link and door, then a redirect to the URL the campaign stored (signed and pointing at a
+  row, so not an open redirect). Links in the public post are left as typed. The sender sees counts only. Email
+  scanners can inflate email clicks, which the served `clicks_note` says. The privacy policy names this.
+- **Templates are `TIER_LIMITS["parcel_templates"]` (3 / 6 / 12, LadderZ row)**; saving over a name is always allowed.
+- **The preview is built by `dm_text` / `email_text`, the functions the send uses.** Links in scheduled sends point at
+  `API_PUBLIC_URL` (the cron has no request). Tested on SQLite and Postgres (`test_parcel_wave1`).
+
+## Parcel Primate wave 2: segments of your followers, and an A/B subject line that only names a winner it can back
+
+`parcel.py`, migration 0265 (additive: `subject_b`, `variant_counts`). The docstring has the rules; the short form:
+
+- **Every segment is a slice of FOLLOWERS** (`_segments`): new (followed in the last 30 days), commenters (commented on your
+  posts in the last 30 days), collaborators (on a collab deal with you, not cancelled). Following is the consent a campaign
+  rests on, so a commenter who does not follow is in no segment. **No "people who clicked last time" segment**: messaging
+  exactly the people a click revealed would undo "numbers, never who". Labels and meanings are served as `audience_info`.
+- **A/B splits the DMs and emails, never the post** (it has one title, A). `variant_of` is a hash of campaign and person, so
+  it is about half each, fixed, and stores no per-person row; `variant_counts` is how many each went to. Post-only + B is a
+  400. A B equal to A is dropped. Free at every tier.
+- **The verdict is a two-proportion test at 95%, after `AB_MIN_EACH` (30) people each** (`ab_verdict`): "too few to tell",
+  "no clear difference" or "Subject X is ahead". Never a winner from a gap chance would make, and nothing is sent to the
+  winner automatically. `AB_NOTE` says all of this before the box is ticked.
+
+## Sonday wave 2: a card carries both ends of its span, and an undated card is never given a day
+
+`SondayCard.start_date` (migration 0266, additive, a DateField). The Table, Timeline and Calendar views are the frontend's. The
+server holds the dates, refuses a span that ends before it starts, and serves the four views with their rule (`VIEWS`, `VIEWS_NOTE`
+on `sonday/meta/`).
+
+- **A start after the due date is refused, never swapped.** Swapping would put a date on the card that the member did not type.
+  A PATCH that names only one end is checked against the stored other end (`_clean_card_fields(..., card)`), so moving the due date
+  before an existing start is refused too. Clearing the start frees the due date.
+- **No date is a state, not a default.** A card with neither date has no place on a timeline or calendar, and the screens list it
+  under "No date". A due date alone is one day. A start alone is an open bar.
+- **Unparseable dates are a 400**, including ones that only look like dates (2026-13-40). Before this, `parse_date` raised on those
+  and the error surfaced as a 500.
+
+## Sonday wave 3: automations — a rule acts for its author, and a rule never sets off a rule
+
+`sonday_auto.py`, `SondayAutomation` + `SondayAutomationRun` (migration 0267, additive), `GET/POST /sonday/<id>/automations/`,
+`PATCH/DELETE .../<rid>/`. WHEN a card is added, moves into a column, is due today or is overdue, DO one thing: tell someone on the
+board, move it, colour it, or set its due date N days out.
+
+- **Closed lists, checked against THIS board** (`clean_rule`): a column of the board, a person on it, a colour from `COLORS`, 0-365 days.
+  No typed rules. A move-into-the-column-it-just-landed rule is refused.
+- **Automations are StatZ's (Corey's rule)**, for whoever the rule acts for: its author. Without StatZ (or the sample) it RESTS — kept,
+  listed with the reason, and it runs again when StatZ is back. Pausing and deleting are free; restarting needs StatZ and makes the
+  restarter the author. `statz_trial` feature + driver `sonday_automations`.
+- **Never a chain.** `on_event` compares every rule with the column the PERSON moved the card to (`origin`), not the column the previous
+  rule left it in; what a rule does is logged with its id and fires nothing. Found by a test: re-reading the card after rule 1 made rule 2
+  match and loop.
+- **A notification reaches only people on the board**, checked when made and when fired.
+- **Date rules fire once per card per due date** (`SondayAutomationRun`, unique); swept by the hourly cron (`run_sonday_automations`,
+  in `render.yaml`) and whenever the board is opened. Calendar day is the server's (UTC), said on screen. The create is in its own
+  `atomic()` so the duplicate is an answer, not a broken transaction.
+- Spends and earns nothing (a test fails if it names a spend primitive); at most `MAX_PER_BOARD` (25) rules, the engine's bound, not a tier.
+
+## Sonday wave 4: a board's own fields, and notes that can @mention — closed kinds, the owner's plan, one sentence for "can't be reached"
+
+`sonday_fields.py`, `SondayField` + `SondayComment` + `SondayCard.field_values` (migration 0268, additive),
+`GET/POST /sonday/<id>/fields/`, `PATCH/DELETE .../fields/<fid>/`, `GET/POST /sonday/cards/<id>/comments/`,
+`DELETE .../comments/<cid>/`. The board read carries `fields`, `field_quota`, `field_summary` and `people`; a card carries
+`values` and `comments_n` (one batched count, and the board read costs the same for one card or many — pinned).
+
+- **Six kinds, closed** (text, number, pick-one, person, yes/no, date), checked against THIS board: an option from the list, a person
+  ON the board, a finite number under 10^12, a real date. The kind is fixed once made — changing it would reinterpret every stored value.
+- **How many is the board OWNER's plan** (`FIELDS`: Free 3, Premium 6, StatZ 12, a LadderZ row). An editor on a StatZ member's
+  board does not lift a Free owner's ceiling, and over the ceiling every field stays; only a new one is refused.
+- **A value the field no longer accepts is not served, never remapped** (a person who left, an option taken away). The stored value
+  stays until somebody edits it. Deleting a field prunes its values, so an old id can never be read as a new field's.
+- **The summary is the server's arithmetic and says how many cards it covers** ("2 of 3 cards · total 12.5"), so a total of three
+  numbers is not read as the board's.
+- **A mention reaches only people ON the board, and everybody who can't be reached gets the SAME sentence** — not on the board and
+  blocked read identically, so a note can't be used to learn who is a member or who has blocked you. At most `MAX_MENTIONS` (10) are
+  told per note; the author is never told. An email address is not a mention (`(?<![\w.])@`).
+- **Notes go with their author** (CASCADE) rather than leaving a name-less thread; editors and owners write, viewers read, the author or
+  the board's owner deletes. There is no edit: a note that changed after somebody was told about it is a different note. Spends and
+  earns nothing (a test fails if the module names a spend primitive).
+
+## Sonday wave 5: forms that make cards, a dashboard that counts them, and the people list fixed
+
+`sonday_forms.py`, `SondayForm` + `SondayFormEntry` (migration 0269, additive), `GET/POST /sonday/<id>/forms/`,
+`PATCH/DELETE .../forms/<fid>/`, `GET/POST /sonday/forms/<token>/` (the fill), `GET /sonday/<id>/dashboard/`.
+
+- **A form is a link.** Anyone signed in who holds the token answers a few questions and a card lands in the column the
+  board chose (the first column if none, or if that column was deleted). The questions are a CLOSED list of targets — title,
+  details, due date, or one of the board's own fields — and **a person field is never one** (it would ask who is on the
+  board). The title is always asked and always required. A required yes/no must be ticked (`must_tick`). A question whose
+  field was deleted is dropped from what is served and counted in `questions_dropped`, never guessed at.
+- **ONE sentence for every way a link can fail** (`CLOSED`, 404): unknown token, switched off, deleted board, blocked either
+  way with the owner, or `may_contact` false (no adult-to-minor channel). A link cannot be used to learn which boards exist,
+  who blocked whom or who is under 18. Rotating the token (`rotate: true`) is how a link that got around is killed.
+- **Cost and gain are on the screen before anything is sent** (`cost`: free, and your username goes with it; `failed`: a
+  refused answer sends nothing). The owner's username is shown to the submitter, so they know who receives it.
+- **Two abuse ceilings, which are not plan numbers**: `PER_PERSON_DAILY` (5) answers per person per form in a rolling 24h
+  and `PER_FORM_DAILY` (100) in total, counted under `select_for_update` so two presses at once cannot both pass. The owner is
+  notified of the first `NOTIFY_FIRST` (5) answers a day only. A card from a form fires the board's "added" automations like
+  any other, and its activity carries `details: {via: "form"}`.
+- **How many forms is the board OWNER's plan** (`FORMS`: Free 3, Premium 6, StatZ 12, a LadderZ row). Over the count every
+  form stays; only a new one is refused. Owners and editors manage forms; a viewer gets 403 and a stranger 404.
+- **The dashboard is arithmetic, never a score.** The date buckets PARTITION the cards (finished + overdue + due this week +
+  due later + no date = total, and `partition_total` is served so a reader can check). "Finished" is the one assumption and it
+  is stated in `dates.rule`: a card in the board's LAST column when it has two or more (a one-column board has nothing
+  finished). Server date (UTC), said so. Created and moved counts are rows that exist (`moved` from the activity log, deleted
+  cards excluded); each field figure says how many cards it covers. No velocity or productivity number: that would be a
+  completeness metric dressed as a measurement. A member's by-person breakdown of a person field is for members only.
+- **The wave-4 gap, closed.** `people` (the board's usernames) and person-field values were served to anybody who could
+  open a PUBLIC board. `Ctx.for_user` gives a stranger no names: the board read, the card list, a single card, the
+  comments' people list and the dashboard all go through it. Members (owner, editor, anyone invited, viewers included)
+  are unchanged. `board_dict` without a ctx now names nobody, so a new caller fails closed.
+
+## Parcel Primate wave 3: sequences — a welcome that goes to each new follower by itself, and only to people who chose to follow
+
+`parcel_sequences.py`, `ParcelSequence` + `ParcelSequenceRun` (migration 0270, additive), `GET/POST /parcel/sequences/`,
+`PATCH/DELETE .../<id>/`, `POST .../preview/`, `GET/POST .../stop/` (the recipient's link). Mailchimp's automations:
+WHEN somebody follows you, send step 1 (now or N days after), then up to two more.
+
+- **It acts for its owner, so it is StatZ's** (Corey's rule), `statz_trial` feature + driver `parcel_sequences`. Making one
+  and turning one on need StatZ or the sample; one made in a sample is kept and RESTS when it ends (state `resting`, with the
+  reason, and it runs again when StatZ is back). Pausing, editing and deleting are free at every tier.
+- **Only people who follow AFTER it is turned on.** `enabled_at` is the line, and turning it off and on moves the line, so
+  nobody who followed while it was off gets a stale welcome later. Following is the consent; nothing reaches back.
+- **Enrolment is derived from the follow table** (`enroll`), not from a signal, so no call site that makes a follow can forget
+  it. One run per person per sequence for life (unique), so unfollowing and following again does not restart the welcome.
+- **Every step is rechecked when it GOES** (`process`): still following, neither blocked, `may_contact` (the age wall), and not
+  more than `STALE_HOURS` (48) late. Otherwise the run stops with its reason (`unfollowed`, `blocked`, `age`, `lapsed`). A welcome
+  two weeks late is not a welcome, so a step is never sent late to catch up.
+- **At most once.** The step is claimed (the run moves on) BEFORE it is sent, by a conditional update, so two sweeps or a crash
+  can never send one twice. Cost: a step whose send then failed is lost rather than repeated. `sent` records the steps that
+  actually went and the screen counts those, never the ones planned. An email step to somebody who has not turned campaign email
+  on goes nowhere and is not counted.
+- **The person who gets it can stop it.** Every DM ends with a signed one-click stop link (GET shows a button and changes
+  nothing, POST stops this sequence for this person: scanners open links). Email carries the same List-Unsubscribe every
+  campaign email does and goes only to people with `campaign_email` on. Same sentence for a bad token, 400.
+- **Counts, never names.** `stats` is enrolled / active / done / stopped (by reason) / sent per step. Who is on it or stopped
+  it is not served. Links in a sequence are left as typed and not counted (a campaign's click counts hang off the campaign row;
+  a second table was not worth it for wave 3) and the note says so.
+- **It does not use the weekly campaign count** and spends nothing (a test fails if the module names a spend primitive): it can
+  only reach somebody who just chose to follow, and at most `MAX_STEPS` (3) messages each, once. The 12 sequences a member may
+  hold (`MAX_SEQUENCES`) is the engine's bound, not a tier number, and that is why there is no LadderZ count row; the StatZ row
+  comes from `statz_trial.FEATURES`.
+- **Editing the steps re-times whoever is waiting** (`_retime`): their next step is due at joined time + the new day; a person who
+  has nothing left is finished.
+- Runs hourly (`run_parcel_sequences` in `render.yaml`) and when the owner opens the screen, so a step goes up to an hour after
+  its time, and the note says so. Tested on SQLite and Postgres.
+
+## Parcel Primate wave 4: merge fields that are facts the reader already shows, and groups that can only be narrower than "followers"
+
+`parcel.py` (`merge`, `merge_problem`, `ParcelGroup` / `ParcelGroupMember`, migration 0271 additive), `GET/POST /parcel/groups/`,
+`GET/PATCH/DELETE /parcel/groups/<id>/`, `GET /parcel/followers/?q=`. The campaign GET carries `groups`, `group_limit`,
+`groups_note`, `merge_fields` and `merge_note`, and each group is also a key in `audiences` and `reach` (`group:<id>`).
+
+- **Three fields, all of them things the reader already shows**: `{username}`, `{following_since}` (month and year, off the
+  `Follow` row, or the run's `joined_at` in a sequence) and `{sender}`. No first name, no place: those sit behind a member's own
+  visibility settings, and a sender who follows them has not been given leave to print them in a message under their own name.
+  Adding a field is a change to `MERGE_FIELDS`, and the question to answer first is "does every reader already show this to
+  everyone?".
+- **Filled in per reader at send time** in the DM, its notification, the email subject and the email body, in campaigns AND
+  sequences. The preview is filled in with a real reader of that audience (`sample_reader`) and says which, so it is the send;
+  with nobody to show, or in a sequence (whoever follows next is not here yet), it uses the stand-in "sam" and says it is an example.
+- **A public post has no single reader**, so `{username}` / `{following_since}` in a campaign that includes the post are refused
+  with the reason (`merge_problem`). `{sender}` is fine there and is filled in.
+- **An unknown field-shaped word (`{first_name}`) refuses a send or a schedule, and a sequence save**, instead of reaching
+  thousands of people with its braces on. A draft may hold it. Braces that are not a lowercase word (`{A, B}`, `{1}`) are never touched.
+- **A link with a field in it is not counted**: it differs for every reader, so there is nothing to count.
+- **A group is a list the sender picks by hand, only from current followers** (a non-follower and a blocked person read the same
+  in `refused`). It is reached only while the person still follows and no block stands (`_group_ids`), so it can only be narrower
+  than "followers" and consent is never widened. `held` and `reachable` are both served so a shrunken group says so. The member is
+  not told; the sender's label is theirs alone, and it cascades with either account.
+- **Another member's group is "not yours"** (404, and an invalid audience on a send), never "forbidden".
+- **How many groups is the plan's** (`TIER_LIMITS["parcel_groups"]`: 3 / 6 / 12, owner unlimited; LadderZ row). Over the count every
+  group stays; only a new one is refused. A group holds at most `MAX_GROUP_MEMBERS` (500), the engine's bound, said in `refused`.
+- Spends and earns nothing (`SpendsNothingTests`). `ParcelCampaign.audience` is `varchar(16)`; `group:` plus nine digits fits.
+
+## Parcel Primate wave 5: results over a window, and a file of them — counts of people, a "best" that is a fact, and no net follower claim
+
+`parcel.py` (`_report`, `report_for`, `ParcelReportView`, `ParcelExportView`), no migration: everything is derived from rows that
+already exist (`ParcelCampaign`, `ParcelLink`, `ParcelClick`, `Follow`, the sequence runs). `GET /api/economy/parcel/report/?days=7|30|90|all`
+and `GET /api/economy/parcel/export/?file=csv|json&days=…` (answers `{filename, content_type, text, count}`; the screen makes the file).
+
+- **The window is a closed list** (`REPORT_DAYS`); anything else is 30. A draft or scheduled campaign is not a result. Free, spends nothing
+  and writes nothing (`test_parcel_wave5` fails if the block names a spend primitive or a write).
+- **Counts of people, never who.** Totals, a bucket per day (a week) or per week (longer, every bucket present so a quiet week is a visible
+  zero), every campaign with its doors, reached, clicked and per-link counts. No open rate, same as `CLICKS_NOTE`.
+- **`pct` is None, never 0, when there is nothing to divide** — no tracked link, or nobody reached. A link nobody clicked is a real 0.0.
+  `reached` is the larger of messaged and emailed (a DM goes to the whole audience, an email to some of it), so it is how many different
+  people had a link put in front of them. The totals' rate sums only the campaigns that carried a link.
+- **"Best" names a fact, not a verdict** (`best`, `BEST_NOTE`): the highest click rate among campaigns that reached at least
+  `BEST_MIN_REACHED` (30) people and carried a link; None otherwise. It says in its own note that it is which was clicked most, not which
+  was best written, and that one send is not a trend. Cost: a small list of sends rarely names one.
+- **Followers gained is `Follow.created_at` in the window and nothing more.** Unfollows are hard deletes, so there is no net figure and the
+  served note says so; a follow is never credited to a campaign (no attribution exists to back it).
+- **Sequences are all-time counts** (`stats_for`), labelled as such: a sequence runs for as long as it is on, so a window would mislead.
+- **The export is not the screen's fifty.** The screen lists `REPORT_CAMPAIGN_CAP` (50) and says how many more; the file carries the window
+  up to `EXPORT_CAP` (500). Formula-safe cells through `takescorez._csv_safe`, the one implementation (a subject is member text). An
+  untracked campaign leaves the click cells blank rather than 0. Nobody's username or address is in either file.
+- **The file parameter is `file`, not `format`.** DRF reads `?format=` itself and answers 404 to a renderer it does not have (csv).
+- Each row carries `open_in` back to the composer (cross-pollination); the screen lands on `parcel-compose`.
+
+## BudgetZ wave 1: fix a line, bring a bank's file in by hand, take it all out, and see this month against last
+
+`budgetz.py`, no migration (everything rides the existing `BudgetLine`). `PATCH budgetz/line/<id>/`, `POST budgetz/import/`,
+`GET budgetz/export/?file=csv|json&month=YYYY-MM|all`, `GET budgetz/compare/?month=`, and `q` / `category` / `kind` on the
+main GET. Free at every tier and spends nothing (a test fails if the module names a spend primitive); only the Stripe bank
+link is StatZ's, as before.
+
+- **A line you typed is yours to change in full; a line that ARRIVED keeps its amount, date and direction.** Bank, CSV and
+  Music ConnectZ lines can be re-filed (category) and re-noted, nothing else (400 with `ARRIVED_NOTE`). A total that no longer
+  matches the bank is not a budget, and the bank sync used to file every line under "Other" with no way to fix it. A move into a
+  month already at `MAX_LINES_PER_MONTH` is refused.
+- **CSV import always previews first** (`dry` defaults true; only `dry: false` adds). The preview names how many were read, how
+  many are new, how many are already in, the money in and out, the first eight lines as parsed, and which way the signs were read
+  (`negative_is_expense`, one switch). A bank that writes spending as positive numbers is caught before 400 lines are filed
+  backwards. Rows it could not read are counted and named (`rejected`, first 20) — never dropped quietly.
+- **A re-import never doubles, and two real $4 coffees stay two.** `ext_id` is a hash of date, signed amount and note plus the
+  row's count within the file. Cost, said on screen: a line you delete comes back if the same file is imported again, the same
+  as a bank line.
+- **Dates**: ISO is read as ISO; anything else as US month/day/year (shown in the preview so a wrong guess is visible). Years
+  outside 1990..next year are refused. Columns are found by name (date; amount, or debit and credit; description; category), so
+  there is no mapping screen. A header row is required. 500 KB and 2000 rows per import, said when exceeded.
+- **Export is the import's own columns**, so a file leaves and comes back. A cell that starts like a formula is made a literal
+  through `takescorez._csv_safe` (a note is text from a bank). Stored text is NOT altered on import, only on the way out. The
+  parameter is `file`, not `format` (DRF answers 404 to `?format=csv`).
+- **Compare is subtraction, and `prev` is None when last month has nothing in it** — a comparison against an empty month is not a
+  comparison. Categories are ordered by the size of the move, either direction. The note says higher is not good or bad.
+- **Search narrows the lines, never the totals.** In / out / left are the month's whatever is being looked for; the response says
+  how many lines matched out of how many.
+
+## BudgetZ wave 2: bills and pay that repeat — declared once, posted when due, and the tier buys not having to press
+
+`budgetz_rules.py`, migration 0272 (additive: `BudgetRule`, `BudgetRulePost`, `BudgetPrefs`). `GET/POST budgetz/rules/`,
+`PATCH/DELETE budgetz/rules/<id>/`, `POST budgetz/rules/<id>/post|skip/ {on}`, `POST budgetz/rules/post-due/ {month}`,
+`PUT budgetz/rules/auto/ {on}`. The module docstring has the rules; the short form:
+
+- **A rule is a declaration and makes nothing by itself.** "Rent, $900, monthly on the 1st." No rule is ever suggested from what a
+  member spent, and no amount is guessed; a bill nobody declared is not here. A line exists only when the member posts an occurrence
+  (one press, free) or, on StatZ, lets it post itself.
+- **What is still due is arithmetic**: the declared amounts of this month's occurrences that are neither posted nor skipped, and
+  `left_if_posted_cents` = the month's left with each posted at its declared amount. The note says "if each one is posted at its
+  amount". A rule's amount is never the real bill, so a posted line (source `rule`) is editable in full (`PATCH line` treats `rule` like
+  `manual`, not like an arrived bank line) and the rule is not changed by editing a line.
+- **Handled is remembered** (`BudgetRulePost`, unique by rule and date). A deleted posted line stays deleted and a skipped occurrence is
+  never posted; without it, auto-posting would bring back every line a member removed on the next open. Two presses at once post once
+  (the ledger row is the lock, inside the same transaction as the line). A full month refuses and leaves no ledger row.
+- **Only what is due is posted** — dated on or before the server's UTC today. A later occurrence is not money spent, so posting it
+  would make left read lower than it is. Auto never posts a future month.
+- **Auto-posting is StatZ's** (Corey's rule: what acts FOR a member). `can_link` (the real tier, not the sample — like the bank link,
+  so `statz_trial.DRIVERS` has nothing to name) gates turning it ON; turning it off is always allowed. It runs when the member opens
+  BudgetZ (a write on a read, swallowed so the screen can never fail on it). A lapse keeps the rules and the setting and rests, and
+  `auto_note` says so ("rests until you have StatZ again").
+- **A day a month doesn't have is that month's last day** (the 31st in April is the 30th); weekly rules fall on a weekday (0 Monday).
+  Deleting a rule keeps every line it made. At most `MAX_RULES` (50) rules, the engine's bound — not a tier number, so no LadderZ row.
+- Spends and earns nothing (`FreeTests` fails if the module names a spend primitive). Tested on SQLite and Postgres.
+
+## A fresh coach result offers "Post it" first, the same door the history row has
+
+Before this the result's `exports` carried only the writer's door, and "Post it — score & feedback" (`takescorez.post_take_door`, kind
+`post_take`) lived only on the history row — so a member who had just scored a take and wanted to put it somewhere had to leave the result
+and find the take in the history. `vocalcoach` now puts that door FIRST in `exports` when the take was scored (`overall` is not None), then the
+writer's. It is the history's own door, not a second one: free, the member ticks what goes in, one of the day's submissions, and its note says
+before the press whether the recording goes with it (a take is playable by link only when it was kept). A reference listen and a radar read still
+record nothing, so they have no take to post and get no door — a post of somebody else's performance, scored under the member's name, is not built.
+
+## "Not me": a past take can be left out of the member's own scores (`TakeScore.not_mine`)
+
+Corey: past scores can be marked not-me so they don't affect his score. `whose is this file?` (the reference listen) covers a take BEFORE it is scored;
+this covers one already in the history, and the fresh result too. It is a **declaration** — nothing can tell whose voice is on a file — and it is reversible.
+
+- **One flag, one default manager.** `TakeScore.objects` is `_MyTakes` and skips `not_mine=True`, so the history, total, personal best, trend, coach-best row,
+  skill blend, month card, badges and Lilith's verified actions all leave the take out together, without a filter in each query somebody could forget.
+  `TakeScore.everything` is the unfiltered manager, used only by the way back (`TakeMineView`, `left_out`) and by cascades (which use the base manager anyway).
+  A left-out take is a 404 to share, post, promo and download, because those look it up through `objects`.
+- **Nothing is deleted** (`migration 0273`, additive). `POST /api/<key>/take/<id>/mine/ {mine: bool}`; a junk answer is a 400 (a first draft read "maybe" as
+  "not mine"). Progress serves `left_out` and `left_out_note`; every row's `exports` and a fresh result's carry the `not_mine` door with `NOT_MINE_NOTE`.
+- **What it does NOT undo, and says so before the press:** XP, 🍥 and ⚡ already paid for the take stay paid (clawing them back would be a second ledger
+  for a declaration); posts already made from it stay. Its public card **stays up but stops naming the member** (`ScoreShare.user` is cleared, and restored on
+  put-back) rather than being deleted, because a post's read card is read from the share by token.
+- **Cost:** a member could mark a bad take "not me". That is the same trust as "Whose is this file?" and as every declared-human claim here, and it only ever
+  removes a take from THEIR measurements — it can never raise a score. Spends and earns nothing (a test fails if the code names a spend primitive).
+
+## "Is this you?": a take in a far-off range asks, and never assumes (Corey: use intuition, and ask)
+
+Corey: if a member posts a take in a different range, assume it is not them and ask. The intuition is kept and the assumption is not — the same line as
+"Interests, brands and strengths": **a suggestion with its reason, never an action.** `takescorez.range_check` returns a question; nothing is excluded on a guess.
+
+- **There has to be a usual first** (`usual_range`): the range the member DECLARED (`InstrumentProfile.confirmed_range`, their word, kept apart from every
+  measurement), else the class most of their last `USUAL_WINDOW` (12) takes with a heard range were in — only once there are `USUAL_MIN_TAKES` (4) of them and one
+  class carries `USUAL_SHARE` (60%). With neither there is no baseline and no question. An instrument with no ranges (a drummer) never asks.
+- **Only a clear gap asks** (`RANGE_GAP`, two classes on `VOCAL_RANGES`' order). The coach's reading of a range is parsed from prose and neighbouring classes are its
+  noise; two apart is a different voice. Tune the number there, not at a call site.
+- **The take counts until the member answers.** Corey's words were "assume it's not them"; this does the ask and not the assumption, because a genuinely high day
+  silently dropped from a history on a guess the member never saw is worse than one extra tap while the result is on screen. Cost: someone who ignores the question
+  keeps the take counted. It is on the fresh result (`range_check`) and on the history row (served per take, the baseline read ONCE per list — a test fails on a
+  per-row query), so it can be answered later.
+- **The answers are the existing ones.** No = `POST take/<id>/mine/ {mine: false}` (Not me); Yes = `{mine: true}`, which also sets `TakeScore.range_ok` (migration 0274)
+  so the same take is never asked twice. The question's `note` says it is a guess, not proof, and what each answer does.
+
+## BudgetZ wave 3: trends over months, and rollover on a category limit
+
+`budgetz.trends` / `GET budgetz/trends/?months=3|6|12&month=` and `BudgetLimit.rollover` + `rollover_since` (migration 0275, additive). Free at every tier,
+arithmetic over the member's own lines, no score and no advice, and it spends and earns nothing (a test fails if it names a spend primitive).
+
+- **Trends are plain addition, month by month**: each month's in / out / left and every category's spending per month, one grouped query however many lines
+  (pinned). Every month in the window is present, so a quiet month is a visible zero. An average is only over months that had lines (`active_months`): a month
+  with nothing entered is not a month of spending nothing. A junk window is six. The note says more or less is not good or bad.
+- **Rollover is the member's declaration per limit**, and it starts from the month it is turned on (`rollover_since`), never reaching back into months nobody asked
+  about. What is not used of the limit is added to next month's; **overspending is NOT taken off** (a bad month does not become a debt in the next one); a month with
+  nothing spent carries the whole limit; it looks back at most 12 months. `carried_cents` and `available_cents` are on every category row and `over` is measured against
+  what is AVAILABLE, so a category is not flagged over for spending money it had carried in.
+- **Cost, said on screen:** limits have no history, so past months are measured against today's limit — change a limit and what was carried recomputes.
+- **The limit endpoint grew a flag, not a behaviour**: `PUT budgetz/limit/ {category, amount?, rollover?}`. `rollover` alone toggles the flag and needs a limit to exist; an
+  amount alone leaves rollover as it was; junk (`"maybe"`) is a 400 rather than a guess; a body with neither is a 400 (it used to clear the limit silently).
+
+## JournalZ wave 1: several journals, and stars
+
+`Journal` + `JournalEntry.journal` / `.starred` (migration 0276, additive), `GET/POST /journalz/journals/`, `DELETE /journalz/journals/<id>/`,
+`?journal=main|<id>` and `?starred=1` on the list and the export, and `shelves` on the list read.
+
+- **A journal is a shelf, not a lock.** Visibility stays on the entry, private by default, so making a journal can never widen anything. Filing
+  and starring are the author's housekeeping: `entry_dict` serves `journal` and `starred` only to the author, never to somebody an entry was
+  shared with.
+- **The main journal is not a row.** An entry with no journal is in it, so no entry needed a backfill, and `journal` is `SET_NULL`: deleting a
+  journal files its entries back in the main one and says how many moved. Nothing a member wrote is deleted by tidying shelves.
+- **How many is the plan's** (`TIER_LIMITS["journals"]`: Free 3, Premium 6, StatZ 12, beside the main one; a LadderZ row). Over the count every
+  journal stays and stays editable; only a NEW one is refused, with what the tiers above hold read from the same number the gate reads.
+- **A shelf that is not yours is a 400 before anything is written**, including on an edit, so the rest of that edit does not save either. A junk
+  `?journal=` is a 400 rather than "everything", which would read as if it held everything. Names are cleaned, unique per member
+  (case-insensitive, a DB constraint as well as a check) and never "Main journal".
+- **Stars are not a rating.** Nothing reads a star but the filter, the export (a ⭐ and the journal's name) and the account export, which now
+  carries both columns (it is a data right: an export that dropped the filing would hand back a flatter diary than was written).
+- **Found on the way: the journal Export had never worked.** The button sent `?format=md`; DRF reads `?format=` itself and answers 404 to a renderer
+  it does not have, so the view never ran. The parameter is `file` now (the Parcel and BudgetZ exports already learned this); `?format=md` is pinned
+  as a 404 in a test so nobody "fixes" it back.
+
+## A read of somebody else's track can be posted, and a "not me" take still can
+
+A member scored a video of a singer on Reddit to show the singer, marked the take "not me" so it would not touch their scores — and then could not
+post it: "Post it" answered "Not found." and "Post with the coach's read" failed. Both were this file's own rules working against the reason the member did it.
+
+- **A left-out take is postable** (`TakePostView` reads `TakeScore.everything`; `coachshare.share_for` accepts the card that `set_mine` detached from the
+  member's handle, proved from their own take row, never from the token alone). It posts as **a read of somebody else's track**: the description opens
+  with `NOT_MINE_POST_LINE`, the card names no performer, and the door's note says so before the press. Posting measures nothing of theirs — the take
+  is still out of every score. Sharing it AS THE MEMBER'S (`share/`) stays shut, because that card would name them.
+- **`share_take` writes through `everything`.** `objects` skips a left-out take, so `.update(share_token=…)` silently saved nothing and the next call
+  minted a second card; a left-out take's card is minted with no user.
+- **A reference listen, a Radar read and a linked video get "Post this read"** (`readpost.py`). They are still recorded as nothing of the member's, so
+  the door carries a SIGNED SNAPSHOT (score, verdict, what it does well, where it came from) bound to the member and the coach, good for a day, and the
+  post is built from that token alone — a request cannot carry a score the coach did not give. The GET previews the exact text; the POST goes through
+  `postz.create_post` like every post (one of the day's submissions).
+- **What it deliberately does not do:** carry the other person's recording, or tag them. A stranger's work next to a number is allowed; notifying them
+  about it on a member's behalf is not ours to do. A PostZ source is named and a YouTube source linked (rebuilt from its id), nothing more.
+- **The upload's storage `raise` is a 503 now.** `UploadsView.post` answered only a write that landed nowhere; a backend that RAISED (full or unmounted
+  disk, a bucket refusing the write) escaped as a bare 500 — "Something went wrong on our side" on the post button, nothing logged. It is the same
+  honest 503 ("nothing was kept or charged") and the cause is logged. **That was the likely cause of the 500 in the screenshot, not a reproduced one:**
+  the failing step had no "your file is uploaded" suffix, so it was the upload; production logs would say what the storage actually raised.
+
+## Other's work: a "not me" take is served as a full, labelled row — and still counts for nothing
+
+Corey: show other people's scores in the history so they can be opened again, labelled "other's work", and don't affect the score.
+`takescorez.other_takes` returns the member's left-out takes as `take_row`s with `other: true`, `other_label` ("Other's work") and
+`other_note`, as `other_takes` on progress. They are never in `takes`, `total_takes`, `personal_best`, the trend or any rating — those
+read `TakeScore.objects`, which skips `not_mine`. `pb` and `range_check` are forced off. Only `OTHER_WORK_DOORS` (draft a post, message,
+journal, post it, download, link results) are served, plus a `mine_again` door; share-as-mine, the promo writers, the lyric fixers and the
+"is this you?" question are about the member's own performance and are not. The download of a take reads `everything`, so a read of somebody
+else's work can be kept as a file. `left_out` stays for older clients.
+
+## JournalZ wave 2: a calendar, counts, and a tag manager — and words written is not counted
+
+`journalz_insight.py`, no migration (it reads and rewrites rows that exist). `GET journalz/calendar/?month=YYYY-MM[&journal=]`,
+`GET journalz/stats/[?journal=]`, `GET journalz/tags/`, `POST journalz/tags/`. Free at every tier, own entries only, and a junk `month` or
+`journal` is a 400 rather than "this month" or "everything".
+
+- **A dot is a count, never a verdict.** The calendar gives `{day, count, starred}` and `prev` / `next` (the nearest other months that have
+  any entry, so history is walkable without paging through empty ones). Stats are tallies of what happened — entries, days kept, the mood the
+  member PICKED (an entry with no mood is `mood_unset`, not "OK"), tags typed, the current and **longest streak** (days turned up).
+- **Words written is deliberately not counted**, and a test fails if the module computes a body length: it is the cheapest number in a diary to
+  produce without writing anything worth reading, and a figure built on it teaches padding. Same line as "Nothing scores a journal entry".
+- **The tag manager is preview-first.** `POST` with `dry` absent or true only COUNTS (`entries`, `shared`, `merged`, plus a `summary` sentence);
+  `dry: false` applies. A rename never grows an entry's tag list (an entry that already has the target keeps one copy), so the tier's
+  tags-per-entry ceiling cannot be crossed by a merge. It does NOT set `edited_at`: a label changed, not the words, and an entry shared as a post
+  must not read "edited" for housekeeping. Delete removes the word only. Shared entries change too, and the preview says how many.
+- `GET journalz/tags/` is every tag, uncapped; the list view's own `tags` stays the top 40.
+
+## RequirementZ: what a poster asks of whoever joins (Corey's name), and RankZ as a minimum
+
+A post, deal, room, battle or lesson carries `gates`, and the screens call the set **RequirementZ**. `gates.py` is still the one
+spec and `failing_gate` the one judge, so every door that ever had a range enforces the new ones with no code of its own.
+
+- **Nine things can be asked, two kinds.** Ranges on a number (skill rating, skill price, attractiveness, age, distance, and a
+  **RankZ minimum**) and three CHOICES (`CHOICE_KEYS`): `gender` (any of `man` / `woman` / `nonbinary`), `personality` and `skills`.
+  A searcher's own standards are the same spec under that name; only a poster's carries the three choices.
+- **RankZ is a minimum only, read from the rung a member WEARS** (`thoroughz.marks_for`). Hiding the badge, or having none, is no
+  value, so a rank minimum leaves them out. Attractiveness is the opposite (opt-outs pass) because that number is what OTHERS think of
+  a member; a rank is what they earned and chose to show. `classz.rank_state` tells the member what hiding costs.
+- **PersonalitieZ is asked by MIX.** A mix is `{axis: letter}`, AND across axes (`E and J`), and a requirement is met by ANY mix
+  (`E and J, or I and P`). One letter is "all Extraverts", four are a whole type, both letters of one axis constrain nothing, and a
+  blank mix is dropped so it can never widen `E and J` into everyone. In the app it is PersonalitieZ, not MBTI (trademark; see
+  `personalityz.py`).
+- **A skill type is a persona, a skill group or one skill, any number of them, met by ANY.** The tree lives in the CLIENT
+  (PersonaZ's catalogue), so a group arrives with the skill keys it covers and the server judges those. Skills are compared as
+  `personaz._skill_token`s because a member's stint is stored under its key or its label ("acoustic_guitar" or "Acoustic Guitar 🎸");
+  a persona by key or name. A specific skill is NOT met by a neighbour in its group; a group is met by any skill in it, including the
+  member's "Any …" claim. The poster's `label` is kept only so a refusal can name the choice.
+- **The one rule for the choices, and it is the safe one: no value is out, and a hidden field is never read to let somebody in.**
+  A member who has not said, or who shows the field to less than all members (private, or a friends/fans/PartnerZ audience, which
+  counts as hidden because the poster is not known at the door), cannot meet it. Otherwise setting "woman" then "man" and watching who is
+  refused would read a hidden gender. `test_requirementz` pins that a hidden gender fails EVERY value. `requirementz.stand` says it to the
+  member, per field, where they set it.
+- **Gender had no way to be declared in the live app** (only the unmounted `src/mcz2/` had a control), so a gender requirement would
+  have refused everybody. ProfileZ's profile fields now carry it (chips, optional, blank stays blank). Stored values were written three
+  ways ("Male", "man", "Non-Binary"), so `gender_key` reads letters only. **Found on the way:** `clean_profile_field` cut gender at 120 for a
+  24-wide column, which SQLite hides and Postgres refuses; it cuts at 24 now. Anything outside the three keys is no value, and VybeZ's
+  `genders` filter still compares the raw string (not changed here).
+- **A refusal names the requirement** (`gates.refusal`: "You're outside this one's RequirementZ — gender: woman or non-binary.") and
+  costs nothing. The standards-side wording (reach, challenge filters) is unchanged.
+- `GET /api/economy/requirementz/` serves the lists and the member's own standing; nothing is typed in a screen.
+
+## App guides: the cards that say what an app is speak in a voice the member picked, and who writes it decides what it costs
+
+`voicez.SURFACES["guide"]` ("App guides", migration 0277) is the fourth surface beside coach, writer and OCC, so it shows in
+VoiceZ with no screen change. Five choices: Standard (the member's own slang / emoji / explicit switches), then the platform's
+four characters **Corey, Lilith, Leemy and Polly**, then any voice the member made.
+
+- **The four characters are written by hand** (frontend `appAboutCharacters.js`, one line per app per voice): free at every tier,
+  no model, nothing to charge. Polly is a twelve-year-old INFP polar bear cub — a child character, so her bio says no swearing, nothing
+  romantic or sexual, nothing frightening, not a therapist, and her cards have no explicit line. Lilith is sharpened as emotionally
+  intelligent and intuitive, Leemy as observant (a sensing voice: what he can see and count before an opinion). All three are in the model
+  prompt too (`CHARACTERS` bios and signature phrases), so the coach, writer and OCC sound the same on every surface. Explicit is the
+  member's switch and only ever reaches Corey's card copy, never a character the voice rules keep clean.
+- **A member picks which of the four they have** (`VoicePrefs.my_characters`; None = all four, which is what everyone had before).
+  It changes what the pickers OFFER, never what is taken: removing one sends the surfaces that spoke in it back to their default
+  (`reset_surfaces`, as deleting an own voice does), Standard and the member's own voices are never removed, and choosing one that is
+  not added is refused with the reason. `characters` in the VoiceZ state is the list the screen draws.
+- **A voice the member MADE has no hand-written lines**, so one card is reworded by AI (`GuideRewriteView`, `voicez/guide/`) only when
+  they press a button whose price is on it: a daily free prompt or −🏷️, the model's Haiku price, never automatic. It is kept
+  (`GuideRewrite`, one per voice and app) so it is paid for once; editing the voice (`voice_stamp`) or the plain wording (`source`)
+  makes it stale and it is shown plain and offered again, not served wrong.
+- **The model may not change a fact.** `check_rewrite` refuses a reply that adds, drops or changes any number, has angle brackets, is
+  missing a field or runs past ~2.2× the original; a refusal is a 502 that says the member keeps the standard card, and **nothing is
+  charged**. The four-rules block is stripped from this one prompt on purpose (it is written for replies that quote prices and offer next
+  steps, which a description must not grow). The cost line is never voiced in any voice.
+- Premium and StatZ only for own voices, as everywhere (`can_use_custom`); a free member can still choose all four characters.
+- Never run against Anthropic from here (CI has no key); the tests stub `_client`. Driven in a browser: unticking two characters,
+  the picker narrowing to Standard / Corey / Lilith / Night Owl, and the write button stating its price and why it is off when the key is absent.
+
+### Corey is the default before anybody picks, and the four are everybody's (Corey, Dec 2026)
+
+- **The App guides surface defaults to Corey** (`SURFACES["guide"]["default"]`, and it is first in the picker), for a member who has
+  never picked, a stored choice that went stale and a logged-out reader alike. Standard (the member's own slang / emoji / explicit
+  switches) is still offered, second. The screen assumes Corey too until the server answers, so a card never flashes one voice then another.
+- **Corey, Lilith, Leemy and Polly are every member's by default** (`my_characters` None = all four) and are shown in CharacterZ as
+  `from_us` (`characterz.from_us`): not rows, nothing made per member, never counted against `CHARACTER_LIMIT`, and cannot be edited or
+  deleted. Each carries the type its art shows (`PRESETS[...]["type"]`: Corey ENTJ, Lilith INFJ, Leemy ESTJ, Polly INFP). Corey's type is
+  display only: his model voice is still the founder preset, never a `CHARACTERS` entry, so nothing about how the coach, writer or OCC
+  sound for him changed.
+- **"Tier numbers decide how many voices" is the own-voice number** (`CUSTOM_VOICE_LIMITS`: Free 0, Premium 6, StatZ 12, which is
+  already the 3 / 6 / 12 shape with Free's 0 being Corey's Nov 2026 call). The four are on top of it for everyone. A first draft limited
+  the platform's four by tier (Free 3); the instruction to default all four to everybody superseded it, so Free holds four, not three.
+  If Free should write voices of its own, that is `CUSTOM_VOICE_LIMITS[TIER_FREE]` and a line in the ladder test, and it is Corey's to move.
+
+### Free writes voices in place of ours: four places in all (Corey, Dec 2026)
+
+"Give free the 4 I made; if they make a voice they have to give up a voice." Free used to hold none of their own
+(`CUSTOM_VOICE_LIMITS[free]` 0). It is **4** now, and the number is a ceiling rather than the rule: the rule is
+`voicez.slots_state` — the four we made and the voices a Free member writes **share four places**, so writing one means
+leaving one of Corey, Lilith, Leemy or Polly out first. Premium and StatZ are unchanged: all four of ours and their own on
+top (6 and 12), so a paid plan still buys more voices and Free buys the same four with a swap.
+
+- **The refusal says what to do** (403, `give_up: true`, the member's own counts in `shared`), on create and on the preview
+  that would cost a model run for a voice they have no place for. The state carries `limits.shared` ({slots, kept, own,
+  room}), `shared_note` and `give_up`, so the screen states the swap BEFORE the button (cost/gain), never after.
+- **Putting one of ours back needs a place** (`my_characters` PATCH, 403 with `put_back_sentence`); taking one out is always
+  allowed and deleting one of theirs frees the place. Nothing is ever deleted by either move.
+- **A lapse pauses, never erases** — as before, now measured in places: a member who falls from Premium with more voices
+  than fit (`kept + own > 4`) has `can_use_custom` false, so their voices rest and the VoiceZ screen says so, until they
+  leave enough of ours out or delete some. Paid plans have no places (`shared_slots` is None).
+- Tests: `FreeSharedPlacesTests` and the Free cases in `test_voicez`.
+
+## Engine prices are 1 / 2 / 3 / 4, in PromptZ and in ⚡ (Corey, Dec 2026)
+
+Haiku costs 1 PromptZ a run, Sonnet 2, Opus 3, Fable 4 (`catalog.ENGINE_PROMPTZ`, which `AI_MODELS[*]["cost_cents"]` and
+`engine_cost` read, so the coach, OCC chat and every engine-priced surface agree). The ⚡ a run takes is the tier's number times
+the SAME ladder (`models.AI_ENERGY_BASE` 1 / 2 / 3 / 4): Free 10 / 20 / 30 / 40, Premium 6 / 12 / 18 / 24, StatZ 4 / 8 / 12 / 16.
+It was 6 / 12 PromptZ for Opus / Fable and 1 / 2 / 4 / 8 ⚡.
+
+- **Who reaches what is unchanged:** Free Haiku and Sonnet, Premium up to Opus, StatZ all four, so Fable is StatZ's alone and a StatZ
+  member may pick any rung (`test_engine_ladder`). A pick above the plan falls back.
+- **The free daily prompt still covers Haiku and Sonnet only** (`ENGINES_NOT_FREE` = Opus, Fable), one prompt per run whatever its
+  PromptZ price: Sonnet used to cost 1 and now costs 2 when paid for, but a Free member's three free prompts are still three
+  Sonnet runs. Charging Sonnet two FREE prompts would have halved what every Free member already has; that is Corey's to ask for.
+- **Cost exposure, said plainly:** 1 PromptZ is about 0.8¢, so Opus (~4.8¢ a typical coach take) is priced near 2.4¢ and Fable
+  (~9.6¢) near 3.2¢ — below cost, a subsidy on the dear end, and lower than the 6 / 12 the margin audit set. Opus takes included
+  in a plan (`opusincluded`) are unchanged. Move a price in the one dict.
+
+## Promote a post: RepostExchange's exchange, run only on what this platform saw happen (Corey, Dec 2026)
+
+`promoz.py`, `PromoCampaign` + `PromoPayout` (migration 0278, additive), `GET/POST/DELETE postz/<id>/promote/`,
+`GET promoz/open/`, and a `promo` key on every post. RepostExchange's idea is that attention is a currency; its weakness is that a
+SoundCloud repost cannot be checked, so its credits are a promise. Here the same exchange runs on rows this platform writes.
+
+- **A transfer, never a mint.** The promoter's budget leaves their wallet at the start (`spend_spinaz`, conditional) and every payout
+  is a conditional decrement of `left`, so the 🍥 a listener earns is one a promoter put in. Unspent budget comes back when the
+  campaign is stopped, spent, past `PROMO_DAYS` (14, swept when the owner looks, no cron) or its post is deleted
+  (`pre_delete`). `close()` is the one place a refund happens and only the press that flips `status` pays it, so a payout racing
+  a refund fails its own conditional update.
+- **What pays: a 30-second listen (1 🍥) and a comment of 20+ characters (2 🍥), once each per member per campaign.** Listens
+  come from `ListenProgress` (a file) and `EmbedPlay.counted` (a SoundCloud embed), both already clamped to the wall clock.
+  Corey's defaults had listen 1 / rating 2 / comment 2 (SuperfanZ's weights); **ratings are NOT paid, deliberately.** A track's
+  royalty moves by up to 50% on the median of five outside ratings, so paid ratings would let a promoter buy their own royalty
+  factor. The 1 ⚡ a rating already earns is unchanged. Reversible by adding `rating` to `PAY`, with that in mind.
+- **Who is paid:** never the author or anybody credited, never across the age wall (`may_contact`), never outside the campaign's
+  genres (`member_genres`, exclusive) or RequirementZ (`gates.failing_gate`), at most `PROMO_DAILY_EARN_CAP` (40) 🍥 a day per
+  member and `PROMO_PER_IP_DAY` (5) paid actions per address per campaign a day. `on_action` swallows everything, so a listen or
+  a comment succeeds whether or not it paid.
+- **Cost and gain before the press:** `GET postz/<id>/promote/` states the budget range, what each action pays and that unspent
+  budget returns; the post card carries `promo` (what listening and commenting pay, what is left, whether THIS viewer may earn and
+  why not in the server's sentence). A start that is refused (range, balance, private post, already running) costs nothing.
+- **Feed cost:** one extra query per page (`promos_for`), two more only when a campaign exists on the page.
+- **Not built, on purpose:** paying for SoundCloud reposts (unverifiable), reposting on a member's SoundCloud account, a platform
+  cut (0% for now), and a credit pack for 🍥 (it is earned, not sold).
+- **The answer says what was paid.** `social/comment/` and the `listened` heartbeat return `promo_paid` (🍥) when a promotion actually paid for that call, and omit it otherwise, so a screen reports the fact rather than the hope (`test_promoz`).
+- **A comment is held, then paid if it stands — the answer to "people will type nonsense to farm" (Corey, Dec 2026).** A listen is
+  the wall clock's and pays at once. A comment is only text, so `_pay` reserves its 🍥 out of the campaign's `left` straight away
+  (`PromoPayout.state = "held"`, `release_at`, `comment_id`; migration 0282) and `release_due` pays it `HOLD_MINUTES` (10) later **only
+  if the comment is still there**. It never pays when it is not a comment (`comment_problem`: under 3 words, under 8 different
+  characters, or the same member already wrote exactly that), when it was removed, or when the promoter **declines** it
+  (`POST postz/<id>/promote/decline/`; their 🍥, their call). A declined or removed payout is `void` and its 🍥 go back to the campaign
+  if it is still running, else straight to the promoter (a closed campaign already handed back its `left`; `void_held` does the same
+  when the post is deleted) — so a held amount is never lost and never minted. A void row still blocks a second try
+  (`unique_together`), so deleting and re-commenting is not a retry.
+  **No model judges comments, on purpose:** a Haiku call per comment is about 0.1¢ against 2¢ paid, but a plausible sentence is trivial
+  to generate, so a judge stops honest short comments and not farmers; time, repetition and an owner with money at stake are what is
+  hard to fake cheaply. A promoter who declines everything is visible: the card carries `comments_declined` / `comments_total`.
+  `release_due` runs from the hourly cron (`release_promo_payouts`, in `render.yaml`) and from every promoz screen, so no state needs a
+  schedule to move. Held counts toward the daily 40 🍥 ceiling; void does not. The comment answer carries `promo_held` (never
+  `promo_paid` for a comment) and `promo_why` when a comment was refused for not being one.
+
+
+
+## SpinaZ pays for a membership, at 100 🍥 = $1 — a period, never a subscription (Corey, Dec 2026)
+
+`apps/economy/spinaz_membership.py`, `Membership.tier_until` (migration 0287, additive), `GET/POST /api/economy/membership/spinaz/`. The rate is
+`catalog.SPINAZ_PER_DOLLAR` (100), the 1¢-a-🍥 valuation the economy is already read in; `spinaz_for_cents` rounds UP so no price rounds in the
+member's favour. Plans: Premium and StatZ by month (30 days) and year (365), StatZ lifetime, and the Founding 50's three plans.
+
+- **A period, not a charge.** `tier_until` is the date it ends; `membership_for` puts the member back on Free the moment it passes (a conditional
+  update, so racing requests lapse it once and a renewal that landed meanwhile is never undone), and the hourly `expire_spinaz_memberships` sweeps the
+  readers that do not go through it. Nothing can bill anybody again.
+- **The Founding 50 is a discount 🍥 can pay.** The founding plans are on offer while a seat is left and claim it, race-safely (the seat count is read
+  under `select_for_update`, in the same transaction as the spend and the grant, so a failed grant never leaves 🍥 taken). A member who already holds a
+  seat pays the founding price on every StatZ plan, which is what a founding rate is. Premium has no founding price. Like the card version, a seat stays
+  claimed when a period lapses (`founding` is a seat, not a status).
+- **Never stacked on a plan billed another way.** A card subscription (no `tier_until`) or a lifetime seat is refused with the reason, not silently
+  doubled. Going down while paid time remains is refused; going up starts now and the days left are not credited, said before the press
+  (`replaces_days`). At most three years ahead (`MAX_AHEAD_DAYS`).
+- **Not refundable, and it never opens the 10-day card refund window** (`last_payment_*` is untouched). A card checkout that later succeeds clears
+  `tier_until` (webhook and refund paths), or a stale 🍥 date would downgrade a paying member.
+- **Cost exposure, said plainly.** 🍥 are earned, so this makes a plan earnable. Premium a month is 700 🍥 and a founding StatZ month 1,050. The members-only
+  join reward (150 🍥, 40 joins a day per author, $60 a day) and referrals (300 🍥 each, 10 a month paid) are therefore cash-like, and the daily caps are
+  what bound it. Corey's call; watch `Transaction` rows with `app_key="membershipz"`.
+- Tested in `test_spinaz_membership` (25: the rate, the period and its end, stacking, up/down, card plans refused, the cap holding with the last seat
+  going to one buyer, a spend that cannot be made granting nothing).
+
+## FunnelZ `after_account`: what happens past "account created"
+
+`views._after_account` adds time to value (median minutes, scored and waiting counted apart), came back (accounts at least 7 days old seen at least 7 days
+after joining, off `Membership.last_seen`), invited (a `Referral` row) and on a paid plan today. One query for the window, no new tracking, counts of
+accounts and never who, `pct` None when nobody was eligible. Invites SENT are not recorded, so it is a share of joins and not a viral coefficient.
+
+## The owner gives resources and moderates content, with a reason, a record, and the author told (Corey, Dec 2026)
+
+`apps/economy/owner_grant.py` (`POST/GET owner/grant/`) and `apps/economy/owner_moderate.py` (`GET/POST owner/moderate/`, `ModerationAction`,
+migration 0288). Both are owner-only on the SERVER (`is_owner`); a screen hiding a button is a courtesy, not the lock.
+
+- **A gift costs the owner nothing and says so.** Energy, SpinaZ, PromptZ and money are created for the member, each with its own ledger row written
+  in the same transaction ("Gift from @owner: <message>", `app_key="ownergift"`), and the member is notified with the message. **XP is refused with
+  its reason**: progress is effort, and a gifted amount would be progress nobody made (the substance rule; ratings and skill levels the same). One gift
+  is bounded per resource (`CEILING`, $1,000 of cash) as a typo guard, and a fractional or non-numeric amount is refused rather than rounded: a gift
+  quietly rounded is one nobody typed (a test caught `1.5` becoming 1).
+- **Moderation has no time limit, because a report has none.** The owner edits or removes any comment, post, or a profile's PUBLIC text at any age. A
+  **private message opens only once somebody has reported it** (`message:<id>`), so this acts on a complaint and cannot browse conversations.
+  Profile edits cover name, headline, bio, location and the like; what a member DECLARED about themselves (substances, orientation, birthday, gender,
+  personality) is not rewritten by the owner, and deleting a whole account stays the existing Delete account.
+- **A reason is required and the author is told it, never who reported.** An edit is never silent: the earlier text stays in `edit_history` with
+  `by: "owner"` and `edited_at`, and comment and message payloads carry `edited_by_owner` so it reads "edited by the platform owner" instead of being
+  passed off as the author's own edit. Every action also writes a `ModerationAction` (the full `before`, the `after`, the reason) that outlives the content
+  and the member (the user links are SET_NULL). Acting resolves the reports on the item; dismissing changes nothing and tells nobody.
+- **The privacy policy should say it**: a reported message can be read and removed by the platform owner. That is a claim about this code, so check it before
+  `public/privacy.html` is changed, and change it together with any widening of what is reachable.
+
+### A redacted comment must not serve the text it was redacted from
+
+`owner_moderate.public_history` is what other members are served as `edit_history` (comments in `social.py`, posts in `postz.py`): a moderation entry
+(`by: "owner"` on a comment, `moderated: True` on a post) says THAT it was edited and when, never what it said. The original stays in the entry and in
+`ModerationAction.before` for the record, but `edit_history` used to be served whole to every viewer, so a comment redacted for abuse was one request from being
+read again. A message's history is served only to its sender, and an author's ordinary edits are untouched. The privacy policy's sentence "the original is kept
+and not shown" depends on this, so change them together.
+
+## JournalZ wave 3: prompts and templates — a list people wrote, chosen by the date, and a skeleton that carries no sharing
+
+`journalz_prompts.py`, `JournalTemplate` (migration 0294, additive), `GET journalz/prompts/[?category=]`, `GET/POST journalz/templates/`,
+`DELETE journalz/templates/<id>/`. Day One's prompts and templates, free at every tier and spending nothing.
+
+- **Prompts are a closed list in code (32, six categories), never a model's guess.** "Today's prompt" is `PROMPTS[date.toordinal() % len]`: the same for
+  everybody and derived from the date alone. **Nothing a member wrote picks one** — choosing by mood, tag or word would be a diary being read to
+  decide what to say to its author, and a test fails if the module's code names `JournalEntry` or `journal_entries`. A junk `category` is a 400, not "all".
+- **A prompt is text the member copies into their own entry.** It is not stored on the entry, not counted and not scored: no "prompts answered", no
+  streak of them, no badge (a test asserts `JournalEntry` has no `prompt` field). An entry that began as one is an ordinary entry, which is the
+  same rule as "words written is not counted": a number on how many questions somebody answered teaches answering questions.
+- **Keys are stable.** Add to the end of a category; never reword a prompt into a different question under the same key.
+- **Starters are code (7: check-in, three good things, weekly review, practice log, gig debrief, songwriting scratchpad, dream log)** — free, every tier,
+  never counted. A member's own template is a row: name (40), title (160), body, tags. **It holds text only** — no people, place, attachments or
+  visibility — so an entry made from it is private like any other and a template cannot widen what is shared (a test posts the sneaky fields and
+  asserts they are not kept).
+- **`journal_templates` is 3 / 6 / 12 (owner unlimited), a LadderZ row.** Over the count every template stays and stays editable and deletable; only
+  a NEW name is refused, with what the tiers above keep. **Saving under a name you already have always updates it** (case-insensitive, at any count), as
+  Parcel Primate's templates do. A starter's name cannot be taken (it would be two things called the same).
+- **The body answers to the tier's character limit (`over_char_limit`)**, because a template becomes an entry's body: one the member could save and
+  never use would be a trap. Tags go through `clean_tags` at the tier's tag count.
+- A body or title is required (an empty template starts nothing). Deleting a template touches no entry — nothing links an entry to the template it
+  started from. The list costs the same queries for one template or many (pinned).
+
+## Every count is on the rung now: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026: "journals… and everything")
+
+JournalZ's four per-entry numbers (`JOURNAL_LIMITS`: attachments, tags, people, entries a day) were 1/4/10, 5/20/60, 3/10/12 and
+3/10/12. They are 3 / 6 / 12 now, and so are the containers that had been kept off the rung and written down as gaps:
+`widgets_open` (4/12/40), `custom_groups` (1/5/12), `embeds_per_post` (3/15/999), `OCC_PROJECTS` (3/20/200),
+`characterz.CHARACTER_LIMIT` (3/10/12) and `SUBMISSION_DAILY_CAP` (5/15/50). The older "numbers that stay" notes for those were
+Corey's call to make, and he made it.
+
+- **A number only ever refuses a NEW one.** That was already the rule for every gate above; what was missing was JournalZ's edit
+  path, which re-cleaned an entry's tags, people and attachments to the plan's number on every save, so lowering Premium from 20
+  tags to 6 would have deleted 14 tags the next time anybody fixed a typo in the title. `journalz.held_cap` is the fix: an edit
+  may keep what the entry already holds (the plan's number, or what it has, whichever is more), can trim, and cannot grow past it.
+  `test_journalz_tiers` pins all of it, including that nobody over the per-day number loses an entry.
+- **`JOURNAL_MAX_ITEMS` is 12**, the engine's bound on attachments, because StatZ is promised 12 and 12 against a bound of 10 is a
+  number nothing reaches. The owner's tier keeps its older, larger numbers (never below StatZ).
+- **LogZ's "keep in JournalZ" door writes an entry, so it keeps the entries-a-day number too.** It had no check at all.
+- **LadderZ names all four** (`journal_tags` and `journal_people` were missing from the table).
+- **What stays off the rung, on purpose, and why** (each is volume or cost, not a count of things a member makes):
+  `profile_links` (25/100/unlimited: the portfolio is why anybody opens a profile), `soundcloud_import`, `album_songs`
+  (Corey's tier numbers + 5), `OCC_PROJECT_FILES` (files inside one project), Lilith's open tasks, the voice clips and characters
+  read aloud (`KEY_*`, `COACH_SPEAK_*`: each is money), `coach_opus_monthly` (5, a model-cost number) and `PARCEL_PER_WEEK`
+  (1/7/12: it is how many times a member may message their followers, and tripling Free's would be a reach decision).
+  Moving any of them is one line; they are listed so the next reader knows they were looked at.

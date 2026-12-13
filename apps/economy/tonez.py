@@ -35,7 +35,7 @@ PARAMS = {
     "comp": ("threshold", "ratio", "attack", "release", "knee", "makeup"),
     "delay": ("time", "sync", "feedback", "mix"),
     "reverb": ("decay", "predelay", "mix"),
-    "filter": ("mode", "freq", "q"),
+    "filter": ("mode", "freq", "q", "slope"),
     "gain": ("db",),
     # StatZ's plugin-grade effects (mirrors the `statz: true` entries of PLUGINS). A chain keeps them so a StatZ
     # member's vocal chain survives being saved; whether a member may ADD one is the screen's gate, as it is for a
@@ -53,8 +53,9 @@ MAX_INSERTS = 8
 # An EQ's bands ride beside its params: how many is the tier's (`eq_bands`, said on the screen, applied there),
 # the engine's own bound is MAX_BANDS, and each band is a known type with finite numbers. A preset keeps every
 # band it was saved with, like a member over a ceiling keeps what they have.
-BAND_TYPES = ("lowshelf", "peaking", "highshelf")
-BAND_KEYS = ("f", "gain", "q")
+# The cuts and the notch are the band types the frontend draws (src/eqbands.js). A cut keeps its slope (12 or 24 dB/oct).
+BAND_TYPES = ("lowshelf", "peaking", "highshelf", "highpass", "lowpass", "notch")
+BAND_KEYS = ("f", "gain", "q", "slope")
 MAX_BANDS = 32
 
 

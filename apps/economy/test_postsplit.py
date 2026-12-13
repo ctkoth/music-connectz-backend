@@ -34,6 +34,62 @@ class PostShares(TestCase):
         self.assertEqual(sum(s.values()), 1000)
         self.assertEqual(sorted(s.values()), [333, 333, 334])
 
+    def _rate(self, subject, scores, skill="Independent Artist"):
+        from .models import SkillRating
+        for i, score in enumerate(scores):
+            rater = User.objects.create_user(username=f"sr_{subject.username}_{skill[:3]}_{i}", password="pw")
+            SkillRating.objects.create(rater=rater, subject=subject, skill=skill, item_id=f"post:{9000 + i}", score=score)
+
+    def _audio_post(self, names):
+        return Post.objects.create(author=self.a, title="T", visibility="public",
+                                   contributors=[{"username": n, "slot": "audio"} for n in names])
+
+    def test_credited_without_a_deal_splits_by_each_persons_rating_in_what_they_brought(self):
+        self._rate(self.a, [8] * 5)
+        self._rate(self.b, [4] * 5)
+        out = post_shares(self._audio_post(["ann", "ben"]), 1000)
+        self.assertEqual({u.username: c for u, c, _ in out}, {"ann": 667, "ben": 333})
+        self.assertEqual({basis for _u, _c, basis in out}, {"rating"})
+
+    def test_somebody_not_rated_yet_counts_at_five_beside_somebody_who_is(self):
+        self._rate(self.a, [9] * 5)           # ben has no ratings: neither punished nor favoured
+        s = shares(self._audio_post(["ann", "ben"]), 1000)
+        self.assertEqual(s, {"ann": 643, "ben": 357})     # 9 : 5
+        self.assertEqual(sum(s.values()), 1000)
+
+    def test_fewer_than_five_ratings_is_not_a_rating_so_nothing_is_weighed(self):
+        self._rate(self.a, [10] * 4)
+        self.assertEqual(sorted(shares(self._audio_post(["ann", "ben"]), 1000).values()), [500, 500])
+
+    def test_the_split_says_how_it_was_made_in_words(self):
+        from .postsplit import BASIS_NOTE, basis_note
+        self.assertEqual(basis_note(post_shares(self._post(["ann", "ben"]), 1000)), BASIS_NOTE["equal"])
+        self._rate(self.a, [8] * 5)
+        self.assertEqual(basis_note(post_shares(self._audio_post(["ann", "ben"]), 1000)), BASIS_NOTE["rating"])
+        self.assertEqual(basis_note(post_shares(self._post([]), 1000)), "")          # solo: nothing to explain
+
+    def test_the_quote_for_a_bought_post_carries_that_sentence_before_anything_is_paid(self):
+        from rest_framework.test import APIClient
+        self._rate(self.a, [8] * 5)
+        post = self._audio_post(["ann", "ben"])
+        post.price_cents = 1000
+        post.save()
+        buyer = User.objects.create_user(username="quoter", password="pw")
+        c = APIClient()
+        c.force_authenticate(buyer)
+        d = c.get(f"/api/economy/postz/{post.id}/sale/").json()
+        self.assertIn("rating", d["split_note"].lower())
+        self.assertEqual({x["basis"] for x in d["paid_to"]}, {"rating"})
+
+    def test_the_pot_is_moved_never_grown_or_cut(self):
+        self._rate(self.a, [10] * 5)
+        self._rate(self.b, [1] * 5)
+        self._rate(self.c, [6] * 5)
+        s = shares(self._audio_post(["ann", "ben", "cal"]), 1001)
+        self.assertEqual(sum(s.values()), 1001)
+        self.assertGreater(s["ann"], s["cal"])
+        self.assertGreater(s["cal"], s["ben"])
+
     def _deal(self, worth):
         return CollabDeal.objects.create(initiator=self.a, title="D", participants=[
             {"username": u, "worth_cents": w, "receives_cents": w} for u, w in worth.items()])

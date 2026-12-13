@@ -61,8 +61,8 @@ class AllowanceCeilingTests(TestCase):
         self.assertTrue(daily_prompt_covers(ai_cost("standard")))
 
     def test_the_allowance_covers_an_engine_only_when_its_real_cost_fits(self):
-        # Every engine is charged one PromptZ, so the PRICE fits the allowance on all of
-        # them; what decides is the engine's own model fees for a typical message.
+        # Haiku, Sonnet and Opus are priced under the ceiling; what decides is the engine's own
+        # model fees for a typical message, and that Opus and Fable are paid in PromptZ.
         from apps.economy.catalog import engine_typical_cents
         for key, spec in AI_MODELS.items():
             covered = daily_prompt_covers(spec["cost_cents"], key)
@@ -71,7 +71,7 @@ class AllowanceCeilingTests(TestCase):
         self.assertTrue(daily_prompt_covers(AI_MODELS["haiku"]["cost_cents"], "haiku"))
         self.assertFalse(daily_prompt_covers(AI_MODELS["fable"]["cost_cents"], "fable"))
         # A run with no engine (the coach, the writer) is judged on its price alone.
-        self.assertTrue(daily_prompt_covers(AI_MODELS["fable"]["cost_cents"]))
+        self.assertTrue(daily_prompt_covers(ai_cost("standard")))
 
     def test_a_fable_run_spends_promptz_not_a_free_prompt(self):
         w = wallet_for(self.user); w.promptz = 5; w.save(update_fields=["promptz"])

@@ -54,7 +54,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .models import (EngagementPayout, Message, Reaction, SocialComment,
-                     award_energy)
+                     award_energy, earn_energy)
 
 # ------------------------------------------------------------- the numbers
 #
@@ -159,9 +159,8 @@ def _pay(user, kind, ref, energy):
                                             energy=energy)
     except IntegrityError:
         return 0                     # already paid for this exact thing
-    award_energy(user, energy, f"{kind.replace('_', ' ')}",
-                 app_key="postz", target=str(ref)[:64])
-    return energy
+    return earn_energy(user, energy, f"{kind.replace('_', ' ')}",
+                       app_key="postz", target=str(ref)[:64])
 
 
 def _same_person(a, b):

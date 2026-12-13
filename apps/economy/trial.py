@@ -45,6 +45,7 @@ from .models import (
     TrialTake,
     trial_daily_cap,
 )
+from .scorehelp import DESCRIBE
 from .vocalcoach import score_take
 
 
@@ -262,6 +263,9 @@ class TrialCoachView(APIView):
             "rates_mix": rates_mix(self.app_key),
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
+            # What each score measures, beside the number: a stranger's first score must say
+            # what it is, the same as the member's own screens (scorehelp.DESCRIBE).
+            "describe": DESCRIBE,
             # What a score looks like, before anybody performs for one: a real card, never
             # a made-up one. Only the OWNER's own shared takes — featuring a member's card
             # on the front door is a use they never agreed to, anonymised or not. None when

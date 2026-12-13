@@ -18,9 +18,8 @@ from .personaz import clean_tags
 from .media import stable_media_url
 from .models import Character, Face, Upload, membership_for
 
-# StatZ 12 (Nov 2026, from 50). Premium's 10 does not follow the 6 used for every other
-# Premium count; it is flagged rather than changed, because a Premium number is Corey's to move.
-CHARACTER_LIMIT = {"free": 3, "premium": 10, "statz": 12, "debug": 50}
+# 3 / 6 / 12 (Corey, Dec 2026; Premium was 10). A character already made is never removed: only a new one is refused.
+CHARACTER_LIMIT = {"free": 3, "premium": 6, "statz": 12, "debug": 50}
 LOOKS_MAX = 300
 LIKENESS = ("A character's look is a drawing, or your own face — never another real person's. "
             "Putting a real person into AI-made pages without their say-so is not something this does.")
@@ -35,6 +34,18 @@ def clean_hobbies(value):
             seen.add(tag.lower())
             out.append(tag)
     return out
+
+
+FROM_US_NOTE = ("These four are everybody's, free at every tier, and never count against your plan's number of characters. "
+                "They are the same four voices you pick in VoiceZ: Corey, Lilith, Leemy and Polly.")
+
+
+def from_us():
+    """The platform's own four characters, served to every member by default. Not rows: nothing is made per member, so they
+    cannot be edited or deleted, and they are not counted against the plan's number. `personality` is the declared type the
+    art carries, shown as the member would read it; the voice itself is VoiceZ's (voicez.CHARACTERS and the Corey preset)."""
+    return [{"key": p["key"], "name": p["label"], "type": p.get("type", ""), "emoji": p.get("emoji", ""), "bio": p["desc"]}
+            for p in voicez.PRESETS if p["key"] in voicez.BUILT_INS]
 
 
 def limit_for(user):
@@ -114,7 +125,7 @@ class CharactersView(APIView):
         return Response({"characters": [character_dict(c, request) for c in rows],
                          "limit": limit_for(request.user), "tiers": CHARACTER_LIMIT,
                          "dials": voicez.dials_payload(), "personality": personalityz.AXES,
-                         "likeness": LIKENESS})
+                         "likeness": LIKENESS, "from_us": from_us(), "from_us_note": FROM_US_NOTE})
 
     def post(self, request):
         if Character.objects.filter(user=request.user).count() >= limit_for(request.user):

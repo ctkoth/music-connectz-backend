@@ -88,7 +88,7 @@ class CleanGatesTests(TestCase):
 
     def test_every_declared_key_round_trips(self):
         raw = {"rating": [1, 10], "price": [0, 5000], "attract": [5, 10],
-               "age": [18, 99], "km": [None, 50]}
+               "age": [18, 99], "km": [None, 50], "rank": "decent"}
         self.assertEqual(set(clean_gates(raw)), set(GATE_KEYS))
 
 
