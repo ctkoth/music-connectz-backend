@@ -296,7 +296,7 @@ PROFILE_FIELDS = ("display_name", "bio", "location", "gender", "birthday", "sign
                   "nationalities", "regions", "substances", "sober",
                   "attracted_to", "asexual", "traits", "personas", "links",
                   "external_followers", "personality", "religion", "languages",
-                  "pronouns", "headline", "genres", "influences", "gear", "inventory", "label",
+                  "pronouns", "headline", "status", "genres", "influences", "gear", "inventory", "label",
                   "timezone", "pinned_post_id", "cover_url")
 
 
@@ -444,8 +444,8 @@ def clean_profile_field(field, value):
         return str(value or "").strip()[:24]
     if field in ("display_name", "location", "sign"):
         return str(value or "")[:120]
-    if field in ("pronouns", "headline", "label", "timezone"):
-        cap = {"pronouns": 24, "headline": 100, "label": 100, "timezone": 48}[field]
+    if field in ("pronouns", "headline", "status", "label", "timezone"):
+        cap = {"pronouns": 24, "headline": 100, "status": 60, "label": 100, "timezone": 48}[field]
         text = " ".join(str(value or "").split())[:cap]
         if field == "timezone":
             import re
@@ -621,6 +621,21 @@ def profile_max_experience(p):
     return best
 
 
+def _card_relationship(p, viewer, b):
+    """`relationship(viewer, member)` for a list card, from the batched follow edges when there are some."""
+    if not viewer or not getattr(viewer, "is_authenticated", False):
+        return {"is_following": False, "follows_me": False, "label": "none"}
+    if viewer.id == p.user_id:
+        return {"is_following": False, "follows_me": False, "label": "self"}
+    edge = b.get("edges", {}).get(p.user_id) if b else None
+    if edge is None:
+        return relationship(viewer, p.user)
+    followers, following = edge
+    i_follow, they_follow = viewer.id in followers, viewer.id in following
+    label = "friends" if (i_follow and they_follow) else "fan" if they_follow else "following" if i_follow else "none"
+    return {"is_following": i_follow, "follows_me": they_follow, "label": label}
+
+
 def _profile_card(p, request=None, badges=None, audience=None, batched=None):
     """Compact card for search results.
 
@@ -676,7 +691,7 @@ def _profile_card(p, request=None, badges=None, audience=None, batched=None):
         "personality_axes": personality_dict(p.personality),
         "religion": p.religion,
         "languages": p.languages,
-        "pronouns": p.pronouns, "headline": p.headline, "genres": p.genres,
+        "pronouns": p.pronouns, "headline": p.headline, "status": p.status, "genres": p.genres,
         "influences": p.influences, "gear": p.gear, "label": p.label,
         # What each piece is WORTH is its own setting (inventory_value); the pieces are not.
         "inventory": inventory_shown(p, viewer, audience),
@@ -705,6 +720,11 @@ def _profile_card(p, request=None, badges=None, audience=None, batched=None):
         # profile is the surface that switch exists to control.
         "badge_title": p.badge_title,
         "badges": worn_badges(p.user, badges),
+        # Coarse recency, never a time (activity.py says why); redacted by the member's own `last_active` setting.
+        "last_active": activity.bucket(p.last_active_at),
+        # How the VIEWER stands with this member, so a list can show Follow / Following / Follow back without a
+        # request per row. From the page's own follow edges when the search batched them (no query), else read.
+        "relationship": _card_relationship(p, viewer, b),
         **follow_counts(p.user, edges=b["edges"].get(p.user_id) if "edges" in b else None),
     }, p, viewer, audience)
 

@@ -88,6 +88,10 @@ DEFAULTS = {
     # every card but their own. Never a timestamp.
     "last_active": MEMBER,
 
+    # The one-line status the member wrote ("In the studio until late"). Members by default; private takes it off every
+    # card but their own.
+    "status": MEMBER,
+
     # What a member's gear and clothes are WORTH (InVenTorieZ). Members only by
     # default, never the logged-out page: a price list beside "kept at home" is a
     # shopping list for a burglar, and the inventory itself is already public.

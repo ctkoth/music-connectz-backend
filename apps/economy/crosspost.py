@@ -386,6 +386,18 @@ def destinations_for(post, user, media, *, price=None, collabs=0, take_bytes=Non
         "gain": {"what": "your entry, prefilled"},
         "carry": carry(post, media),
     })
+    out.append({
+        "app": "venuez",
+        "label": "Find a room for it",
+        "target": "venuez-rooms",
+        "action": "open",
+        "what": "Open VenueZ's rooms to find somewhere to perform or work on "
+                "this. Nothing from the post is sent; you pick the room.",
+        "needs": [],
+        "cost": FREE,
+        "gain": {"what": "rooms you can take it to"},
+        "carry": {},
+    })
     # The diary door. Cross-pollination runs both ways or it isn't a loop:
     # JournalZ publishes an entry as a post, and this is the return leg — the
     # track you just heard, kept in your own day, where nobody else sees it.

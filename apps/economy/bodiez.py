@@ -1156,6 +1156,7 @@ class BodieZSessionsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        close_idle_sessions(request.user)
         rows = BodieZSession.objects.filter(user=request.user).select_related("routine").prefetch_related("sets__exercise")[:50]
         return Response({"sessions": [_session_dict(s) for s in rows]})
 
@@ -1167,12 +1168,21 @@ class BodieZSessionsView(APIView):
                 routine = BodieZRoutine.objects.get(id=routine_id, user=request.user)
             except BodieZRoutine.DoesNotExist:
                 return Response({"detail": "Routine not found."}, status=status.HTTP_404_NOT_FOUND)
+        close_idle_sessions(request.user)
         # One open session at a time — starting a second one while the first
         # is still running is almost always a lost tab, not two workouts.
         if BodieZSession.objects.filter(user=request.user, ended_at__isnull=True).exists():
             return Response({"detail": "You already have a session in progress."},
                              status=status.HTTP_409_CONFLICT)
-        sess = BodieZSession.objects.create(user=request.user, routine=routine)
+        # Supersets are remembered: a routine's session opens with the pairs the member last made in it, so they are
+        # not rebuilt every time. Pairs naming a lift nobody logs this time end with the session, as ever.
+        inherited = []
+        if routine is not None:
+            last = (BodieZSession.objects.filter(user=request.user, routine=routine, ended_at__isnull=False)
+                    .exclude(superset_pairs=[]).order_by("-ended_at").first())
+            if last is not None:
+                inherited = list(last.superset_pairs or [])[:MAX_PAIRS]
+        sess = BodieZSession.objects.create(user=request.user, routine=routine, superset_pairs=inherited)
         return Response(_session_dict(sess), status=status.HTTP_201_CREATED)
 
 
@@ -1796,20 +1806,90 @@ class BodieZSessionDetailView(APIView):
         notes = request.data.get("notes")
         if notes is not None:
             sess.notes = notes
+        if not sess.ended_at:
+            sess.last_active_at = timezone.now()
         sess.save()
         if request.data.get("finish"):
-            # The Thorough ladder moves when a session finishes, so the mark is
-            # right the moment the work is done. Swallowed: a badge must never
-            # fail a finished workout.
-            try:
-                from .models import recheck_badges
-                recheck_badges(request.user)
-            except Exception:
-                pass
+            _after_finish(sess, request.user)
         out = _session_dict(sess)
         if sess.ended_at:
             out["summary"] = session_summary(sess)
         return Response(out)
+
+
+IDLE_END_MINUTES = 5
+
+
+def _after_finish(sess, user):
+    """Everything a finished session leaves behind: the routine remembers the lifts the Coach added that were done and the
+    pairs that were made, and the Thorough badge ladder is rechecked. Each part is swallowed, because a finished workout
+    must never fail on a memory or a badge. One place, so a manual finish and an idle close cannot differ."""
+    if sess.routine_id:
+        try:
+            plan = sess.plan_state if isinstance(sess.plan_state, dict) else {}
+            done = set(sess.sets.values_list("exercise_id", flat=True))
+            rows = list(sess.routine.exercises or [])
+            have = {r.get("exercise_id") for r in rows}
+            fresh = [a for a in (plan.get("added") or []) if isinstance(a, dict)
+                     and a.get("exercise_id") in done and a.get("exercise_id") not in have]
+            if fresh:
+                for a in fresh:
+                    rows.append({"exercise_id": a["exercise_id"], "sets": a.get("sets") or 3,
+                                 "reps": a.get("reps") or 10, "order": len(rows)})
+                sess.routine.exercises = rows
+                sess.routine.save(update_fields=["exercises", "updated_at"])
+        except Exception:
+            pass
+        if sess.superset_pairs:
+            try:
+                rows = list(sess.routine.exercises or [])
+                paired = pair_session_rows(rows, sess.superset_pairs)
+                if paired != rows:
+                    sess.routine.exercises = paired
+                    sess.routine.save(update_fields=["exercises", "updated_at"])
+            except Exception:
+                pass
+    try:
+        from .models import recheck_badges
+        recheck_badges(user)
+    except Exception:
+        pass
+
+
+def close_idle_sessions(user, now=None):
+    """End the member's open session once nothing has happened in it for IDLE_END_MINUTES.
+
+    "Something happened" is a set logged, a change saved to it, or the screen saying it is open (`ping`). The session ends AT
+    the last activity, not now, so a forgotten phone does not turn a 20-minute workout into a 3-hour one. A session with
+    nothing logged is removed (an empty workout is not a workout). Called when the member opens BodieZ or starts a session;
+    there is no clock running on the server, so it closes the next time anybody looks."""
+    from datetime import timedelta
+    now = now or timezone.now()
+    ended = []
+    for sess in BodieZSession.objects.filter(user=user, ended_at__isnull=True):
+        last_set = sess.sets.order_by("-created_at").values_list("created_at", flat=True).first()
+        seen = max([t for t in (sess.last_active_at, last_set, sess.started_at) if t])
+        if now - seen < timedelta(minutes=IDLE_END_MINUTES):
+            continue
+        if last_set is None:
+            sess.delete()
+            continue
+        sess.ended_at = seen
+        sess.superset_pairs = prune_pairs(sess.superset_pairs, set(sess.sets.values_list("exercise_id", flat=True)))
+        sess.save()
+        _after_finish(sess, user)
+        ended.append(sess.id)
+    return ended
+
+
+class BodieZSessionPingView(APIView):
+    """POST /api/economy/bodiez/sessions/<id>/ping/ — the screen says the workout is still open. Free, writes one timestamp."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, session_id):
+        n = BodieZSession.objects.filter(id=session_id, user=request.user, ended_at__isnull=True).update(
+            last_active_at=timezone.now())
+        return Response({"ok": bool(n), "idle_end_minutes": IDLE_END_MINUTES})
 
 
 MAX_PAIRS = 20

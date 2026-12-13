@@ -1332,6 +1332,8 @@ class Profile(models.Model):
     # them is a measurement and none moves a rating.
     pronouns = models.CharField(max_length=24, blank=True, default="")
     headline = models.CharField(max_length=100, blank=True, default="")
+    # What the member is up to right now, one short line the member writes and changes whenever. Declared, never inferred.
+    status = models.CharField(max_length=60, blank=True, default="")
     genres = models.JSONField(default=list, blank=True)
     influences = models.JSONField(default=list, blank=True)
     gear = models.JSONField(default=list, blank=True)
@@ -6269,6 +6271,29 @@ class Journal(models.Model):
         return f"{self.name} <{self.owner}>"
 
 
+class JournalTemplate(models.Model):
+    """A member's own entry skeleton: a title, some body and tags to start an entry from (`journal_templates`: Free 3,
+    Premium 6, StatZ 12, beside the built-in starters, which are code and never counted).
+
+    It is text the member wrote to write FROM, so it holds no people, place, attachments or visibility: an entry made
+    from it is private like any other, and a template can never widen anything.
+    """
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="journal_templates")
+    name = models.CharField(max_length=40)
+    title = models.CharField(max_length=160, blank=True, default="")
+    body = models.TextField(blank=True, default="")
+    tags = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [models.UniqueConstraint(Lower("name"), "owner", name="uniq_journal_template_name_per_owner")]
+
+    def __str__(self):
+        return f"{self.name} <{self.owner}>"
+
+
 class JournalEntry(models.Model):
     """One day, written down. Private by default — see the module note above."""
 
@@ -7256,6 +7281,9 @@ class BodieZSession(models.Model):
     # Today's plan on this session: the drag order, the set targets put over the routine's, and which targets auto-trim
     # set (`bodiez.clean_plan_state`). On the account so a phone and a laptop open the session as it was left.
     plan_state = models.JSONField(default=dict, blank=True)
+    # The last time the screen said this open workout was still being used (`ping`) or a change was saved to it.
+    # Idle-end reads it beside the latest logged set (bodiez.close_idle_sessions).
+    last_active_at = models.DateTimeField(null=True, blank=True)
     # When the member chose to keep THIS session running on screen over other apps (`bodiez_float`). Null = never
     # chosen. Set once, by a conditional update, and never cleared: it is the row the tier's daily number counts,
     # and a counter you can reset is not a count. See `bodiez_float.py`.
@@ -9692,3 +9720,72 @@ class TabDay(models.Model):
     class Meta:
         unique_together = (("day", "app_key"),)
         ordering = ("-day", "app_key")
+
+
+class NextTakeNudge(models.Model):
+    """A member's opt-in to ONE gentle note when a while has passed since their last scored take.
+
+    `sent_for` is the time of the take the last note was about, so a lapse earns one note and the next
+    note needs a newer take first: nothing here can repeat, count days or build a streak to lose.
+    """
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="next_take_nudge")
+    on = models.BooleanField(default=False)
+    sent_for = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+
+class BoardPost(models.Model):
+    """One post on a BoardZ board: a thread (no `parent`, has a title) or a reply to one.
+
+    One table for both, so a report, an owner removal and a member's own delete are the same thing for either. `adult_group`
+    is who the author was when they posted (True = not a known minor), and a board is only ever shown inside one group:
+    boards are a place strangers meet, which is exactly what the age rule exists for. It is stamped at write time, so a
+    member who turns 18 keeps their old posts in the old group. Pays nothing and costs nothing (`boardz.py` says why)."""
+    board = models.CharField(max_length=16, db_index=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_posts")
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="replies")
+    title = models.CharField(max_length=120, blank=True, default="")
+    body = models.TextField()
+    adult_group = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_activity_at = models.DateTimeField(default=timezone.now, db_index=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edit_history = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        indexes = [models.Index(fields=["board", "parent", "adult_group", "-last_activity_at"])]
+
+
+
+class InfernoProfile(models.Model):
+    """A member's opt-in to InfernoZ and what they are open to there. Nobody is in the deck until they turn it on."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno")
+    on = models.BooleanField(default=False)
+    intents = models.JSONField(default=list, blank=True)       # a subset of inferno.INTENTS
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class InfernoSwipe(models.Model):
+    """One member's answer to one other member's card. A pass is silent and never shown to the other person."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_swipes")
+    target = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_seen_by")
+    like = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "target")
+        indexes = [models.Index(fields=["user", "like", "-created_at"])]
+
+
+class InfernoMatch(models.Model):
+    """Two members who both said yes. An ordered pair (a_id < b_id), so one row and never two that disagree."""
+    a = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_matches_a")
+    b = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inferno_matches_b")
+    intents = models.JSONField(default=list, blank=True)       # what they had in common when they matched
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("a", "b")
+        ordering = ("-created_at",)

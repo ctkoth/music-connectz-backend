@@ -116,6 +116,7 @@ def _rows():
         ("Organise", "parcel", "Parcel Primate campaigns a week", "parcel", "", _from(C.PARCEL_PER_WEEK), "", "PARCEL_PER_WEEK"),
         ("Organise", "parcel_templates", "Parcel Primate saved templates", "parcel", "parcel-templates", _lim("parcel_templates"), "", "tier_limits:parcel_templates"),
         ("Organise", "journals", "JournalZ journals beside your main one", "journalz", "journalz-journals", _lim("journals"), "", "tier_limits:journals"),
+        ("Organise", "journal_templates", "JournalZ templates of your own", "journalz", "journalz-templates", _lim("journal_templates"), "", "tier_limits:journal_templates"),
         ("Organise", "parcel_groups", "Parcel Primate groups of followers", "parcel", "parcel-groups", _lim("parcel_groups"), "", "tier_limits:parcel_groups"),
         ("Code", "occ_projects", "OCC projects", "occ", "", _from(C.OCC_PROJECTS), "", "OCC_PROJECTS"),
         ("Code", "occ_files", "Files in an OCC project", "occ", "", _from(C.OCC_PROJECT_FILES), "", "OCC_PROJECT_FILES"),

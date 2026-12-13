@@ -1,6 +1,7 @@
 from .owner_moderate import OwnerModerateView
 from .owner_grant import OwnerGrantView
 from .spinaz_membership import SpinazMembershipView
+from .nexttake import NextTakeView
 from .tabopens import TabOpenSummaryView, TabOpenView
 from django.urls import path, re_path
 
@@ -14,6 +15,7 @@ from .questz import QuestBoardView, QuestClaimView
 from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_insight import JournalCalendarView, JournalStatsView, JournalTagsView
+from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
 from .embedplays import EmbedPlayView
 from .promoz import PromoDeclineView, PromoOpenView, PromoteView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
@@ -250,6 +252,9 @@ from .views import (
 from .habits import HabitCompleteView, HabitCreateView, HabitListView, HabitScheduleView
 from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
+from .calendarz import CalendarView
+from .inferno import InfernoDeckView, InfernoMatchesView, InfernoStateView, InfernoSwipeView
+from .boardz import BoardListView, BoardPostDeleteView, BoardThreadView, BoardView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
 from .bodiez_autotrim import BodieZAutoTrimStateView, BodieZSessionAutoTrimView
 from .cleandupes import CleanDupesView
@@ -258,7 +263,7 @@ from .healthsync import HealthLinkView, HealthPairView, HealthStateView, HealthS
 from .bodiez import (
     BodieZAccessView, BodieZBoardView, BodieZCustomDaysView, BodieZStepsView, BodieZCustomExerciseView, BodieZCustomExerciseDetailView, BodieZPastSessionView, BodieZSessionLogView, BodieZRoutinePlanView, BodieZRoutineThoroughView, BodieZRoutineAddLiftsView, BodieZSessionAddLiftsView, BodieZStepCoachView, BodieZCustomDayDetailView, BodieZBodyMapView, BodieZCoachView, BodieZExerciseHistoryView, BodieZExercisesView,
     BodieZGoalDetailView, BodieZGoalsView, BodieZRecoveryView, BodieZRoutinesView,
-    BodieZRoutineDetailView, BodieZRoutineCopyView, BodieZRoutineShareView, BodieZRoutineRedeemView, BodieZSessionRoutineView, BodieZSessionsView, BodieZSessionDetailView, BodieZSessionSummaryView, BodieZSessionWriteView, BodieZSessionAICoachView, BodieZSetsView, BodieZSetDetailView, BodieZSetOrderView, BodieZLbFixView,
+    BodieZRoutineDetailView, BodieZRoutineCopyView, BodieZRoutineShareView, BodieZRoutineRedeemView, BodieZSessionRoutineView, BodieZSessionsView, BodieZSessionPingView, BodieZSessionDetailView, BodieZSessionSummaryView, BodieZSessionWriteView, BodieZSessionAICoachView, BodieZSetsView, BodieZSetDetailView, BodieZSetOrderView, BodieZLbFixView,
     BodieZProgressView, BodieZWeightLogView,
 )
 from .lessonz import (
@@ -543,6 +548,15 @@ urlpatterns = [
     path("observationz/", ObservationZView.as_view(), name="economy-observationz"),
     path("observationz/consent/", ObservationConsentView.as_view(), name="economy-observationz-consent"),
     path("report/", ReportView.as_view(), name="economy-report"),
+    path("calendarz/", CalendarView.as_view(), name="economy-calendarz"),
+    path("inferno/", InfernoStateView.as_view(), name="economy-inferno"),
+    path("inferno/deck/", InfernoDeckView.as_view(), name="economy-inferno-deck"),
+    path("inferno/swipe/", InfernoSwipeView.as_view(), name="economy-inferno-swipe"),
+    path("inferno/matches/", InfernoMatchesView.as_view(), name="economy-inferno-matches"),
+    path("boardz/", BoardListView.as_view(), name="economy-boardz"),
+    path("boardz/thread/<int:pk>/", BoardThreadView.as_view(), name="economy-boardz-thread"),
+    path("boardz/post/<int:pk>/", BoardPostDeleteView.as_view(), name="economy-boardz-post"),
+    path("boardz/<slug:key>/", BoardView.as_view(), name="economy-boardz-board"),
     path("block/", BlockView.as_view(), name="economy-block"),
     path("account/export/", AccountExportView.as_view(), name="economy-account-export"),
     path("account/delete/", AccountDeleteView.as_view(), name="economy-account-delete"),
@@ -658,6 +672,9 @@ urlpatterns = [
     path("journalz/calendar/", JournalCalendarView.as_view(), name="economy-journalz-calendar"),
     path("journalz/stats/", JournalStatsView.as_view(), name="economy-journalz-stats"),
     path("journalz/tags/", JournalTagsView.as_view(), name="economy-journalz-tags"),
+    path("journalz/prompts/", JournalPromptsView.as_view(), name="economy-journalz-prompts"),
+    path("journalz/templates/", JournalTemplatesView.as_view(), name="economy-journalz-templates"),
+    path("journalz/templates/<int:pk>/", JournalTemplateDetailView.as_view(), name="economy-journalz-template"),
     path("journalz/<int:pk>/", JournalEntryView.as_view(), name="economy-journalz-entry"),
     path("journalz/<int:pk>/share/", JournalShareView.as_view(), name="economy-journalz-share"),
     # QuestZ — the Energy on-ramp for members who have no reach yet.
@@ -771,6 +788,7 @@ urlpatterns = [
     path("health/pair/", HealthPairView.as_view(), name="economy-health-pair"),
     path("health/link/", HealthLinkView.as_view(), name="economy-health-link"),
     path("health/steps/", HealthStepsView.as_view(), name="economy-health-steps"),
+    path("bodiez/sessions/<int:session_id>/ping/", BodieZSessionPingView.as_view(), name="economy-bodiez-session-ping"),
     path("bodiez/sessions/<int:session_id>/float/", BodieZSessionFloatView.as_view(), name="economy-bodiez-session-float"),
     path("bodiez/autotrim/", BodieZAutoTrimStateView.as_view(), name="economy-bodiez-autotrim"),
     path("bodiez/sessions/<int:session_id>/autotrim/", BodieZSessionAutoTrimView.as_view(), name="economy-bodiez-session-autotrim"),
@@ -819,6 +837,7 @@ urlpatterns = [
     path("offerz/funnel/", FunnelOffersView.as_view(), name="economy-funnel-offers"),
     path("offerz/funnel/redeem/", FunnelOfferRedeemView.as_view(),
          name="economy-funnel-offer-redeem"),
+    path("nexttake/", NextTakeView.as_view(), name="economy-nexttake"),
     path("tabopen/", TabOpenView.as_view(), name="economy-tabopen"),
     path("tabopen/summary/", TabOpenSummaryView.as_view(), name="economy-tabopen-summary"),
     path("offerz/catalog/", FunnelCatalogView.as_view(),
