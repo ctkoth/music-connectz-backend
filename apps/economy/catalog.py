@@ -210,10 +210,10 @@ UNLIMITED_CHARS = 10 ** 9
 # finished (a cancelled or failed one costs nothing), and `cleandupes.py` serves the number before the button is pressed.
 TIER_LIMITS = {
     TIER_FREE: {"char_limit": 400, "upload_mb": 100, "storage_mb": 500, "embeds_per_post": 3,
-                "widgets_open": 4, "custom_groups": 1, "soundcloud_import": 10, "profile_links": 25,
+                "widgets_open": 3, "custom_groups": 3, "soundcloud_import": 10, "profile_links": 25,
                 "imagez_layers": 3, "imagez_fonts": 3, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 3, "glow_colors": 3, "split_opens": 3, "album_songs": 8, "bodiez_float": 3, "bodiez_autotrim": 3, "clean_modes": 1, "clean_dupe_runs": 3, "daw_pro_runs": 3, "daw_pitch_tenths": 3, "daw_pitch_runs": 3, "daw_undo_steps": 3, "coach_opus_monthly": 0, "parcel_templates": 3, "parcel_groups": 3, "journals": 3, "journal_templates": 3},
-    TIER_PREMIUM: {"char_limit": 1500, "upload_mb": 1024, "storage_mb": 5120, "embeds_per_post": 15,
-                   "widgets_open": 12, "custom_groups": 5, "soundcloud_import": 25, "profile_links": 100,
+    TIER_PREMIUM: {"char_limit": 1500, "upload_mb": 1024, "storage_mb": 5120, "embeds_per_post": 6,
+                   "widgets_open": 6, "custom_groups": 6, "soundcloud_import": 25, "profile_links": 100,
                    "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 6, "glow_colors": 6, "split_opens": 6, "album_songs": 11, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 2, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 6, "daw_pitch_runs": 6, "daw_undo_steps": 6, "coach_opus_monthly": 5, "parcel_templates": 6, "parcel_groups": 6, "journals": 6, "journal_templates": 6},
     # StatZ writes without a character cap (Corey's call). It was 5,000 for a
     # day; nothing was lost either way, since the cap is applied on write.
@@ -223,8 +223,8 @@ TIER_LIMITS = {
     # exists for; and a NUMBER that stays, where StatZ already held a count above Premium's. Those are recommendations
     # for Nov 2026, each reversible in one line.
     # Units (characters, MB, storage) are not counts and were never part of the 12.
-    #   widgets_open 40        12 would tie Premium's 12, and a tie is no ladder.
-    #   embeds_per_post 999    12 would sit below Premium's 15. 999 stays as it was.
+    #   (Dec 2026: widgets_open, custom_groups and embeds_per_post joined the rung, 3 / 6 / 12. Corey: "everything".
+    #   Each only ever refuses a NEW widget, group or embed; a post with 15 embeds keeps them.)
     #   profile_links None     12 would sit below Premium's 100 (see the note above).
     #   soundcloud_import None 12 would sit below Premium's 25.
     #   imagez_layers None     the DAW's track count; a real session passes twelve.
@@ -233,8 +233,8 @@ TIER_LIMITS = {
     #   anime_shots None       a MovieZ scene is about sixty shots; twelve would be 96 seconds.
     #   clean_modes None       there are three ways to choose; 12 would be a false number.
     #   glow_colors None       the palette has 12 colours; a fixed 12 would lock a 13th colour added later.
-    TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 999,
-                 "widgets_open": 40, "custom_groups": 12, "soundcloud_import": None, "profile_links": None,
+    TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 12,
+                 "widgets_open": 12, "custom_groups": 12, "soundcloud_import": None, "profile_links": None,
                  "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": 12, "parcel_templates": 12, "parcel_groups": 12, "journals": 12, "journal_templates": 12},
     # Owner god-mode: effectively unlimited.
     TIER_DEBUG: {"char_limit": UNLIMITED_CHARS, "upload_mb": 1048576, "storage_mb": 10485760, "embeds_per_post": 999,
@@ -577,13 +577,15 @@ DM_PIN_MAX = 3
 # every other member-authored field, so a Premium member gets their 1,500 and a
 # StatZ member writes without a cap.
 JOURNAL_LIMITS = {
-    TIER_FREE: {"attachments": 1, "tags": 5, "people": 3, "per_day": 3},
-    TIER_PREMIUM: {"attachments": 4, "tags": 20, "people": 10, "per_day": 10},
-    # StatZ (Nov 2026): people and entries a day go to 12, from 30 and 50. Attachments stay at 10: an entry
-    # holds at most JOURNAL_MAX_ITEMS (10), so a 12 would be a number nothing could reach. Tags stay at 60,
-    # because 12 would sit below Premium's 20.
-    TIER_STATZ: {"attachments": 10, "tags": 60, "people": 12, "per_day": 12},
-    TIER_DEBUG: {"attachments": 10, "tags": 60, "people": 30, "per_day": 500},
+    # Corey's tier numbers (Dec 2026): all four counts are Free 3 / Premium 6 / StatZ 12, like every other count.
+    # It lowers Premium (tags 20, people 10, entries a day 10) and StatZ (tags 60) and Free's tags (5), so the
+    # rule that makes that safe is in `journalz._edit`: an edit keeps whatever the entry already holds, and a
+    # number only ever refuses a NEW tag, person, attachment or entry.
+    TIER_FREE: {"attachments": 3, "tags": 3, "people": 3, "per_day": 3},
+    TIER_PREMIUM: {"attachments": 6, "tags": 6, "people": 6, "per_day": 6},
+    TIER_STATZ: {"attachments": 12, "tags": 12, "people": 12, "per_day": 12},
+    # The owner keeps the old generous numbers where they were above 12; attachments follow the engine's bound.
+    TIER_DEBUG: {"attachments": 12, "tags": 60, "people": 30, "per_day": 500},
 }
 
 
@@ -1138,17 +1140,17 @@ OCC_IMAGE_TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp")
 OCC_MAX_PATH_CHARS = 200            # "src/apps/BossTake.jsx" and then some
 OCC_MAX_FILE_CHARS = 200_000        # one file; matches modal_sandbox.MAX_SOURCE_CHARS
 OCC_MAX_PROJECT_NAME_CHARS = 80
-# StatZ's 4,000 files and 200 projects are unchanged in Nov 2026: 12 would sit below Premium's 400 and 20.
+# StatZ's 4,000 files stay: files in ONE project are volume, not a count of things made (projects are 3 / 6 / 12).
 OCC_PROJECT_FILES = {               # files per project, by tier
     TIER_FREE: 40,
     TIER_PREMIUM: 400,
     TIER_STATZ: 4_000,
     TIER_DEBUG: 40_000,
 }
-OCC_PROJECTS = {                    # projects per member, by tier
+OCC_PROJECTS = {                    # projects per member, by tier: 3 / 6 / 12 (Corey, Dec 2026); only a NEW one is refused
     TIER_FREE: 3,
-    TIER_PREMIUM: 20,
-    TIER_STATZ: 200,
+    TIER_PREMIUM: 6,
+    TIER_STATZ: 12,
     TIER_DEBUG: 2_000,
 }
 

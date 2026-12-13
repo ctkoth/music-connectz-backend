@@ -2032,12 +2032,9 @@ BATTLE_RATING_THRESHOLD = 5
 # and what the author pays for must never change what counts as good enough.
 COLLAB_RATING_THRESHOLD = 7.0
 
-# Scored or creator submissions a day (Free 5 · Premium 15 · StatZ 50). StatZ is a numeric exception to the
-# Nov 2026 "12 for StatZ" rule: 12 would sit BELOW Premium's 15, and a top tier below the one under it is not a
-# ladder. Free and Premium stay as they were — Corey did not name them. If the whole ladder is to move to the
-# tier numbers (3 / 6 / 12), that is a cut for Premium and StatZ and needs his call; it refuses NEW submissions
-# only, and DailySubmission rows are kept as they are.
-SUBMISSION_DAILY_CAP = {"free": 5, "premium": 15, "statz": 50}
+# Scored or creator submissions a day: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026: the tier numbers, everywhere;
+# it was 5 / 15 / 50). It refuses NEW submissions only, and DailySubmission rows are kept as they are.
+SUBMISSION_DAILY_CAP = {"free": 3, "premium": 6, "statz": 12}
 
 
 def post_collab_threshold(post):
@@ -6247,7 +6244,7 @@ JOURNAL_MOOD_KEYS = [k for k, _ in JOURNAL_MOODS]
 # JSON columns so a client bug can't write a megabyte of tags.
 JOURNAL_MAX_TAGS = 60
 JOURNAL_MAX_PEOPLE = 30
-JOURNAL_MAX_ITEMS = 10
+JOURNAL_MAX_ITEMS = 12  # StatZ's attachments on an entry (Corey's 12); was 10 while StatZ held 10
 
 
 class Journal(models.Model):

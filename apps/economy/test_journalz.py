@@ -228,7 +228,7 @@ class ThePriceAndTheGainAreStatedFirstTests(Base):
         self.assertEqual(d["limits"]["char_limit"], 400)
         self.premium()
         d = self.c.get(COST).data
-        self.assertEqual(d["limits"]["people"], 10)
+        self.assertEqual(d["limits"]["people"], 6)
         self.assertEqual(d["limits"]["char_limit"], 1500)
 
     def test_an_entry_is_never_a_dead_end(self):
@@ -255,9 +255,9 @@ class TheRoomATierBuysTests(Base):
         self.assertIn("MembershipZ", r.data["detail"])
 
     def test_tags_over_the_cap_are_reported_never_silently_dropped(self):
-        d = self.write(tags=["hook", "bristol", "late", "rain", "demo", "sixth", "seventh"])
-        self.assertEqual(len(d["tags"]), 5)
-        self.assertEqual(d["dropped"]["tags"], ["sixth", "seventh"])
+        d = self.write(tags=["hook", "bristol", "late", "rain", "demo"])
+        self.assertEqual(len(d["tags"]), 3)
+        self.assertEqual(d["dropped"]["tags"], ["rain", "demo"])
 
     def test_a_person_who_isnt_a_member_is_named_in_the_answer(self):
         d = self.write(people=["nobody-here"])

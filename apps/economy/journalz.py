@@ -204,6 +204,16 @@ def clean_items(raw, cap):
     return items[:cap], max(0, len(items) - cap)
 
 
+def held_cap(tier_cap, held):
+    """The room an EDIT has: the plan's number, or what the entry already holds, whichever is MORE.
+
+    Numbers move (Dec 2026 took Premium's tags from 20 to 6) and an entry written under the old one must not lose
+    its tags, people or attachments the next time its title is fixed. The plan's number only ever refuses a NEW one:
+    an entry over it can be reordered and trimmed, and cannot grow past what it already holds.
+    """
+    return max(tier_cap, len(held or []))
+
+
 def parse_day(raw):
     """A YYYY-MM-DD day, or today. Never the future: a diary records what
     happened, and an entry dated next Tuesday is a plan, which is TaskZ's job."""
@@ -772,13 +782,13 @@ class JournalZView(APIView):
             e.weather = str(d.get("weather", ""))[:40]
             fields.append("weather")
         if "tags" in d:
-            e.tags, dropped["tags"] = clean_tags(d.get("tags"), lim["tags"])
+            e.tags, dropped["tags"] = clean_tags(d.get("tags"), held_cap(lim["tags"], e.tags))
             fields.append("tags")
         if "people" in d:
-            e.people, dropped["people"] = clean_people(user, d.get("people"), lim["people"])
+            e.people, dropped["people"] = clean_people(user, d.get("people"), held_cap(lim["people"], e.people))
             fields.append("people")
         if "items" in d:
-            e.items, dropped["attachments"] = clean_items(d.get("items"), lim["attachments"])
+            e.items, dropped["attachments"] = clean_items(d.get("items"), held_cap(lim["attachments"], e.items))
             fields.append("items")
         for key, attr in (("place_name", "place_name"), ("place_exact", "place_exact")):
             if key in d:

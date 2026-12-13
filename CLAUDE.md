@@ -4598,3 +4598,27 @@ and not shown" depends on this, so change them together.
   never use would be a trap. Tags go through `clean_tags` at the tier's tag count.
 - A body or title is required (an empty template starts nothing). Deleting a template touches no entry — nothing links an entry to the template it
   started from. The list costs the same queries for one template or many (pinned).
+
+## Every count is on the rung now: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026: "journals… and everything")
+
+JournalZ's four per-entry numbers (`JOURNAL_LIMITS`: attachments, tags, people, entries a day) were 1/4/10, 5/20/60, 3/10/12 and
+3/10/12. They are 3 / 6 / 12 now, and so are the containers that had been kept off the rung and written down as gaps:
+`widgets_open` (4/12/40), `custom_groups` (1/5/12), `embeds_per_post` (3/15/999), `OCC_PROJECTS` (3/20/200),
+`characterz.CHARACTER_LIMIT` (3/10/12) and `SUBMISSION_DAILY_CAP` (5/15/50). The older "numbers that stay" notes for those were
+Corey's call to make, and he made it.
+
+- **A number only ever refuses a NEW one.** That was already the rule for every gate above; what was missing was JournalZ's edit
+  path, which re-cleaned an entry's tags, people and attachments to the plan's number on every save, so lowering Premium from 20
+  tags to 6 would have deleted 14 tags the next time anybody fixed a typo in the title. `journalz.held_cap` is the fix: an edit
+  may keep what the entry already holds (the plan's number, or what it has, whichever is more), can trim, and cannot grow past it.
+  `test_journalz_tiers` pins all of it, including that nobody over the per-day number loses an entry.
+- **`JOURNAL_MAX_ITEMS` is 12**, the engine's bound on attachments, because StatZ is promised 12 and 12 against a bound of 10 is a
+  number nothing reaches. The owner's tier keeps its older, larger numbers (never below StatZ).
+- **LogZ's "keep in JournalZ" door writes an entry, so it keeps the entries-a-day number too.** It had no check at all.
+- **LadderZ names all four** (`journal_tags` and `journal_people` were missing from the table).
+- **What stays off the rung, on purpose, and why** (each is volume or cost, not a count of things a member makes):
+  `profile_links` (25/100/unlimited: the portfolio is why anybody opens a profile), `soundcloud_import`, `album_songs`
+  (Corey's tier numbers + 5), `OCC_PROJECT_FILES` (files inside one project), Lilith's open tasks, the voice clips and characters
+  read aloud (`KEY_*`, `COACH_SPEAK_*`: each is money), `coach_opus_monthly` (5, a model-cost number) and `PARCEL_PER_WEEK`
+  (1/7/12: it is how many times a member may message their followers, and tripling Free's would be a reach decision).
+  Moving any of them is one line; they are listed so the next reader knows they were looked at.
