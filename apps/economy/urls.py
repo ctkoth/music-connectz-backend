@@ -168,8 +168,8 @@ from .occ_taskz import (OccSettingsView, OccSpecView, OccTaskDetailView,
                         OccTaskUndoView, OccTasksView)
 from .occ_run import OccRunView
 from .occ_agent_view import OccAgentView
-from .gamez import GameAssetView, GameDetailView, GamezView
-from .gamez_build import GameBuildView, GamePlayView
+from .gamez import GameAssetView, GameDetailView, GameFromProjectView, GamezView
+from .gamez_build import GameBuildView, GamePlayLinkView, GamePlayTokenView, GamePlayView
 from .occ_suggest import OccSuggestView
 from .releasez import (CollabDistributeView, PostDistributeView, ReleaseDetailView,
                        ReleaseQueueView, ReleaseSubmitView, ReleasesView)
@@ -396,10 +396,20 @@ urlpatterns = [
     # GameZ — the tab occ_spec has advertised, and EXPORT_ROUTES has pointed
     # at, since before anything served either.
     path("gamez/", GamezView.as_view(), name="economy-gamez"),
+    # OCC project -> GameZ game. GET states what it will hold; POST makes it (once per project).
+    path("gamez/from-project/", GameFromProjectView.as_view(), name="economy-gamez-from-project"),
     path("gamez/<int:pk>/", GameDetailView.as_view(), name="economy-game"),
     path("gamez/<int:pk>/assets/", GameAssetView.as_view(), name="economy-game-assets"),
     path("gamez/<int:pk>/build/", GameBuildView.as_view(), name="economy-game-build"),
     # The bundle. Every response carries a CSP sandbox — see gamez_build.py.
+    # A frame cannot send the login header, so it opens a link from play-link/.
+    # The token routes come BEFORE the bearer routes below, or "play/t/<token>/"
+    # would be read as a file path under the owner's login.
+    path("gamez/<int:pk>/play-link/", GamePlayLinkView.as_view(), name="economy-game-play-link"),
+    path("gamez/<int:pk>/play/t/<str:token>/", GamePlayTokenView.as_view(),
+         name="economy-game-play-token"),
+    path("gamez/<int:pk>/play/t/<str:token>/<path:path>", GamePlayTokenView.as_view(),
+         name="economy-game-play-token-file"),
     path("gamez/<int:pk>/play/", GamePlayView.as_view(), name="economy-game-play"),
     path("gamez/<int:pk>/play/<path:path>", GamePlayView.as_view(),
          name="economy-game-play-file"),
