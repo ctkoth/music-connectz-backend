@@ -2013,7 +2013,7 @@ class PostSale(models.Model):
 
 class DailySubmission(models.Model):
     """Counts scored/creator submissions per user per day, for tier daily caps
-    (Free 5 · Premium 15 · StatZ 50)."""
+    (Free 3 · Premium 6 · StatZ 12)."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="daily_submissions")
     day = models.DateField()
     count = models.PositiveIntegerField(default=0)

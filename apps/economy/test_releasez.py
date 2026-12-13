@@ -215,6 +215,10 @@ class QuotaAndQueueTests(ReleaseBase):
     """Free sends one release a calendar month; the owner is told and queues it."""
 
     def ready_release(self):
+        # These tests are about the MONTHLY release quota. Each release needs a post, and a post spends one of the
+        # day's submissions (3 / 6 / 12), so the day's count is cleared between them rather than made part of the story.
+        from apps.economy.models import DailySubmission
+        DailySubmission.objects.filter(user=self.user).delete()
         return self.distribute(self.make_post()).data
 
     def test_free_sends_three_a_month_and_is_told_before_and_after(self):
