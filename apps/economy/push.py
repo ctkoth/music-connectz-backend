@@ -55,6 +55,9 @@ DAILY_CAP = 3
 # schedule can't crowd out a rating or a message. Sized to the most a habit can
 # carry in a day (habits.MAX_TIMES), so a full schedule always fits.
 HABIT_DAILY_CAP = 6
+# Task reminders from Lilith get their own allowance for the same reason: a member with a full board must not
+# lose a rating or a message to it, and a day of reminders must not be eaten by something else.
+TASK_DAILY_CAP = 6
 # When a member's own timezone isn't known yet: US Eastern (New York /
 # Connecticut), where most of this platform's members are — Corey's call.
 # Quiet hours and the 6pm habit reminder both use it, so an unknown zone gets
@@ -69,6 +72,7 @@ KINDS = {
     "pay": ("Money in or out", True),
     "partnerz": ("PartnerZ and collabs", True),
     "habit_reminder": ("Your habit reminders", True),
+    "task_reminder": ("Your Lilith task reminders", True),
     "join": ("Someone joined your restricted post", False),
     "like": ("Likes", False),
     "follow": ("New followers", False),
@@ -77,6 +81,7 @@ KINDS = {
 TITLES = {
     "rate": "New rating", "comment": "New comment", "message": "New message",
     "pay": "Payment", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
+    "task_reminder": "Task reminder",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
     "system": "Music ConnectZ",
 }
@@ -128,6 +133,8 @@ def url_for(n):
         return "/journal"
     if item.startswith("sonday:"):
         return "/sonday"
+    if item.startswith("lilith:"):
+        return "/lilith"
     if n.actor_id and n.kind in ("follow", "like"):
         return f"/u/{n.actor.username}"
     return "/"
@@ -144,11 +151,12 @@ def should_send(user, kind, now=None):
         return "quiet hours"
     since = (now or timezone.now()) - timedelta(hours=24)
     logs = PushLog.objects.filter(user=user, sent_at__gte=since)
-    if kind == "habit_reminder":
-        if logs.filter(kind="habit_reminder").count() >= HABIT_DAILY_CAP:
+    own_caps = {"habit_reminder": HABIT_DAILY_CAP, "task_reminder": TASK_DAILY_CAP}
+    if kind in own_caps:
+        if logs.filter(kind=kind).count() >= own_caps[kind]:
             return "daily cap"
         return None
-    if logs.exclude(kind="habit_reminder").count() >= DAILY_CAP:
+    if logs.exclude(kind__in=list(own_caps)).count() >= DAILY_CAP:
         return "daily cap"
     return None
 

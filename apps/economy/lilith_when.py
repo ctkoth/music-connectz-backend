@@ -183,7 +183,8 @@ def spawn_next(task):
     copy = LilithTask.objects.create(
         user=task.user, title=task.title, note=task.note, kind=task.kind, bucket="upcoming",
         source="self", app_key=task.app_key, target=task.target, template=task.template,
-        due=due, start=nxt, repeat=task.repeat, from_repeat=True)
+        due=due, start=nxt, repeat=task.repeat, from_repeat=True,
+        remind=task.remind, remind_hour=task.remind_hour)
     LilithCheckItem.objects.bulk_create([
         LilithCheckItem(user=task.user, task=copy, text=c.text, position=c.position)
         for c in task.checks.all()])

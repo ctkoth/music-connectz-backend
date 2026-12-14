@@ -4685,3 +4685,27 @@ session lives on the owner's device, another app keeps its own, and the server h
   every task, not only repeating ones. A copy that fails to be made is swallowed and never undoes the tick (tested).
 - **Not built:** reminders (nothing here sends a notification on a schedule; it needs the hourly cron and the notification path), Things' headings and projects, an "after completion"
   repeat (next one counted from the day it was ticked rather than from the schedule), and an end date for a repeat.
+
+## Lilith wave 3: a reminder on a task — it only tells, once per day it names, in the member's own time, never late (against Things)
+
+`lilith_remind.py`, `LilithTask.remind` / `.remind_hour` / `.reminded_for` (migration 0298, additive, also adds the `task_reminder` Notification kind), `remind` and
+`remind_hour` on task create and PATCH, `reminders` in the limits, `when.reminds` / `reminding` / `remind_limit` / `remind_note` on the board, and the hourly
+`manage.py send_lilith_reminders` (appended to the cron's `startCommand` in `render.yaml`). The nothing-on-a-schedule gap wave 2 recorded: the hourly cron and the
+notification path already existed (habit reminders), so this is the same machinery pointed at a task.
+
+- **It only TELLS.** An in-app notice, and a push for anybody who allowed them (`push.KINDS["task_reminder"]`, default on, opens `/lilith`). It pays nothing, moves nothing
+  between lists and ticks nothing. A reminder that did any of those would be an automation acting for the member, which is StatZ's; telling somebody about their own
+  task is not, so it is free at every tier and works on any task, including a verified one.
+- **Three modes: its When day (`start`), its due day (`due`), the day before it is due (`before`)**, at `remind_hour` (0-23, default 9) of the MEMBER'S local day
+  (`push.tz_of`, their `push_tz`, else US Eastern like habit reminders). Dates are calendar days they typed, so they are compared with the local day, not the server's
+  UTC day that lateness and the When release use. Said on the control.
+- **It fires from its hour onward on the target day and never on a later one** (`due_now`). A missed hourly run is caught up the same day; "due today" read tomorrow is a lie.
+  `reminded_for` is claimed by one conditional update BEFORE the notification is made, so two cron runs or two workers send one. Cost: a failed send is lost rather than repeated.
+- **It needs the date it is about.** A start reminder needs a When date, the others a due date; setting one without is a 400 with the reason, not a reminder that silently never
+  fires. If the date is cleared afterwards the reminder RESTS (kept, `remind_day` is None, the row says it needs a date) and fires again when a date is back.
+- **Changing the mode or the hour clears `reminded_for`** ("tell me at 10 instead" works today); a save that touches neither never re-fires. Toggling is the member's own
+  notifications and bounded by `TASK_DAILY_CAP` (6 pushes a rolling day, counted apart from the 6-ish general allowance and the habit cap, so a busy week of tasks cannot silence messages).
+- **How many tasks carry one at once is the rung** (Free 3, Premium 6, StatZ 12, owner unlimited; LadderZ row `lilith_reminders`). Only a NEW reminder is refused (402, `at_limit`);
+  every one already set keeps firing and can change mode or hour. Finished and trashed tasks do not count.
+- **A repeating task's copy carries the reminder** (`spawn_next` copies `remind` and `remind_hour`, not `reminded_for`), so "every Monday, remind me at 8" survives the tick.
+- Not built: a reminder at a clock time on a task with no date, several reminders on one task, snooze, and reminders for routines (a routine's streak already says when it is due).

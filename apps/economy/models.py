@@ -2524,6 +2524,7 @@ class Notification(models.Model):
         ("follow", "Follow"), ("rate", "Rating"), ("like", "Like"), ("partnerz", "PartnerZ"),
         ("comment", "Comment"), ("join", "Restricted join"), ("pay", "Payment"),
         ("message", "Message"), ("system", "System"), ("habit_reminder", "Habit reminder"),
+        ("task_reminder", "Task reminder"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -7749,6 +7750,12 @@ class LilithTask(models.Model):
     start = models.DateField(null=True, blank=True)
     # "" (never), daily, weekdays, weekly or monthly. Ticking a repeating task makes the next one (lilith_when.py).
     repeat = models.CharField(max_length=8, blank=True, default="")
+    # A reminder: "" (none), "start" (on its When day), "due" (on its due day) or "before" (the day before it is due),
+    # at `remind_hour` in the member's own local time (lilith_remind.py). `reminded_for` is the target day already
+    # reminded, so a task is reminded once per day it names and never twice.
+    remind = models.CharField(max_length=6, blank=True, default="")
+    remind_hour = models.PositiveSmallIntegerField(default=9)
+    reminded_for = models.DateField(null=True, blank=True)
     # True for a copy a repeat made. It pays no 🍥: a copy nobody typed is automation, and automation may not mint.
     from_repeat = models.BooleanField(default=False)
     # An upgrade that costs real money (a mic, a plugin, studio time). BudgetZ says whether it is

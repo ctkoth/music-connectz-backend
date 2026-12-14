@@ -36,6 +36,7 @@ from django.utils import timezone
 # keeping it here would mean models.py importing this file while this file
 # imports models.py.
 from . import lilith_when as _W  # noqa: E402
+from . import lilith_remind as _R  # noqa: E402
 from .models import (BUCKETS, KINDS, LilithPayout, LilithRoutine,  # noqa: E402
                      LilithSponsorship, LilithTask, SOURCES)
 
@@ -132,6 +133,11 @@ def _repeat_limit(t):
     return limit_for(t)
 
 
+def _remind_limit(t):
+    from .lilith_remind import limit_for
+    return limit_for(t)
+
+
 def max_lines(t):
     from .lilith_checklist import max_lines as m
     return m(t)
@@ -159,6 +165,8 @@ def tier_limits(tier):
         # Tasks that repeat at once: Free 3, Premium 6, StatZ 12, the routines' rung (lilith_when.py). Only a NEW
         # repeat is refused; one already repeating keeps going.
         "repeating_tasks": _repeat_limit(t),
+        # Tasks carrying a reminder at once: the same rung (lilith_remind.py). Only a NEW reminder is refused.
+        "reminders": _remind_limit(t),
 
         # These five were `t == "statz"` — five booleans directly under a
         # docstring promising a ladder of how many and how clever, "never
@@ -810,6 +818,8 @@ def _task_dict(t, progress=None):
         "due_day": _due_day(t), "overdue": _overdue(t),
         "start": t.start.isoformat() if t.start else None, "waiting": _W.waiting(t),
         "repeat": t.repeat, "from_repeat": t.from_repeat,
+        "remind": t.remind, "remind_hour": t.remind_hour if t.remind_hour is not None else _R.DEFAULT_HOUR,
+        "remind_day": (_R.target_day(t).isoformat() if t.remind and _R.target_day(t) else None),
         **_check_summary(t),
         "routine_id": t.routine_id,
         "done_at": t.done_at.isoformat() if t.done_at else None,
@@ -950,7 +960,10 @@ def board(user):
         "when": {"note": _W.WHEN_NOTE, "repeat_note": _W.REPEAT_NOTE,
                  "repeats": [{"key": k, "label": v} for k, v in _W.REPEATS],
                  "repeating": _W.repeating_count(user), "repeat_limit": limits["repeating_tasks"],
-                 "today": _W.today().isoformat()},
+                 "today": _W.today().isoformat(),
+                 "remind_note": _R.REMIND_NOTE,
+                 "reminds": [{"key": k, "label": v} for k, v in _R.REMINDS],
+                 "reminding": _R.reminding_count(user), "remind_limit": limits["reminders"]},
         "at_task_limit": len(open_list) >= limits["active_tasks"],
         "at_routine_limit": routines_full(len(routines), limits),
     }
@@ -1052,6 +1065,10 @@ class LilithTaskListView(APIView):
                                 status=status.HTTP_402_PAYMENT_REQUIRED if full else 400)
         if start and d.get("bucket") not in _BUCKET_KEYS:
             t.bucket = _W.placement(t) or t.bucket
+        bad = _R.apply(t, d, request.user, membership_for(request.user).tier)
+        if bad:
+            return Response({"detail": bad[0], "at_limit": bad[1], "reminders": limits["reminders"]},
+                            status=status.HTTP_402_PAYMENT_REQUIRED if bad[1] else 400)
         t.save()
         return Response(_task_dict(t), status=status.HTTP_201_CREATED)
 
@@ -1121,6 +1138,13 @@ class LilithTaskDetailView(APIView):
             except ValueError as e:
                 return Response({"detail": str(e)}, status=400)
             fields.append("due")
+        if "remind" in d or "remind_hour" in d:
+            from .models import membership_for
+            bad = _R.apply(t, d, request.user, membership_for(request.user).tier)
+            if bad:
+                return Response({"detail": bad[0], "at_limit": bad[1]},
+                                status=status.HTTP_402_PAYMENT_REQUIRED if bad[1] else 400)
+            fields += ["remind", "remind_hour", "reminded_for"]
         if "cost" in d:
             t.cost_cents = _cost_cents(d["cost"])
             fields.append("cost_cents")
