@@ -37,6 +37,7 @@ from django.utils import timezone
 # imports models.py.
 from . import lilith_when as _W  # noqa: E402
 from . import lilith_remind as _R  # noqa: E402
+from . import lilith_projects as _P  # noqa: E402
 from .models import (BUCKETS, KINDS, LilithPayout, LilithRoutine,  # noqa: E402
                      LilithSponsorship, LilithTask, SOURCES)
 
@@ -133,6 +134,11 @@ def _repeat_limit(t):
     return limit_for(t)
 
 
+def _project_limit(t):
+    from .lilith_projects import limit_for
+    return limit_for(t)
+
+
 def _remind_limit(t):
     from .lilith_remind import limit_for
     return limit_for(t)
@@ -167,6 +173,8 @@ def tier_limits(tier):
         "repeating_tasks": _repeat_limit(t),
         # Tasks carrying a reminder at once: the same rung (lilith_remind.py). Only a NEW reminder is refused.
         "reminders": _remind_limit(t),
+        # Open projects at once: the rung (lilith_projects.py). Only a NEW project is refused.
+        "projects": _project_limit(t),
 
         # These five were `t == "statz"` — five booleans directly under a
         # docstring promising a ladder of how many and how clever, "never
@@ -822,6 +830,7 @@ def _task_dict(t, progress=None):
         "repeat": t.repeat, "from_repeat": t.from_repeat,
         "repeat_after": t.repeat_after, "repeat_until": t.repeat_until.isoformat() if t.repeat_until else None,
         "repeat_last": _W.ended(t) if not t.done_at else False,
+        "project": t.project_id, "project_name": t.project.name if t.project_id else "",
         "remind": t.remind, "remind_hour": t.remind_hour if t.remind_hour is not None else _R.DEFAULT_HOUR,
         "remind_day": (_R.target_day(t).isoformat() if t.remind and _R.target_day(t) else None),
         **_check_summary(t),
@@ -928,7 +937,7 @@ def board(user):
     except Exception:           # an automation must never take the board down
         auto_added = []
 
-    tasks = list(LilithTask.objects.filter(user=user).prefetch_related("checks")[:500])
+    tasks = list(LilithTask.objects.filter(user=user).prefetch_related("checks").select_related("project")[:500])
     open_list = [t for t in tasks if not t.done_at and t.bucket != "trash"]
     buckets = {key: [] for key, _ in BUCKETS}
     for t in tasks:
@@ -968,6 +977,7 @@ def board(user):
                  "remind_note": _R.REMIND_NOTE,
                  "reminds": [{"key": k, "label": v} for k, v in _R.REMINDS],
                  "reminding": _R.reminding_count(user), "remind_limit": limits["reminders"]},
+        "projects": _P.serve(user, tier),
         "at_task_limit": len(open_list) >= limits["active_tasks"],
         "at_routine_limit": routines_full(len(routines), limits),
     }
@@ -1070,6 +1080,11 @@ class LilithTaskListView(APIView):
         why = _W.apply_refine(t, d)
         if why:
             return Response({"detail": why}, status=400)
+        if "project" in d:
+            try:
+                t.project = _P.project_for(request.user, d["project"])
+            except ValueError as e:
+                return Response({"detail": str(e)}, status=400)
         if start and d.get("bucket") not in _BUCKET_KEYS:
             t.bucket = _W.placement(t) or t.bucket
         bad = _R.apply(t, d, request.user, membership_for(request.user).tier)
@@ -1150,6 +1165,12 @@ class LilithTaskDetailView(APIView):
             except ValueError as e:
                 return Response({"detail": str(e)}, status=400)
             fields.append("due")
+        if "project" in d:
+            try:
+                t.project = _P.project_for(request.user, d["project"])
+            except ValueError as e:
+                return Response({"detail": str(e)}, status=400)
+            fields.append("project")
         if "remind" in d or "remind_hour" in d:
             from .models import membership_for
             bad = _R.apply(t, d, request.user, membership_for(request.user).tier)

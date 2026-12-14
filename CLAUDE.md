@@ -4722,3 +4722,14 @@ Things' "after completion" and "end repeat", the two gaps wave 2 listed.
 - **They belong to a repeat** (`apply_refine`): asking for either with no repeat is a 400 with the reason, and turning the repeat off puts both back to defaults. A save that names neither leaves them alone, and a copy carries both.
 - **The end must be a real day that has not passed** (`clean_until`: year-month-day, 2000-2100, not before the server's UTC today). Blank clears it. Free at every tier; the ceiling on how many tasks repeat is unchanged.
 - Not built: headings and projects, a repeat count ("10 times"), and moving a repeat's schedule from the task itself rather than by ticking.
+
+## Lilith wave 5: projects — a name for a group of tasks, two counts, and the work stays when the name goes (against Things)
+
+`lilith_projects.py`, `LilithProject` + `LilithTask.project` (migration 0300, additive), `GET/POST lilith/projects/`, `PATCH/DELETE lilith/projects/<id>/`, `project` on task create and PATCH, `projects` on the board and `limits.projects`.
+
+- **A container, nothing more.** It pays nothing, ticks nothing and never moves a task between lists. Finishing every task in it does not finish it: "done" is the member's press, for the reason a checklist finishing does not tick its task.
+- **Progress is two counts** (`tasks_done`, `tasks_total`, Trash left out), never a percentage or score: a percentage of a list the member chose the size of is a number made good by splitting tasks.
+- **How many OPEN projects at once is the rung** (Free 3, Premium 6, StatZ 12, owner unlimited; LadderZ row `lilith_projects`). Only a NEW one is refused (402); a member over the number keeps every one and can rename, finish and delete. Finishing frees
+  a place; reopening past the number is refused.
+- **Deleting keeps the tasks** (`SET_NULL`). **A task is in at most one project, and only one of the member's own**: a foreign or missing id is one sentence, and another member's project is a 404 to edit, so ids cannot be probed. A repeat's copy stays in the project.
+- Not built: headings inside a project, ordering tasks within one, and areas above projects.

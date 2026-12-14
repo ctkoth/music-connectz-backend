@@ -7718,6 +7718,18 @@ SOURCES = (("self", "Typed by the member"),
 #
 # The task manager's columns. The reward RULES — what pays what, and the
 # caps that stop it being a faucet — are in apps/economy/lilith_taskz.py.
+class LilithProject(models.Model):
+    """A named group of tasks (lilith_projects.py). A container only: it pays nothing, ticks nothing and never moves a task."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lilith_projects")
+    name = models.CharField(max_length=60)
+    note = models.CharField(max_length=500, blank=True, default="")
+    done_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("done_at", "name")
+
+
 class LilithTask(models.Model):
     """One thing to do.
 
@@ -7761,6 +7773,8 @@ class LilithTask(models.Model):
     # Wave 4 (lilith_when.py): count the next one from the day it was ticked, and the last day a copy may land on.
     repeat_after = models.BooleanField(default=False)
     repeat_until = models.DateField(null=True, blank=True)
+    # Wave 5: the project it belongs to (lilith_projects.py). Deleting the project keeps the task.
+    project = models.ForeignKey("LilithProject", null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
     # An upgrade that costs real money (a mic, a plugin, studio time). BudgetZ says whether it is
     # affordable THIS month and Lilith may then bring it to Today; nothing is spent or reserved.
     cost_cents = models.PositiveIntegerField(default=0)

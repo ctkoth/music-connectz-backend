@@ -53,6 +53,7 @@ from .lilith_taskz import (LilithBoardView, LilithBudgetView, LilithGoAheadView,
                            LilithTaskCompleteView, LilithTaskDetailView,
                            LilithTaskListView)
 from .lilith_checklist import LilithCheckItemView, LilithCheckListView
+from .lilith_projects import LilithProjectDetailView, LilithProjectListView
 from .lilith_tags import LilithTagCreateView, LilithTagDetailView, LilithTagListView
 from .karmaz import KarmaRewardsView
 from .signbonus import SignBonusView
@@ -747,6 +748,8 @@ urlpatterns = [
     path("lilith/move/", LilithMoveView.as_view(), name="economy-lilith-move"),
     path("lilith/budget/", LilithBudgetView.as_view(), name="economy-lilith-budget"),
     path("lilith/tasks/<int:task_id>/goahead/", LilithGoAheadView.as_view(), name="economy-lilith-goahead"),
+    path("lilith/projects/", LilithProjectListView.as_view(), name="economy-lilith-projects"),
+    path("lilith/projects/<int:pk>/", LilithProjectDetailView.as_view(), name="economy-lilith-project"),
     path("lilith/trash/", LilithTrashView.as_view(), name="economy-lilith-trash"),
     path("lilith/tasks/<int:task_id>/", LilithTaskDetailView.as_view(),
          name="economy-lilith-task"),
