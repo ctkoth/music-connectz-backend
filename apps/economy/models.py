@@ -7730,6 +7730,18 @@ class LilithProject(models.Model):
         ordering = ("done_at", "name")
 
 
+class LilithHeading(models.Model):
+    """A named section inside a project (lilith_projects.py, wave 7). A label only: it pays nothing and moves nothing."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lilith_headings")
+    project = models.ForeignKey("LilithProject", on_delete=models.CASCADE, related_name="headings")
+    name = models.CharField(max_length=60)
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("position", "id")
+
+
 class LilithTask(models.Model):
     """One thing to do.
 
@@ -7777,6 +7789,8 @@ class LilithTask(models.Model):
     repeat_times = models.PositiveSmallIntegerField(null=True, blank=True)
     # Wave 5: the project it belongs to (lilith_projects.py). Deleting the project keeps the task.
     project = models.ForeignKey("LilithProject", null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
+    # Wave 7: the section of the project it sits under. Deleting the heading keeps the task; leaving the project clears it.
+    heading = models.ForeignKey("LilithHeading", null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
     # An upgrade that costs real money (a mic, a plugin, studio time). BudgetZ says whether it is
     # affordable THIS month and Lilith may then bring it to Today; nothing is spent or reserved.
     cost_cents = models.PositiveIntegerField(default=0)

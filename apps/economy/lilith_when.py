@@ -237,7 +237,7 @@ def spawn_next(task):
         user=task.user, title=task.title, note=task.note, kind=task.kind, bucket="upcoming",
         source="self", app_key=task.app_key, target=task.target, template=task.template,
         due=due, start=nxt, repeat=task.repeat, from_repeat=True,
-        repeat_after=task.repeat_after, repeat_until=task.repeat_until, project=task.project,
+        repeat_after=task.repeat_after, repeat_until=task.repeat_until, project=task.project, heading=task.heading,
         repeat_times=None if task.repeat_times is None else task.repeat_times - 1,
         remind=task.remind, remind_hour=task.remind_hour)
     LilithCheckItem.objects.bulk_create([

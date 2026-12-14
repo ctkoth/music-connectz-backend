@@ -832,6 +832,7 @@ def _task_dict(t, progress=None):
         "repeat_times": t.repeat_times,
         "repeat_last": _W.ended(t) if not t.done_at else False,
         "project": t.project_id, "project_name": t.project.name if t.project_id else "",
+        "heading": t.heading_id, "heading_name": t.heading.name if t.heading_id else "",
         "remind": t.remind, "remind_hour": t.remind_hour if t.remind_hour is not None else _R.DEFAULT_HOUR,
         "remind_day": (_R.target_day(t).isoformat() if t.remind and _R.target_day(t) else None),
         **_check_summary(t),
@@ -938,7 +939,7 @@ def board(user):
     except Exception:           # an automation must never take the board down
         auto_added = []
 
-    tasks = list(LilithTask.objects.filter(user=user).prefetch_related("checks").select_related("project")[:500])
+    tasks = list(LilithTask.objects.filter(user=user).prefetch_related("checks").select_related("project", "heading")[:500])
     open_list = [t for t in tasks if not t.done_at and t.bucket != "trash"]
     buckets = {key: [] for key, _ in BUCKETS}
     for t in tasks:
@@ -1084,6 +1085,8 @@ class LilithTaskListView(APIView):
         if "project" in d:
             try:
                 t.project = _P.project_for(request.user, d["project"])
+                if "heading" in d:
+                    t.heading = _P.heading_for(request.user, t.project, d["heading"])
             except ValueError as e:
                 return Response({"detail": str(e)}, status=400)
         if start and d.get("bucket") not in _BUCKET_KEYS:
@@ -1171,7 +1174,15 @@ class LilithTaskDetailView(APIView):
                 t.project = _P.project_for(request.user, d["project"])
             except ValueError as e:
                 return Response({"detail": str(e)}, status=400)
-            fields.append("project")
+            fields += ["project", "heading"]
+            _P.settle_heading(t)
+        if "heading" in d:
+            try:
+                t.heading = _P.heading_for(request.user, t.project, d["heading"])
+            except ValueError as e:
+                return Response({"detail": str(e)}, status=400)
+            if "heading" not in fields:
+                fields.append("heading")
         if "remind" in d or "remind_hour" in d:
             from .models import membership_for
             bad = _R.apply(t, d, request.user, membership_for(request.user).tier)

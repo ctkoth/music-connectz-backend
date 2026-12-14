@@ -4742,3 +4742,14 @@ Things' "after completion" and "end repeat", the two gaps wave 2 listed.
 - **Only an ending.** It never makes a second copy and never pays (a copy still pays no 🍥); it belongs to a repeat (asking for a count without one is a 400, turning the repeat off clears it, a copy carries it).
 - **Junk is refused, never rounded**: a whole number 1-365 (`MAX_TIMES`, the engine's bound, not a tier's), blank clears.
 - Not built: a count that restarts, headings inside a project, ordering within a project, areas, priority.
+
+## Lilith wave 7: headings inside a project — a section label, never a list of its own (against Things)
+
+`lilith_projects.py`, `LilithHeading` + `LilithTask.heading` (migration 0302, additive), `POST lilith/projects/<id>/headings/`, `PATCH/DELETE lilith/headings/<id>/`, `heading` on task create and PATCH, `heading` / `heading_name` on every task row, and `headings` (with `tasks_done` / `tasks_total`), `headings_note` and `headings_max` on every project the board serves.
+
+- **A label and nothing else.** It pays nothing, ticks nothing and a task under it keeps its own list (Today, Upcoming…). Counts only, never a percentage, like the project.
+- **At most `MAX_HEADINGS` (12) a project, and that is the engine's bound, not a rung**: it is volume inside one project, like checklist lines inside a task. Only a NEW heading is refused (402); every heading stays.
+- **A task keeps its heading only while it is in that heading's project** (`settle_heading`): moving it to another project or out of one clears it. A heading of another project or another member is one sentence ("No such heading."), and another member's heading is a 404 to edit, so ids cannot be probed. A heading with no project is refused with the reason.
+- **Deleting a heading keeps its tasks** (SET_NULL: they fall back under the project); deleting a project takes its headings and keeps the tasks. A repeat's copy stays under the heading.
+- On create a heading is read only together with a `project`; a heading alone is ignored there (PATCH reads it against the task's own project).
+- Not built: reordering headings (they sit in the order they were made), ordering tasks within a project, areas above projects, priority.

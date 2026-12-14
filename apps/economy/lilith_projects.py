@@ -10,6 +10,11 @@
   * **Deleting a project keeps its tasks** (`SET_NULL`): the grouping goes, the work stays where it was.
   * **A task belongs to at most one project, and only to one of the member's own.** A foreign or missing id is one
     sentence, so it cannot be used to learn whose projects exist. A repeat's copy stays in the project.
+  * **Headings (wave 7)** are named sections inside one project, in the order they were made. A heading is a label and
+    nothing else: it pays nothing, ticks nothing and a task under it keeps its own list. At most `MAX_HEADINGS` (12) a
+    project, the engine's bound like checklist lines (volume inside one project, not a count of things on the rung).
+    Deleting a heading keeps its tasks (they fall back under the project); a task that leaves a project, or moves to
+    another, leaves its heading too, and a heading of another project (or another member) is one sentence, "No such heading."
 """
 from django.utils import timezone
 from rest_framework import status
@@ -17,13 +22,16 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import LilithProject, LilithTask, membership_for
+from .models import LilithHeading, LilithProject, LilithTask, membership_for
 
 LIMITS = {"free": 3, "premium": 6, "statz": 12}
 NAME_MAX = 60
 NOTE = ("A project is a name for a group of tasks. It pays nothing and moves nothing, and finishing its tasks does "
         "not finish it: that is yours to press. Deleting one keeps every task in it.")
 NOT_YOURS = "No such project."
+NOT_HEADING = "No such heading."
+MAX_HEADINGS = 12
+HEADING_NOTE = ("A heading is a section inside a project. It pays nothing and moves nothing; deleting one keeps its tasks.")
 
 
 def limit_for(tier):
@@ -56,6 +64,28 @@ def project_for(user, raw):
     return p
 
 
+def heading_for(user, project, raw):
+    """The heading (of THIS project, the member's) for a request value, None for blank, or ValueError(NOT_HEADING)."""
+    if raw in (None, "", 0, "0"):
+        return None
+    try:
+        pk = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(NOT_HEADING)
+    if not project:
+        raise ValueError("Put the task in a project before choosing a heading.")
+    h = LilithHeading.objects.filter(pk=pk, user=user, project=project).first()
+    if not h:
+        raise ValueError(NOT_HEADING)
+    return h
+
+
+def settle_heading(task):
+    """A task keeps its heading only while it is in that heading's project."""
+    if task.heading_id and (not task.project_id or task.heading.project_id != task.project_id):
+        task.heading = None
+
+
 def _counts(user):
     """{project_id: (done, total)} for tasks not in the Trash, in one query."""
     out = {}
@@ -67,16 +97,36 @@ def _counts(user):
     return out
 
 
-def project_dict(p, counts=None):
+def _heading_counts(user):
+    out = {}
+    for hid, done in (LilithTask.objects.filter(user=user, heading__isnull=False).exclude(bucket="trash")
+                      .values_list("heading_id", "done_at")):
+        d, t = out.get(hid, (0, 0))
+        out[hid] = (d + (1 if done else 0), t + 1)
+    return out
+
+
+def heading_dict(h, hc=None):
+    done, total = (hc or {}).get(h.pk, (0, 0))
+    return {"id": h.pk, "project": h.project_id, "name": h.name, "tasks_done": done, "tasks_total": total}
+
+
+def project_dict(p, counts=None, headings=None, hc=None):
     done, total = (counts or {}).get(p.pk, (0, 0))
-    return {"id": p.pk, "name": p.name, "note": p.note, "done": bool(p.done_at),
+    return {"headings": [heading_dict(h, hc) for h in (headings or {}).get(p.pk, [])],
+            "headings_note": HEADING_NOTE, "headings_max": MAX_HEADINGS,
+            "id": p.pk, "name": p.name, "note": p.note, "done": bool(p.done_at),
             "done_at": p.done_at.isoformat() if p.done_at else None,
             "tasks_done": done, "tasks_total": total}
 
 
 def serve(user, tier):
     counts = _counts(user)
-    return {"projects": [project_dict(p, counts) for p in LilithProject.objects.filter(user=user)],
+    hc = _heading_counts(user)
+    heads = {}
+    for h in LilithHeading.objects.filter(user=user):
+        heads.setdefault(h.project_id, []).append(h)
+    return {"projects": [project_dict(p, counts, heads, hc) for p in LilithProject.objects.filter(user=user)],
             "limit": limit_for(tier), "open": open_count(user), "note": NOTE}
 
 
@@ -90,6 +140,65 @@ def _clean(d, p=None):
     if "note" in d:
         out["note"] = str(d.get("note") or "").strip()[:500]
     return out
+
+
+def _one(user, p):
+    heads = {p.pk: list(p.headings.all())}
+    return project_dict(p, _counts(user), heads, _heading_counts(user))
+
+
+def _heading_name(d):
+    name = " ".join(str(d.get("name") or "").split())[:NAME_MAX]
+    if not name:
+        raise ValueError("A heading needs a name.")
+    return name
+
+
+class LilithHeadingListView(APIView):
+    """POST /api/economy/lilith/projects/<id>/headings/ — add a heading to one of the member's projects."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        p = LilithProject.objects.filter(pk=pk, user=request.user).first()
+        if not p:
+            return Response({"detail": NOT_YOURS}, status=404)
+        try:
+            name = _heading_name(request.data)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=400)
+        n = p.headings.count()
+        if n >= MAX_HEADINGS:
+            return Response({"detail": f"{MAX_HEADINGS} headings is the most one project holds. Every one stays; "
+                                       "delete one to add another.", "at_limit": True},
+                            status=status.HTTP_402_PAYMENT_REQUIRED)
+        h = LilithHeading.objects.create(user=request.user, project=p, name=name, position=n)
+        return Response(heading_dict(h), status=status.HTTP_201_CREATED)
+
+
+class LilithHeadingDetailView(APIView):
+    """PATCH / DELETE /api/economy/lilith/headings/<id>/ — rename; delete keeps the tasks."""
+    permission_classes = [IsAuthenticated]
+
+    def _own(self, request, pk):
+        return LilithHeading.objects.filter(pk=pk, user=request.user).first()
+
+    def patch(self, request, pk):
+        h = self._own(request, pk)
+        if not h:
+            return Response({"detail": NOT_HEADING}, status=404)
+        try:
+            h.name = _heading_name(request.data)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=400)
+        h.save(update_fields=["name"])
+        return Response(heading_dict(h, _heading_counts(request.user)))
+
+    def delete(self, request, pk):
+        h = self._own(request, pk)
+        if not h:
+            return Response({"detail": NOT_HEADING}, status=404)
+        h.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class LilithProjectListView(APIView):
@@ -109,7 +218,7 @@ class LilithProjectListView(APIView):
         if why:
             return Response({"detail": why, "at_limit": True}, status=status.HTTP_402_PAYMENT_REQUIRED)
         p = LilithProject.objects.create(user=request.user, **data)
-        return Response(project_dict(p), status=status.HTTP_201_CREATED)
+        return Response(_one(request.user, p), status=status.HTTP_201_CREATED)
 
 
 class LilithProjectDetailView(APIView):
@@ -140,7 +249,7 @@ class LilithProjectDetailView(APIView):
                     return Response({"detail": why, "at_limit": True}, status=status.HTTP_402_PAYMENT_REQUIRED)
                 p.done_at = None
         p.save()
-        return Response(project_dict(p, _counts(request.user)))
+        return Response(_one(request.user, p))
 
     def delete(self, request, pk):
         p = self._own(request, pk)
