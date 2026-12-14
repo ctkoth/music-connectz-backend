@@ -35,6 +35,7 @@ from django.utils import timezone
 # as FUNNEL_KINDS does — a `choices=` argument is part of a column, and
 # keeping it here would mean models.py importing this file while this file
 # imports models.py.
+from . import lilith_when as _W  # noqa: E402
 from .models import (BUCKETS, KINDS, LilithPayout, LilithRoutine,  # noqa: E402
                      LilithSponsorship, LilithTask, SOURCES)
 
@@ -126,6 +127,11 @@ def routines_full(count, limits):
     return limits["routines"] is not None and count >= limits["routines"]
 
 
+def _repeat_limit(t):
+    from .lilith_when import limit_for
+    return limit_for(t)
+
+
 def max_lines(t):
     from .lilith_checklist import max_lines as m
     return m(t)
@@ -150,6 +156,9 @@ def tier_limits(tier):
         "routines": {"free": 3, "premium": 6, "statz": 12}.get(t),
         # Lines in ONE task's checklist: a volume number inside a task, not a count of tasks (lilith_checklist.py).
         "checklist_lines": max_lines(t),
+        # Tasks that repeat at once: Free 3, Premium 6, StatZ 12, the routines' rung (lilith_when.py). Only a NEW
+        # repeat is refused; one already repeating keeps going.
+        "repeating_tasks": _repeat_limit(t),
 
         # These five were `t == "statz"` — five booleans directly under a
         # docstring promising a ladder of how many and how clever, "never
@@ -268,15 +277,20 @@ def complete(task):
     if task.done_at:
         return {"already": True, "spinaz": 0, "energy": 0, "xp": 0}
 
-    task.done_at = timezone.now()
-    task.bucket = "logbook"
-    task.save(update_fields=["done_at", "bucket"])
+    # One conditional update claims the tick, so two presses at once pay (and repeat) once.
+    now = timezone.now()
+    if not LilithTask.objects.filter(pk=task.pk, done_at__isnull=True).update(done_at=now, bucket="logbook"):
+        return {"already": True, "spinaz": 0, "energy": 0, "xp": 0}
+    task.done_at, task.bucket = now, "logbook"
 
     xp = XP_FOR.get(task.kind, 10)
     spinaz = energy = 0
     note = ""
 
-    if task.source == "self":
+    if task.source == "self" and task.from_repeat:
+        # A copy a repeat made: nobody typed it, so it mints no coin. The XP still counts.
+        note = "Repeats pay XP and no coin: the first one you typed is the one that did."
+    elif task.source == "self":
         # Typed by the member and verified by nobody. Token coin, hard cap.
         if _paid_today(task.user, LilithPayout.KIND_SELF) < SELF_TASK_DAILY_CAP:
             spinaz = SELF_TASK_SPINAZ
@@ -297,6 +311,13 @@ def complete(task):
     out.update(_combo_and_sweep(task.user))
     if task.routine_id:
         out["routine"] = keep_routine(task.routine)
+    if task.repeat:
+        try:
+            nxt = _W.spawn_next(task)
+        except Exception:               # the tick has already happened; a copy must never undo it
+            nxt = None
+        if nxt:
+            out["next"] = {"id": nxt.pk, "title": nxt.title, "start": nxt.start.isoformat()}
     return out
 
 
@@ -787,13 +808,15 @@ def _task_dict(t, progress=None):
         "cost_cents": t.cost_cents, "budget_category": t.budget_category,
         "due": t.due.isoformat() if t.due else None,
         "due_day": _due_day(t), "overdue": _overdue(t),
+        "start": t.start.isoformat() if t.start else None, "waiting": _W.waiting(t),
+        "repeat": t.repeat, "from_repeat": t.from_repeat,
         **_check_summary(t),
         "routine_id": t.routine_id,
         "done_at": t.done_at.isoformat() if t.done_at else None,
         # What ticking THIS one pays, on the row, before it is ticked. A board
         # that stated one average price for six different sources would be
         # stating a price nobody can check.
-        "pays": {"spinaz": SELF_TASK_SPINAZ if t.source == "self" else 0,
+        "pays": {"spinaz": SELF_TASK_SPINAZ if t.source == "self" and not t.from_repeat else 0,
                  "energy": 0,
                  "xp": XP_FOR.get(t.kind, 10)},
         # The cross-pollination half: a task that names an action carries the
@@ -882,6 +905,7 @@ def board(user):
     # never behind the records. (A write on a read, deliberately: there is no cron to do it, and
     # every call is idempotent.)
     purge_trash(user)
+    _W.release_due(user)
     swept, progress = sweep(user)
     # StatZ: Lilith adds today's automatic tasks before the board is drawn (lilith_auto).
     from . import lilith_auto
@@ -923,6 +947,10 @@ def board(user):
             "done": LilithTask.objects.filter(user=user, done_at__gte=since).count(),
             "combo_at": 3,
         },
+        "when": {"note": _W.WHEN_NOTE, "repeat_note": _W.REPEAT_NOTE,
+                 "repeats": [{"key": k, "label": v} for k, v in _W.REPEATS],
+                 "repeating": _W.repeating_count(user), "repeat_limit": limits["repeating_tasks"],
+                 "today": _W.today().isoformat()},
         "at_task_limit": len(open_list) >= limits["active_tasks"],
         "at_routine_limit": routines_full(len(routines), limits),
     }
@@ -1003,16 +1031,28 @@ class LilithTaskListView(APIView):
         from .lilith_checklist import clean_due
         try:
             due = clean_due(d.get("due"))
+            start = _W.clean_start(d.get("start"))
+            repeat = _W.clean_repeat(d.get("repeat"))
         except ValueError as e:
             return Response({"detail": str(e)}, status=400)
-        t = LilithTask.objects.create(
+        t = LilithTask(
             user=request.user, title=title[:140],
             note=str(d.get("note") or "")[:2000],
             kind=kind, bucket=bucket, source=source,
             app_key=app_key, target=target, action=action, goal=goal,
-            due=due,
+            due=due, start=start,
             cost_cents=_cost_cents(d.get("cost")), budget_category=str(d.get("budget_category") or "")[:40],
         )
+        if repeat:
+            t.repeat = repeat
+            why = _W.may_repeat(t, request.user, membership_for(request.user).tier)
+            if why:
+                full = why != _W.ONLY_OWN
+                return Response({"detail": why, "at_limit": full, "repeating_tasks": limits["repeating_tasks"]},
+                                status=status.HTTP_402_PAYMENT_REQUIRED if full else 400)
+        if start and d.get("bucket") not in _BUCKET_KEYS:
+            t.bucket = _W.placement(t) or t.bucket
+        t.save()
         return Response(_task_dict(t), status=status.HTTP_201_CREATED)
 
 
@@ -1040,6 +1080,37 @@ class LilithTaskDetailView(APIView):
             t.trashed_at = timezone.now() if d["bucket"] == "trash" else None
             fields.append("trashed_at")
             fields.append("bucket")
+        extra = {}
+        if "start" in d:
+            try:
+                t.start = _W.clean_start(d["start"])
+            except ValueError as e:
+                return Response({"detail": str(e)}, status=400)
+            fields.append("start")
+            if d.get("bucket") not in _BUCKET_KEYS:
+                to = _W.placement(t)
+                if to and to != t.bucket:
+                    t.bucket = to
+                    fields.append("bucket")
+        elif d.get("bucket") in _BUCKET_KEYS and _W.clear_start_if_bounces(t, d["bucket"]):
+            fields.append("start")
+            extra["start_cleared"] = "Its When date had already come, so Lilith cleared it."
+        if "repeat" in d:
+            from .models import membership_for
+            try:
+                new = _W.clean_repeat(d["repeat"])
+            except ValueError as e:
+                return Response({"detail": str(e)}, status=400)
+            if new and not t.repeat:
+                t.repeat = new
+                why = _W.may_repeat(t, request.user, membership_for(request.user).tier)
+                if why:
+                    full = why != _W.ONLY_OWN
+                    return Response({"detail": why, "at_limit": full},
+                                    status=status.HTTP_402_PAYMENT_REQUIRED if full else 400)
+            else:
+                t.repeat = new
+            fields.append("repeat")
         if d.get("kind") in _KIND_KEYS:
             t.kind = d["kind"]
             fields.append("kind")
@@ -1057,8 +1128,8 @@ class LilithTaskDetailView(APIView):
             t.budget_category = str(d["budget_category"] or "")[:40]
             fields.append("budget_category")
         if fields:
-            t.save(update_fields=fields)
-        return Response(_task_dict(t))
+            t.save(update_fields=sorted(set(fields)))
+        return Response({**_task_dict(t), **extra})
 
     def delete(self, request, task_id):
         t = self._own(request, task_id)
@@ -1372,8 +1443,13 @@ class LilithMoveView(APIView):
                                     status=status.HTTP_402_PAYMENT_REQUIRED)
                 t.bucket = to
                 t.trashed_at = timezone.now() if to == "trash" else None
-                t.save(update_fields=["bucket", "trashed_at"])
-                return Response({"moved": "trash" if to == "trash" else "bucket", "task": _task_dict(t)})
+                cleared = _W.clear_start_if_bounces(t, to)
+                t.save(update_fields=["bucket", "trashed_at", "start"] if cleared else ["bucket", "trashed_at"])
+                out = {"moved": "trash" if to == "trash" else "bucket", "task": _task_dict(t)}
+                if cleared:
+                    out["start_cleared"] = ("Its When date had already come, so Lilith cleared it: otherwise the "
+                                            "next time you opened the board it would have gone straight back to Today.")
+                return Response(out)
             if to in CADENCES:
                 if routines_full(live_routines(request.user).count(), limits):
                     return Response({"detail": f"{limits['routines']} routines is this tier's ceiling. "

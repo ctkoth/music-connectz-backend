@@ -4660,3 +4660,28 @@ session lives on the owner's device, another app keeps its own, and the server h
 - The board reads every task's lines in one prefetch (query count flat, pinned). `CalendarZ` already read `due`, so a date set here shows there.
 - Not built, and why: repeating tasks (that is what routines are), reminders (nothing here sends a notification on a schedule),
   and a "when" date separate from the deadline.
+
+## Lilith wave 2: a When date and tasks that repeat — both only bring a thing to attention, and a copy nobody typed mints nothing (against Things)
+
+`lilith_when.py`, `LilithTask.start` / `.repeat` / `.from_repeat` (migration 0297, additive: a DateField and two defaulted columns), `start` and `repeat` on task create and PATCH,
+`when` on the board. Free at every tier; neither moves a rating or a price.
+
+- **When is not a deadline.** `due` says what is late; `start` says when a thing begins to matter. A task with a future start is parked in Upcoming, and the board read
+  moves it to Today on the day (`release_due`, one conditional update, idempotent). A start of today goes straight to Today. The day is the server's UTC day, as lateness is.
+- **Only a task parked in Upcoming is ever moved.** A member who put it in Someday or Anytime keeps it there; nothing drags it back every read. Moving a task INTO Upcoming
+  on or after its start day clears the start and says so (`start_cleared`), because the next read would otherwise undo the member's own move. An explicit `bucket` in the
+  same PATCH always wins over the placement. No date is a state of its own and is never given one.
+- **Repeat is daily, weekdays, weekly or monthly, and ticking makes the next one** (`spawn_next`): on its schedule from the task's start, else its due day, else today; never in
+  the past (a weekly task done late still lands on its own weekday) and never more than one. The copy waits in Upcoming, keeps the checklist (undone) and the tags, and the
+  deadline moves by the same number of days. A monthly repeat on the 31st lands on the last day of a shorter month and stays there; this drift is accepted and said on screen.
+- **A copy pays no 🍥, ever** (`from_repeat`): the first task was typed and pays as every typed task does; a copy nobody typed is automation, and the blueprint's boundary is that
+  automation may not mint. XP still counts (effort, not currency), and the row's `pays` says `spinaz: 0` BEFORE it is ticked. Tested: the first tick pays its coin and the copy's pays none.
+- **Only a task the member wrote repeats.** One that points at a verified action (or any non-`self` source) is refused with the reason: a routine counts the periods it was kept, which
+  a chain of identical tasks could not. Same wall on create and PATCH.
+- **How many repeat at once is Free 3, Premium 6, StatZ 12** (the routines' rung; the owner is unlimited; a LadderZ row, `lilith_repeating`; `repeating_tasks` in the limits and
+  `when.repeat_limit` on the board). Over the count only a NEW repeat is refused (402, `at_limit`); every repeating task keeps going, can change cadence and can be turned off.
+  Trashed and finished tasks do not count.
+- **The tick is claimed atomically** (`complete` now does one conditional update on `done_at`), so two presses at once pay once and make one copy. This tightened an existing race for
+  every task, not only repeating ones. A copy that fails to be made is swallowed and never undoes the tick (tested).
+- **Not built:** reminders (nothing here sends a notification on a schedule; it needs the hourly cron and the notification path), Things' headings and projects, an "after completion"
+  repeat (next one counted from the day it was ticked rather than from the schedule), and an end date for a repeat.

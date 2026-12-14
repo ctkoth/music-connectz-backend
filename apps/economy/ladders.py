@@ -113,6 +113,7 @@ def _rows():
         ("Organise", "lilith_routines", "Lilith routines", "lilith", "", lambda t: lilith(t)["routines"], "", "lilith.routines"),
         ("Organise", "lilith_tasks", "Lilith open tasks", "lilith", "", lambda t: lilith(t)["active_tasks"], "", "lilith.active_tasks"),
         ("Organise", "lilith_checklist", "Lines in one Lilith task's checklist", "lilith", "", lambda t: lilith(t)["checklist_lines"], "", "lilith_checklist.MAX_LINES"),
+        ("Organise", "lilith_repeating", "Lilith tasks that repeat at once", "lilith", "", lambda t: lilith(t)["repeating_tasks"], "", "lilith_when.LIMITS"),
         ("Organise", "sonday_boards", "Sonday boards", "sonday", "", lambda t: SONDAY.get(t), "", "sonday.BOARDS"),
         ("Organise", "sonday_fields", "Custom fields on a Sonday board (its owner's plan)", "sonday", "sonday-fields", lambda t: SONDAY_FIELDS.get(t), "", "sonday_fields.FIELDS"),
         ("Organise", "sonday_forms", "Forms on a Sonday board (its owner's plan)", "sonday", "sonday-forms", lambda t: SONDAY_FORMS.get(t), "", "sonday_forms.FORMS"),

@@ -7744,6 +7744,13 @@ class LilithTask(models.Model):
     action = models.CharField(max_length=24, blank=True, default="")
     goal = models.PositiveSmallIntegerField(default=1)
     due = models.DateTimeField(null=True, blank=True)
+    # Things' "When": the DAY a task starts to matter (lilith_when.py). Parked in Upcoming until then, and moved
+    # to Today by the board read on the day. Null = no date, a state of its own, never a default.
+    start = models.DateField(null=True, blank=True)
+    # "" (never), daily, weekdays, weekly or monthly. Ticking a repeating task makes the next one (lilith_when.py).
+    repeat = models.CharField(max_length=8, blank=True, default="")
+    # True for a copy a repeat made. It pays no 🍥: a copy nobody typed is automation, and automation may not mint.
+    from_repeat = models.BooleanField(default=False)
     # An upgrade that costs real money (a mic, a plugin, studio time). BudgetZ says whether it is
     # affordable THIS month and Lilith may then bring it to Today; nothing is spent or reserved.
     cost_cents = models.PositiveIntegerField(default=0)
