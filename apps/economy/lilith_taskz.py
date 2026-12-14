@@ -335,7 +335,7 @@ def complete(task):
         if nxt:
             out["next"] = {"id": nxt.pk, "title": nxt.title, "start": nxt.start.isoformat()}
         elif _W.ended(task):
-            out["repeat_ended"] = f"That was the last one: it repeats until {task.repeat_until.isoformat()}."
+            out["repeat_ended"] = _W.end_sentence(task)
     return out
 
 
@@ -829,6 +829,7 @@ def _task_dict(t, progress=None):
         "start": t.start.isoformat() if t.start else None, "waiting": _W.waiting(t),
         "repeat": t.repeat, "from_repeat": t.from_repeat,
         "repeat_after": t.repeat_after, "repeat_until": t.repeat_until.isoformat() if t.repeat_until else None,
+        "repeat_times": t.repeat_times,
         "repeat_last": _W.ended(t) if not t.done_at else False,
         "project": t.project_id, "project_name": t.project.name if t.project_id else "",
         "remind": t.remind, "remind_hour": t.remind_hour if t.remind_hour is not None else _R.DEFAULT_HOUR,
@@ -1150,11 +1151,11 @@ class LilithTaskDetailView(APIView):
             else:
                 t.repeat = new
             fields.append("repeat")
-        if "repeat" in d or "repeat_after" in d or "repeat_until" in d:
+        if "repeat" in d or "repeat_after" in d or "repeat_until" in d or "repeat_times" in d:
             why = _W.apply_refine(t, d)
             if why:
                 return Response({"detail": why}, status=400)
-            fields += ["repeat_after", "repeat_until"]
+            fields += ["repeat_after", "repeat_until", "repeat_times"]
         if d.get("kind") in _KIND_KEYS:
             t.kind = d["kind"]
             fields.append("kind")

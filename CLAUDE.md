@@ -4733,3 +4733,12 @@ Things' "after completion" and "end repeat", the two gaps wave 2 listed.
   a place; reopening past the number is refused.
 - **Deleting keeps the tasks** (`SET_NULL`). **A task is in at most one project, and only one of the member's own**: a foreign or missing id is one sentence, and another member's project is a 404 to edit, so ids cannot be probed. A repeat's copy stays in the project.
 - Not built: headings inside a project, ordering tasks within one, and areas above projects.
+
+## Lilith wave 6: a repeat can be counted — "10 times" only ends a repeat, and the nearer limit wins (against Things)
+
+`lilith_when.py`, `LilithTask.repeat_times` (migration 0301, additive, null), `repeat_times` on task create and PATCH, `repeat_times` on every task row.
+
+- **It is how many times it comes up in all, this one included.** Each copy carries one less, and ticking the one that reaches 1 makes none and says so (`end_sentence`: "it was set to repeat a set number of times"). `repeat_last` is true on that task BEFORE the tick, so the screen warns first. It combines with an end date: whichever limit comes first ends it.
+- **Only an ending.** It never makes a second copy and never pays (a copy still pays no 🍥); it belongs to a repeat (asking for a count without one is a 400, turning the repeat off clears it, a copy carries it).
+- **Junk is refused, never rounded**: a whole number 1-365 (`MAX_TIMES`, the engine's bound, not a tier's), blank clears.
+- Not built: a count that restarts, headings inside a project, ordering within a project, areas, priority.

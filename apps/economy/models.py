@@ -7773,6 +7773,8 @@ class LilithTask(models.Model):
     # Wave 4 (lilith_when.py): count the next one from the day it was ticked, and the last day a copy may land on.
     repeat_after = models.BooleanField(default=False)
     repeat_until = models.DateField(null=True, blank=True)
+    # Wave 6: how many times it comes up in all, this one included; each copy carries one less. None = no count.
+    repeat_times = models.PositiveSmallIntegerField(null=True, blank=True)
     # Wave 5: the project it belongs to (lilith_projects.py). Deleting the project keeps the task.
     project = models.ForeignKey("LilithProject", null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
     # An upgrade that costs real money (a mic, a plugin, studio time). BudgetZ says whether it is

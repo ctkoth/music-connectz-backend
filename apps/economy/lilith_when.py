@@ -32,6 +32,9 @@ past and never makes more than one.
     point. `repeat_until` is the last day a copy may land on: when the next one would fall after it, ticking makes
     none and says that was the last. Both only shape WHEN the next copy lands; neither makes a second copy, and a copy
     still pays no 🍥. The end must be a real day that has not passed.
+  * **A count (wave 6).** `repeat_times` is how many times it comes up in all, this one included ("10 times"); each copy
+    carries one less and the one that reaches 1 makes none. It only ends a repeat, never makes a second copy, and
+    it combines with an end date (whichever comes first). `MAX_TIMES` (365) is the engine's bound, not a tier's.
   * **A monthly repeat drifts onto the shorter month's last day** (the 31st
     becomes the 28th and stays there). Said on screen rather than hidden.
 """
@@ -95,6 +98,27 @@ def clean_until(raw):
     if d and d < today():
         raise ValueError("That end date has already passed.")
     return d
+
+
+MAX_TIMES = 365
+
+
+def clean_times(raw):
+    """A whole number of times (1..MAX_TIMES), or None for no count. Junk is refused, never rounded."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if isinstance(raw, bool):
+        raise ValueError("How many times is a whole number.")
+    try:
+        f = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError("How many times is a whole number.")
+    if f != int(f):
+        raise ValueError("How many times is a whole number.")
+    n = int(f)
+    if n < 1 or n > MAX_TIMES:
+        raise ValueError(f"How many times is between 1 and {MAX_TIMES}.")
+    return n
 
 
 def clean_after(raw):
@@ -203,6 +227,8 @@ def spawn_next(task):
     nxt = step(now, task.repeat) if task.repeat_after else next_after(anchor, task.repeat, now)
     if task.repeat_until and nxt > task.repeat_until:
         return None
+    if task.repeat_times is not None and task.repeat_times <= 1:
+        return None
     due = None
     d0 = _due_day(task)
     if d0:
@@ -212,6 +238,7 @@ def spawn_next(task):
         source="self", app_key=task.app_key, target=task.target, template=task.template,
         due=due, start=nxt, repeat=task.repeat, from_repeat=True,
         repeat_after=task.repeat_after, repeat_until=task.repeat_until, project=task.project,
+        repeat_times=None if task.repeat_times is None else task.repeat_times - 1,
         remind=task.remind, remind_hour=task.remind_hour)
     LilithCheckItem.objects.bulk_create([
         LilithCheckItem(user=task.user, task=copy, text=c.text, position=c.position)
@@ -224,11 +251,24 @@ def spawn_next(task):
 
 def ended(task):
     """True when ticking this repeating task makes no next one because the end date is reached."""
-    if not task.repeat or not task.repeat_until:
+    if not task.repeat:
+        return False
+    if task.repeat_times is not None and task.repeat_times <= 1:
+        return True
+    if not task.repeat_until:
         return False
     now = today()
     nxt = step(now, task.repeat) if task.repeat_after else next_after(anchor_of(task, now), task.repeat, now)
     return nxt > task.repeat_until
+
+
+def end_sentence(task):
+    """Why ticking made no next one, in the member's words (the count comes first: it is the nearer limit)."""
+    if task.repeat_times is not None and task.repeat_times <= 1:
+        return "That was the last one: it was set to repeat a set number of times."
+    if task.repeat_until:
+        return f"That was the last one: it repeats until {task.repeat_until.isoformat()}."
+    return "That was the last one."
 
 
 def apply_refine(t, d):
@@ -238,8 +278,8 @@ def apply_refine(t, d):
     puts both back to their defaults (an end date left behind would surprise whoever repeats it next).
     """
     if not t.repeat:
-        t.repeat_after, t.repeat_until = False, None
-        if d.get("repeat_after") or d.get("repeat_until"):
+        t.repeat_after, t.repeat_until, t.repeat_times = False, None, None
+        if d.get("repeat_after") or d.get("repeat_until") or d.get("repeat_times"):
             return "Choose how often it repeats first; the end date and counting from the tick belong to a repeat."
         return None
     try:
@@ -247,6 +287,8 @@ def apply_refine(t, d):
             t.repeat_after = clean_after(d["repeat_after"])
         if "repeat_until" in d:
             t.repeat_until = clean_until(d["repeat_until"])
+        if "repeat_times" in d:
+            t.repeat_times = clean_times(d["repeat_times"])
     except ValueError as e:
         return str(e)
     return None
