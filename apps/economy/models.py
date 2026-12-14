@@ -7758,6 +7758,9 @@ class LilithTask(models.Model):
     reminded_for = models.DateField(null=True, blank=True)
     # True for a copy a repeat made. It pays no 🍥: a copy nobody typed is automation, and automation may not mint.
     from_repeat = models.BooleanField(default=False)
+    # Wave 4 (lilith_when.py): count the next one from the day it was ticked, and the last day a copy may land on.
+    repeat_after = models.BooleanField(default=False)
+    repeat_until = models.DateField(null=True, blank=True)
     # An upgrade that costs real money (a mic, a plugin, studio time). BudgetZ says whether it is
     # affordable THIS month and Lilith may then bring it to Today; nothing is spent or reserved.
     cost_cents = models.PositiveIntegerField(default=0)

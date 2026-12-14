@@ -27,6 +27,11 @@ past and never makes more than one.
     same rung as routines). It refuses only turning on a NEW repeat; a member
     over the number keeps every one and can turn them off. Turning one off is
     always free.
+  * **Two refinements (wave 4).** `repeat_after` counts the next one from the day the task was TICKED instead of from
+    its schedule ("water the plants 3 days after I last did"); a late tick pushes the next one later, which is the
+    point. `repeat_until` is the last day a copy may land on: when the next one would fall after it, ticking makes
+    none and says that was the last. Both only shape WHEN the next copy lands; neither makes a second copy, and a copy
+    still pays no 🍥. The end must be a real day that has not passed.
   * **A monthly repeat drifts onto the shorter month's last day** (the 31st
     becomes the 28th and stays there). Said on screen rather than hidden.
 """
@@ -45,7 +50,7 @@ LIMITS = {"free": 3, "premium": 6, "statz": 12}
 
 WHEN_NOTE = ("A When date parks a task in Upcoming and moves it to Today on the day (the server's UTC day). "
              "It is not a deadline and it pays nothing.")
-REPEAT_NOTE = ("Ticking a repeating task makes the next one, on its schedule: never in the past and never more "
+REPEAT_NOTE = ("Ticking a repeating task makes the next one, on its schedule (or counted from the day you tick it, if you choose that): never in the past and never more "
                "than one. You are paid for the task you typed; the copies it makes pay XP and no 🍥, because "
                "a copy nobody typed is automation. A monthly repeat on the 31st lands on the last day of "
                "shorter months and stays there.")
@@ -82,6 +87,25 @@ def clean_repeat(raw):
     if s not in REPEAT_KEYS:
         raise ValueError("Repeat is daily, weekdays, weekly or monthly.")
     return s
+
+
+def clean_until(raw):
+    """The last day a repeat may land on: None for blank, ValueError for junk or a day already gone."""
+    d = clean_start(raw)
+    if d and d < today():
+        raise ValueError("That end date has already passed.")
+    return d
+
+
+def clean_after(raw):
+    if raw in (True, False):
+        return bool(raw)
+    s = str(raw if raw is not None else "").strip().lower()
+    if s in ("1", "true", "yes", "on"):
+        return True
+    if s in ("", "0", "false", "no", "off"):
+        return False
+    raise ValueError("Count from the day it is ticked is on or off.")
 
 
 def step(d, repeat):
@@ -175,7 +199,10 @@ def spawn_next(task):
         return None
     now = today()
     anchor = anchor_of(task, now)
-    nxt = next_after(anchor, task.repeat, now)
+    # After completion: counted from the day it was ticked. On schedule: from its own days, never in the past.
+    nxt = step(now, task.repeat) if task.repeat_after else next_after(anchor, task.repeat, now)
+    if task.repeat_until and nxt > task.repeat_until:
+        return None
     due = None
     d0 = _due_day(task)
     if d0:
@@ -184,6 +211,7 @@ def spawn_next(task):
         user=task.user, title=task.title, note=task.note, kind=task.kind, bucket="upcoming",
         source="self", app_key=task.app_key, target=task.target, template=task.template,
         due=due, start=nxt, repeat=task.repeat, from_repeat=True,
+        repeat_after=task.repeat_after, repeat_until=task.repeat_until,
         remind=task.remind, remind_hour=task.remind_hour)
     LilithCheckItem.objects.bulk_create([
         LilithCheckItem(user=task.user, task=copy, text=c.text, position=c.position)
@@ -192,3 +220,33 @@ def spawn_next(task):
         LilithTag(user=task.user, task=copy, to_app_key=g.to_app_key, to_target=g.to_target)
         for g in task.tags.all()])
     return copy
+
+
+def ended(task):
+    """True when ticking this repeating task makes no next one because the end date is reached."""
+    if not task.repeat or not task.repeat_until:
+        return False
+    now = today()
+    nxt = step(now, task.repeat) if task.repeat_after else next_after(anchor_of(task, now), task.repeat, now)
+    return nxt > task.repeat_until
+
+
+def apply_refine(t, d):
+    """Read `repeat_after` / `repeat_until` off a request body onto the task. None when fine, else the sentence.
+
+    They belong to a repeat: asking for either without one is refused with the reason, and turning the repeat off
+    puts both back to their defaults (an end date left behind would surprise whoever repeats it next).
+    """
+    if not t.repeat:
+        t.repeat_after, t.repeat_until = False, None
+        if d.get("repeat_after") or d.get("repeat_until"):
+            return "Choose how often it repeats first; the end date and counting from the tick belong to a repeat."
+        return None
+    try:
+        if "repeat_after" in d:
+            t.repeat_after = clean_after(d["repeat_after"])
+        if "repeat_until" in d:
+            t.repeat_until = clean_until(d["repeat_until"])
+    except ValueError as e:
+        return str(e)
+    return None

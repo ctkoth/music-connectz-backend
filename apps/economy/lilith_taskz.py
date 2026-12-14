@@ -326,6 +326,8 @@ def complete(task):
             nxt = None
         if nxt:
             out["next"] = {"id": nxt.pk, "title": nxt.title, "start": nxt.start.isoformat()}
+        elif _W.ended(task):
+            out["repeat_ended"] = f"That was the last one: it repeats until {task.repeat_until.isoformat()}."
     return out
 
 
@@ -818,6 +820,8 @@ def _task_dict(t, progress=None):
         "due_day": _due_day(t), "overdue": _overdue(t),
         "start": t.start.isoformat() if t.start else None, "waiting": _W.waiting(t),
         "repeat": t.repeat, "from_repeat": t.from_repeat,
+        "repeat_after": t.repeat_after, "repeat_until": t.repeat_until.isoformat() if t.repeat_until else None,
+        "repeat_last": _W.ended(t) if not t.done_at else False,
         "remind": t.remind, "remind_hour": t.remind_hour if t.remind_hour is not None else _R.DEFAULT_HOUR,
         "remind_day": (_R.target_day(t).isoformat() if t.remind and _R.target_day(t) else None),
         **_check_summary(t),
@@ -1063,6 +1067,9 @@ class LilithTaskListView(APIView):
                 full = why != _W.ONLY_OWN
                 return Response({"detail": why, "at_limit": full, "repeating_tasks": limits["repeating_tasks"]},
                                 status=status.HTTP_402_PAYMENT_REQUIRED if full else 400)
+        why = _W.apply_refine(t, d)
+        if why:
+            return Response({"detail": why}, status=400)
         if start and d.get("bucket") not in _BUCKET_KEYS:
             t.bucket = _W.placement(t) or t.bucket
         bad = _R.apply(t, d, request.user, membership_for(request.user).tier)
@@ -1128,6 +1135,11 @@ class LilithTaskDetailView(APIView):
             else:
                 t.repeat = new
             fields.append("repeat")
+        if "repeat" in d or "repeat_after" in d or "repeat_until" in d:
+            why = _W.apply_refine(t, d)
+            if why:
+                return Response({"detail": why}, status=400)
+            fields += ["repeat_after", "repeat_until"]
         if d.get("kind") in _KIND_KEYS:
             t.kind = d["kind"]
             fields.append("kind")

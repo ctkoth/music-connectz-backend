@@ -4709,3 +4709,16 @@ notification path already existed (habit reminders), so this is the same machine
   every one already set keeps firing and can change mode or hour. Finished and trashed tasks do not count.
 - **A repeating task's copy carries the reminder** (`spawn_next` copies `remind` and `remind_hour`, not `reminded_for`), so "every Monday, remind me at 8" survives the tick.
 - Not built: a reminder at a clock time on a task with no date, several reminders on one task, snooze, and reminders for routines (a routine's streak already says when it is due).
+
+## Lilith wave 4: a repeat can end, and can be counted from the day you tick it (against Things)
+
+`lilith_when.py`, `LilithTask.repeat_after` / `.repeat_until` (migration 0299, additive), `repeat_after` / `repeat_until` on task create and PATCH, and `repeat_after`, `repeat_until`, `repeat_last` on every task row.
+Things' "after completion" and "end repeat", the two gaps wave 2 listed.
+
+- **They only shape WHEN the next copy lands.** `repeat_after` counts it from the day the task was ticked (`step(today)`), so a late tick pushes the next one later: "water the plants 3 days after I last did". The default is
+  unchanged: on the schedule, never in the past, on the task's own weekday. Neither setting makes a second copy, and a copy still pays XP and no 🍥.
+- **`repeat_until` is the last day a copy may land on.** A next one on that day is made; one after it is not, and the tick answers `repeat_ended` ("That was the last one…"). `repeat_last` says so on the row BEFORE the tick
+  (`ended()`, the same arithmetic `spawn_next` uses), so the last press is not a surprise. A failed copy is never reported as the end (the answer says it only when `ended()` is true).
+- **They belong to a repeat** (`apply_refine`): asking for either with no repeat is a 400 with the reason, and turning the repeat off puts both back to defaults. A save that names neither leaves them alone, and a copy carries both.
+- **The end must be a real day that has not passed** (`clean_until`: year-month-day, 2000-2100, not before the server's UTC today). Blank clears it. Free at every tier; the ceiling on how many tasks repeat is unchanged.
+- Not built: headings and projects, a repeat count ("10 times"), and moving a repeat's schedule from the task itself rather than by ticking.
