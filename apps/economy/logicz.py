@@ -45,7 +45,7 @@ LOGICZ_TABS = [
              "the script — and the room rates it, likes it, argues with it.",
      "apps": [
          _app("Visibility", "👁️", "Public, members only, or just you.", True),
-         # Built: the artist declares up to `song_max` moods on a post (songmoods.py) and the feed
+         # Built: the artist declares up to `song_max` moods on a post (see the moods module) and the feed
          # filters by one. A tag, never a score. The flag said otherwise.
          _app("Mood", "🫥", "How the song feels — up to a few moods you pick, and the feed can filter by one.", True, tab="postz"),
          # A member self-reports engagement their own SoundCloud track got and
