@@ -262,9 +262,13 @@ class PushTests(TestCase):
         self.assertEqual(push.url_for(n), "/lilith")
 
     def test_task_reminders_have_their_own_daily_allowance(self):
+        from unittest import mock
         u = member("p")
         for _ in range(push.TASK_DAILY_CAP):
             push.PushLog.objects.create(user=u, kind="task_reminder")
-        self.assertEqual(push.should_send(u, "task_reminder"), "daily cap")
-        # they do not use up everybody else's
-        self.assertIsNone(push.should_send(u, "message"))
+        # This is about the cap, not the member's quiet hours: at 05:00 UTC it is midnight in New York and the
+        # real clock made this test answer "quiet hours" (and crashed a parallel run), so the hour is taken out.
+        with mock.patch.object(push, "_quiet_now", return_value=False):
+            self.assertEqual(push.should_send(u, "task_reminder"), "daily cap")
+            # they do not use up everybody else's
+            self.assertIsNone(push.should_send(u, "message"))
