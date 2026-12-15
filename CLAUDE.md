@@ -4775,3 +4775,12 @@ Things' "after completion" and "end repeat", the two gaps wave 2 listed.
 - **A move swaps with the neighbour in its GROUP** (same list, project and heading, open, not in the Trash) and renumbers the group 0..n-1. An edge move is a no-op that still answers 200; junk is a 400 ("Move a task up or down."); a finished or trashed task is a 400; another member's task is a 404.
 - **Never-moved rows (all 0) fall back to the board's own order** (`done_at, due, -created_at`, then id), so the first move acts on the rows exactly as the member sees them. The first draft tied on id and a move on a screen showing newest-first jumped rows (found by driving it, now a test).
 - Not built: ordering projects and areas (they sort by name), tasks placed directly in an area, priority.
+
+## Lilith wave 11: a task directly in an area — a label, and a project's task reads the project's area (against Things)
+
+`LilithTask.area` (migration 0305, additive, SET_NULL), `area` on task create and PATCH, and on every task row `area` (the EFFECTIVE area id), `area_name` and `area_direct` (true only when the task itself holds it).
+
+- **Only a task with no project takes an area itself.** A task in a project sits in the project's area, so asking for both is a 400 with the reason (`IN_PROJECT`), and putting a task in a project clears a direct area it held (the project decides). Taking it out of the project lets it take an area again.
+- **A label and nothing else**: free, pays nothing, ticks nothing, moves no list. Deleting an area keeps the task (SET_NULL). Another member's or a junk area is "No such area." (400).
+- `_task_dict` reads `project__area` and `area` in the board's one query (`select_related`), so the board costs the same however many tasks have one.
+- Not built: ordering projects and areas (they sort by name), priority (Things has none, so it is not "against Things").

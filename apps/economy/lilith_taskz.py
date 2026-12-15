@@ -836,6 +836,7 @@ def _task_dict(t, progress=None):
         "project": t.project_id, "project_name": t.project.name if t.project_id else "",
         "heading": t.heading_id, "heading_name": t.heading.name if t.heading_id else "",
         "position": t.position,
+        **(lambda a: {"area": a[0], "area_name": a[1], "area_direct": a[2]})(_P.effective_area(t)),
         "remind": t.remind, "remind_hour": t.remind_hour if t.remind_hour is not None else _R.DEFAULT_HOUR,
         "remind_day": (_R.target_day(t).isoformat() if t.remind and _R.target_day(t) else None),
         **_check_summary(t),
@@ -942,7 +943,7 @@ def board(user):
     except Exception:           # an automation must never take the board down
         auto_added = []
 
-    tasks = list(LilithTask.objects.filter(user=user).prefetch_related("checks").select_related("project", "heading")[:500])
+    tasks = list(LilithTask.objects.filter(user=user).prefetch_related("checks").select_related("project__area", "heading", "area")[:500])
     open_list = [t for t in tasks if not t.done_at and t.bucket != "trash"]
     buckets = {key: [] for key, _ in BUCKETS}
     for t in tasks:
@@ -1092,6 +1093,9 @@ class LilithTaskListView(APIView):
                     t.heading = _P.heading_for(request.user, t.project, d["heading"])
             except ValueError as e:
                 return Response({"detail": str(e)}, status=400)
+        bad_area = _P.apply_area(t, d, request.user)
+        if bad_area:
+            return Response({"detail": bad_area}, status=400)
         if start and d.get("bucket") not in _BUCKET_KEYS:
             t.bucket = _W.placement(t) or t.bucket
         bad = _R.apply(t, d, request.user, membership_for(request.user).tier)
@@ -1189,6 +1193,11 @@ class LilithTaskDetailView(APIView):
                 return Response({"detail": str(e)}, status=400)
             if "heading" not in fields:
                 fields.append("heading")
+        if "project" in d or "area" in d:
+            bad_area = _P.apply_area(t, d, request.user)
+            if bad_area:
+                return Response({"detail": bad_area}, status=400)
+            fields.append("area")
         if "remind" in d or "remind_hour" in d:
             from .models import membership_for
             bad = _R.apply(t, d, request.user, membership_for(request.user).tier)
