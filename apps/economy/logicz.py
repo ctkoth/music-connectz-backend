@@ -134,7 +134,7 @@ LOGICZ_TABS = [
          _app("TaskZ", "📑", "What OCC is doing, with an ETA and an undo window.", True),
          _app("WorkZ", "🧾", "What you gave it and what it gave back, ready to post.", True),
          _app("Settings", "⚙️", "AutomationZ and SuggestionZ live here.", True),
-         _app("GitZ", "🔀", "Branches, commits and pushes — each one a task.", False),
+         _app("GitZ", "🔀", "Local branches and commits over your files — each one a task. No remote or push.", True),
      ]},
     # The hub for the apps that write, compose, master and render FOR you. Each
     # of them was a tab of its own with no front door, so nothing said in one

@@ -174,6 +174,8 @@ from .occ import OccChatView
 from .occ_taskz import (OccSettingsView, OccSpecView, OccTaskDetailView,
                         OccTaskUndoView, OccTasksView)
 from .occ_run import OccRunView
+from .occ_more import (GitzView, OccConsoleView, OccEditorView, OccSearchView,
+                       TellzView)
 from .occ_agent_view import OccAgentView
 from .gamez import GameAssetView, GameDetailView, GameFromProjectView, GamezView
 from .gamez_build import GameBuildView, GamePlayLinkView, GamePlayTokenView, GamePlayView
@@ -399,6 +401,11 @@ urlpatterns = [
     path("occ/taskz/<int:pk>/undo/", OccTaskUndoView.as_view(), name="economy-occ-task-undo"),
     # WorkZ — what went into OCC, what came out, and where it goes next.
     # The sandbox. Off, and saying why, until the Modal tokens are set.
+    path("occ/files/", OccEditorView.as_view(), name="economy-occ-files"),
+    path("occ/console/", OccConsoleView.as_view(), name="economy-occ-console"),
+    path("occ/search/", OccSearchView.as_view(), name="economy-occ-search"),
+    path("occ/tellz/", TellzView.as_view(), name="economy-occ-tellz"),
+    path("occ/gitz/", GitzView.as_view(), name="economy-occ-gitz"),
     path("occ/run/", OccRunView.as_view(), name="economy-occ-run"),
     # The agent loop — OCC reading and changing a project, not describing it.
     # GET states the ceiling before POST spends anything.

@@ -47,7 +47,7 @@ MOUNTED_TABS = frozenset({
 # The data-tour anchors on OCC's own screen (OCC.jsx and components/occ/).
 # The frontend test checks each of these really is in the source.
 OCC_ANCHORS = frozenset({
-    "occ-chat", "occ-taskz", "occ-run", "occ-workz", "occ-suggest", "occ-settings",
+    "occ-chat", "occ-taskz", "occ-run", "occ-workz", "occ-suggest", "occ-settings", "occ-editor", "occ-console", "occ-search", "occ-tellz", "occ-gitz",
 })
 
 MEDIA_TYPES = ["", "audio", "video", "image", "document", "code", "game"]
@@ -96,8 +96,9 @@ class EveryRouteIsATabTheClientMounts(TestCase):
         # The audit found seven advertising a screen OCC did not have. FileZ and
         # CharacterZ have mounted tabs of their own since, so they open those —
         # the same shape as LogZ and CallZ below; the other five still have none.
+        # (Those five are built now: occ_more.py and the OCC screens.)
         for key in ("editor", "console", "gitz", "tellz", "search"):
-            self.assertNotIn(key, built, key)
+            self.assertIn(key, built, key)
         # CallZ and GameZ are mounted tabs and were missing a door.
         for key in ("callz", "gamez", "taskz", "workz", "settings", "logz", "filez", "characterz"):
             self.assertIn(key, built, key)
@@ -137,5 +138,5 @@ class TheSpecServesTheDoors(TestCase):
         tabs = {t["key"]: t for t in c.get("/api/economy/occ/spec/").data["tabs"]}
         self.assertTrue(tabs["taskz"]["built"])
         self.assertEqual((tabs["taskz"]["open_in"], tabs["taskz"]["target"]), ("occ", "occ-taskz"))
-        self.assertFalse(tabs["editor"]["built"])
-        self.assertNotIn("open_in", tabs["editor"])
+        self.assertTrue(tabs["editor"]["built"])
+        self.assertEqual(tabs["editor"]["target"], "occ-editor")

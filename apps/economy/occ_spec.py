@@ -70,7 +70,7 @@ def tier_at_least(tier, needed):
 # say it is free, so the tab grid told a Free member to upgrade for the one
 # screen that answers "what took my ⚡".
 OCC_TABS = [
-    {"key": "editor", "built": False, "icon": "editor.png", "name": "Code editor", "emoji": "👁️‍🗨️", "needs": TIER_FREE,
+    {"key": "editor", "built": True, "open_in": "occ", "target": "occ-editor", "icon": "editor.png", "name": "Code editor", "emoji": "👁️‍🗨️", "needs": TIER_FREE,
      "desc": "Write and edit your files.", "builds": "editor"},
     {"key": "taskz", "built": True, "open_in": "occ", "target": "occ-taskz", "icon": "taskz.png", "name": "TaskZ", "emoji": "📑", "needs": TIER_FREE,
      "desc": "Your to-do list for OCC work — suggestions, sandbox runs and anything you add.",
@@ -106,13 +106,13 @@ OCC_TABS = [
      "builds": "characterz"},
     {"key": "settings", "built": True, "open_in": "occ", "target": "occ-settings", "icon": "preferencez.png", "name": "Settings", "emoji": "⚙️", "needs": TIER_FREE,
      "desc": "AutomationZ and SuggestionZ live here.", "builds": "settings"},
-    {"key": "console", "built": False, "icon": "console.png", "name": "Output / Console", "emoji": "🖥️", "needs": TIER_FREE,
+    {"key": "console", "built": True, "open_in": "occ", "target": "occ-console", "icon": "console.png", "name": "Output / Console", "emoji": "🖥️", "needs": TIER_FREE,
      "desc": "What OCC printed.", "builds": "console"},
     {"key": "callz", "built": True, "open_in": "callz", "target": "", "icon": "callz.png", "name": "CallZ", "emoji": "📞", "needs": TIER_STATZ,
      "desc": "Talk it through.", "builds": "callz"},
-    {"key": "search", "built": False, "icon": "search.png", "name": "Search", "emoji": "🔍", "needs": TIER_FREE,
+    {"key": "search", "built": True, "open_in": "occ", "target": "occ-search", "icon": "search.png", "name": "Search", "emoji": "🔍", "needs": TIER_FREE,
      "desc": "Across every tab.", "builds": "search"},
-    {"key": "tellz", "built": False, "icon": "tellz.png", "name": "TellZ", "emoji": "🗣️", "needs": required_tier("tellz"),
+    {"key": "tellz", "built": True, "open_in": "occ", "target": "occ-tellz", "icon": "tellz.png", "name": "TellZ", "emoji": "🗣️", "needs": required_tier("tellz"),
      "desc": "What you prompted or posted, per tab or across all of them.",
      "builds": "tellz"},
     {"key": "logz", "built": True, "open_in": "logz", "target": "", "icon": "logz.png", "name": "LogZ", "emoji": "🪵", "needs": required_tier("logz"),
@@ -123,8 +123,8 @@ OCC_TABS = [
     # Built: FileZ is a mounted tab (every upload, with its storage), so this door opens it.
     {"key": "filez", "built": True, "open_in": "filez", "target": "", "icon": "filez.png", "name": "FileZ", "emoji": "📁", "needs": TIER_FREE,
      "desc": "Files and uploads.", "builds": "filez"},
-    {"key": "gitz", "built": False, "icon": "gitz.png", "name": "GitZ", "emoji": "🔀", "needs": required_tier("gitz"),
-     "desc": "Branches, commits and pushes — every one of them a TaskZ task.",
+    {"key": "gitz", "built": True, "open_in": "occ", "target": "occ-gitz", "icon": "gitz.png", "name": "GitZ", "emoji": "🔀", "needs": required_tier("gitz"),
+     "desc": "Local branches and commits over your files — every one a TaskZ task. No remote, no push.",
      "builds": "gitz"},
     {"key": "gamez", "built": True, "open_in": "gamez", "target": "", "icon": "gamez.png", "name": "GameZ", "emoji": "🎮", "needs": required_tier("occ_games"),
      "desc": "Games you built here, by genre.", "builds": "gamez"},

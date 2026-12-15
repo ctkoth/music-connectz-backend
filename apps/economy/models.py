@@ -9893,3 +9893,39 @@ class PartCredit(models.Model):
     class Meta:
         unique_together = ("owner", "app", "work", "part", "credited")
         ordering = ("-created_at",)
+
+
+class OccCommit(models.Model):
+    """A snapshot of one OCC project's files, kept so it can be put back.
+
+    GitZ here is local: branches and commits over the member's own OccFile
+    rows. There is no remote and no push, because a push needs somebody's
+    credentials and nothing here stores one.
+    """
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="occ_commits")
+    project = models.CharField(max_length=80, default="main")
+    branch = models.CharField(max_length=60, default="main")
+    message = models.CharField(max_length=200)
+    parent = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name="children")
+    snapshot = models.JSONField(default=dict)          # {path: content}
+    task = models.ForeignKey("OccTask", on_delete=models.SET_NULL, null=True, blank=True,
+                             related_name="commits")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [models.Index(fields=["user", "project", "branch"])]
+
+
+class OccGitHead(models.Model):
+    """Which branch a project is on."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="occ_git_heads")
+    project = models.CharField(max_length=80, default="main")
+    branch = models.CharField(max_length=60, default="main")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "project"],
+                                               name="occ_git_head_unique")]
