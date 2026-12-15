@@ -117,6 +117,28 @@ class PartCreditWorkView(APIView):
         return Response({"credits": [credit_dict(c, request.user) for c in rows], "note": NOTE})
 
 
+def credits_for_items(app, works, viewer=None):
+    """{work: [{username, part_name, role_label}]} for many works in ONE query: only confirmed credits, and never a member the viewer has
+    blocked or may not contact (so a credit cannot show a minor to an adult). Used by screens that SHOW who made something (BattleZ entries)."""
+    works = [str(w)[:60] for w in works]
+    if not works:
+        return {}
+    skip = blocked_user_ids(viewer) if viewer is not None and getattr(viewer, "is_authenticated", False) else set()
+    out, ok = {}, {}
+    signed = viewer is not None and getattr(viewer, "is_authenticated", False)
+    for c in PartCredit.objects.filter(app=app, work__in=works, status="accepted").select_related("credited").order_by("created_at"):
+        u = c.credited
+        if u.id in skip:
+            continue
+        if signed and u.id != viewer.id:
+            if u.id not in ok:
+                ok[u.id] = may_contact(viewer, u)       # once per person, however many entries they appear on
+            if not ok[u.id]:
+                continue
+        out.setdefault(c.work, []).append({"username": u.username, "part_name": c.part_name, "role": c.role, "role_label": ROLES.get(c.role, c.role)})
+    return out
+
+
 CREW_NOTE = ("These are the people who CONFIRMED a credit on your work. Adding one to a collab only puts them in the room: they still accept the deal, "
              "and no credit sets what anyone is paid. Amounts are yours to agree.")
 

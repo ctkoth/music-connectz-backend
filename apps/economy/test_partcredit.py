@@ -205,3 +205,31 @@ class Crew(Base):
         crew = self.c.get(f"{URL}crew/").json()["crew"]
         self.assertEqual(len(crew), 1)
         self.assertEqual(len(crew[0]["parts"]), 2)
+
+
+class BattleEntryCredits(Base):
+    def test_helper_is_one_query_and_confirmed_only(self):
+        self.c.post(URL, {"app": "battlez", "work": "7", "part": "e", "part_name": "Beat", "username": "sam", "role": "produced"}, format="json")
+        self.assertEqual(partcredit.credits_for_items("battlez", [7], self.me), {})
+        cid = self.s.get(URL).json()["waiting"][0]["id"]
+        self.s.post(f"{URL}{cid}/", {"accept": True}, format="json")
+        with self.assertNumQueries(4):     # the two block reads, the credits, and the one age check for sam (not one per entry)
+            got = partcredit.credits_for_items("battlez", [7, 8], self.me)
+        self.assertEqual(got["7"][0]["username"], "sam")
+        Block.objects.create(blocker=self.me, blocked=self.sam)
+        self.assertEqual(partcredit.credits_for_items("battlez", [7], self.me), {})
+
+
+class OnABattleEntry(Base):
+    def test_a_confirmed_credit_shows_on_the_entry_and_a_pending_one_does_not(self):
+        from apps.economy.models import Battle
+        host = User.objects.create_user(username="hostb", password="hunter2hunter2")
+        b = Battle.objects.create(host=host, title="16 bars")
+        e = self.c.post(f"/api/economy/battlez/{b.pk}/enter/", {"title": "mine", "media_type": "audio", "media_url": "https://x.test/a.mp3"}, format="json").json()["entry"]
+        self.c.post(URL, {"app": "battlez", "work": str(e["id"]), "part": "entry", "part_name": "Beat", "username": "sam", "role": "produced"}, format="json")
+        got = lambda: self.c.get(f"/api/economy/battlez/{b.pk}/").json()["entries"][0]["credits"]
+        self.assertEqual(got(), [])
+        cid = self.s.get(URL).json()["waiting"][0]["id"]
+        self.s.post(f"{URL}{cid}/", {"accept": True}, format="json")
+        self.assertEqual(got()[0]["username"], "sam")
+        self.assertEqual(got()[0]["role_label"], "produced it")

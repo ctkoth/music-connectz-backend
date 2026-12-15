@@ -59,7 +59,7 @@ def _media(d, prefix=""):
     }
 
 
-def entry_dict(e, request=None):
+def entry_dict(e, request=None, credits=None):
     user = getattr(request, "user", None)
     return {
         "id": e.id,
@@ -74,6 +74,8 @@ def entry_dict(e, request=None):
         "item_key": e.item_key,
         "rating": item_rating_median(e.item_key),
         "created_at": e.created_at.isoformat(),
+        # Who made it, as THEY confirmed (partcredit). Absent when nobody did: a credit the member did not answer is not shown.
+        "credits": (credits or {}).get(str(e.id), []),
     }
 
 
@@ -137,7 +139,9 @@ def battle_dict(b, request=None, with_entries=True, batched=None):
         entries = list(b.entries.select_related("user"))
         # Best-judged first — a battle with no leaderboard is just a thread.
         entries.sort(key=lambda e: (item_rating_median(e.item_key) or 0), reverse=True)
-        out["entries"] = [entry_dict(e, request) for e in entries]
+        from .partcredit import credits_for_items
+        creds = credits_for_items("battlez", [e.id for e in entries], getattr(request, "user", None))
+        out["entries"] = [entry_dict(e, request, creds) for e in entries]
     return out
 
 
