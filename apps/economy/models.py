@@ -7805,6 +7805,9 @@ class LilithTask(models.Model):
     # The member's own order among tasks that sit together (same list, project and heading). 0 is
     # "never moved"; a move renumbers the group, so ties settle on the first one (lilith_order).
     position = models.PositiveIntegerField(default=0)
+    # A task sits in an area directly only when it has no project; a project's tasks sit in the
+    # project's area (lilith_projects.apply_area).
+    area = models.ForeignKey("LilithArea", null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
     # An upgrade that costs real money (a mic, a plugin, studio time). BudgetZ says whether it is
     # affordable THIS month and Lilith may then bring it to Today; nothing is spent or reserved.
     cost_cents = models.PositiveIntegerField(default=0)

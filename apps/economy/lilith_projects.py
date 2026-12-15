@@ -69,6 +69,34 @@ def area_for(user, raw):
     return a
 
 
+IN_PROJECT = "A task in a project sits in the project's area. Move the project to another area, or take the task out of it."
+
+
+def apply_area(task, d, user):
+    """Wave 11: a task directly in an area. Returns a sentence when refused, else None; adds nothing
+    to `fields` itself (callers always save area with project)."""
+    if task.project_id:
+        task.area = None            # the project decides; a stale direct area is never kept
+        if d.get("area") not in (None, "", 0, "0") and "area" in d:
+            return IN_PROJECT
+        return None
+    if "area" in d:
+        try:
+            task.area = area_for(user, d["area"])
+        except ValueError as e:
+            return str(e)
+    return None
+
+
+def effective_area(task):
+    """(area id, area name, direct?) for a task row."""
+    if task.project_id and task.project.area_id:
+        return task.project.area_id, task.project.area.name, False
+    if task.area_id:
+        return task.area_id, task.area.name, True
+    return None, "", False
+
+
 def open_count(user):
     return LilithProject.objects.filter(user=user, done_at__isnull=True).count()
 
