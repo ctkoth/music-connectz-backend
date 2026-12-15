@@ -117,6 +117,35 @@ class PartCreditWorkView(APIView):
         return Response({"credits": [credit_dict(c, request.user) for c in rows], "note": NOTE})
 
 
+CREW_NOTE = ("These are the people who CONFIRMED a credit on your work. Adding one to a collab only puts them in the room: they still accept the deal, "
+             "and no credit sets what anyone is paid. Amounts are yours to agree.")
+
+
+def crew_for(owner, app, work):
+    """The members who confirmed a credit on this owner's work, one row each with the parts, minus anybody the owner may not contact. Read-only."""
+    blocked = blocked_user_ids(owner)
+    rows = PartCredit.objects.filter(owner=owner, app=app[:12], work=str(work)[:60], status="accepted").select_related("credited").order_by("created_at")
+    people = {}
+    for c in rows:
+        u = c.credited
+        if u.id in blocked or not may_contact(owner, u):
+            continue
+        people.setdefault(u.username, {"username": u.username, "parts": []})["parts"].append(
+            {"part": c.part, "part_name": c.part_name, "role": c.role, "role_label": ROLES.get(c.role, c.role)})
+    return list(people.values())
+
+
+class PartCreditCrewView(APIView):
+    """GET /partcredit/crew/<app>/<work>/ — who confirmed a credit on MY work, for starting a collab from it. Own work only: a work id is the
+    client's own string, so reading anyone else's credits by guessing one would be a way to learn who made what."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, app, work):
+        if app not in APPS:
+            return Response({"detail": "That kind of work can't carry credits."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"crew": crew_for(request.user, app, work), "note": CREW_NOTE})
+
+
 class PartCreditDetailView(APIView):
     """POST {accept: bool}: the credited member answers (and may change their mind). DELETE: the owner takes the credit off."""
     permission_classes = [IsAuthenticated]

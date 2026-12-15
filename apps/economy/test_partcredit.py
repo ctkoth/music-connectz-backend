@@ -158,3 +158,42 @@ class Moves_nothing(Base):
         self.credit()
         self.sam.delete()
         self.assertEqual(PartCredit.objects.count(), 0)
+
+
+class Crew(Base):
+    def url(self, work="ses1"):
+        return f"{URL}crew/dawz/{work}/"
+
+    def test_only_confirmed_credits_make_the_crew_and_naming_alone_does_not(self):
+        self.credit()
+        self.assertEqual(self.c.get(self.url()).json()["crew"], [])
+        cid = self.s.get(URL).json()["waiting"][0]["id"]
+        self.s.post(f"{URL}{cid}/", {"accept": True}, format="json")
+        crew = self.c.get(self.url()).json()["crew"]
+        self.assertEqual([p["username"] for p in crew], ["sam"])
+        self.assertEqual(crew[0]["parts"][0]["role_label"], "made it")
+
+    def test_a_declined_or_withdrawn_credit_leaves_the_crew(self):
+        self.credit()
+        cid = self.s.get(URL).json()["waiting"][0]["id"]
+        self.s.post(f"{URL}{cid}/", {"accept": True}, format="json")
+        self.s.post(f"{URL}{cid}/", {"accept": False}, format="json")
+        self.assertEqual(self.c.get(self.url()).json()["crew"], [])
+
+    def test_it_is_the_owners_own_work_only(self):
+        self.credit()
+        cid = self.s.get(URL).json()["waiting"][0]["id"]
+        self.s.post(f"{URL}{cid}/", {"accept": True}, format="json")
+        self.assertEqual(self.s.get(self.url()).json()["crew"], [], "the credited member is not the owner of that work")
+
+    def test_a_blocked_member_is_not_offered(self):
+        self.credit()
+        cid = self.s.get(URL).json()["waiting"][0]["id"]
+        self.s.post(f"{URL}{cid}/", {"accept": True}, format="json")
+        Block.objects.create(blocker=self.me, blocked=self.sam)
+        self.assertEqual(self.c.get(self.url()).json()["crew"], [])
+
+    def test_it_moves_nothing(self):
+        src = inspect.getsource(partcredit.crew_for) + inspect.getsource(partcredit.PartCreditCrewView)
+        for bad in ("spend_", "award_", "Transaction", ".save("):
+            self.assertNotIn(bad, src)
