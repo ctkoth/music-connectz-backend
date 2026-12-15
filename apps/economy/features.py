@@ -32,6 +32,10 @@ FEATURES = {
         "tier": TIER_PREMIUM, "label": "TellZ", "emoji": "🗣️",
         "blurb": "What you input — every prompt and post you made, across any app or all of them.",
     },
+    "incognito": {
+        "tier": TIER_PREMIUM, "label": "Incognito", "emoji": "🕶️",
+        "blurb": "Post without your name on it. Other members see \"Anonymous\"; the platform and its owner still know who wrote it.",
+    },
     "suggestionz": {
         "tier": TIER_PREMIUM, "label": "SuggestionZ", "emoji": "💭",
         "blurb": "Proposes tasks and explains what, why and how — you decide whether it runs.",

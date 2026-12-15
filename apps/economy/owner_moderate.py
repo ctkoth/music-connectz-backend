@@ -88,7 +88,7 @@ def _load(kind, rest):
             o = BoardPost.objects.select_related("user").filter(pk=int(rest)).first()
             return o, getattr(o, "user", None)
         if kind == "post":
-            o = Post.objects.select_related("author").filter(pk=int(rest)).first()
+            o = Post.everything.select_related("author").filter(pk=int(rest)).first()
             return o, getattr(o, "author", None)
     except (TypeError, ValueError):
         return None, None

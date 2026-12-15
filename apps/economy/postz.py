@@ -188,8 +188,11 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
     coach = coach_read_for(p, request.user)
     return {
         "id": p.id,
-        "author": p.author.username,
-        "author_mark": marks.get(p.author.username),
+        # An anonymous post carries no name for anybody, its author included:
+        # `mine` says whose it is. The screen draws "Anonymous" from the flag.
+        "author": "" if p.anonymous else p.author.username,
+        "anonymous": bool(p.anonymous),
+        "author_mark": None if p.anonymous else marks.get(p.author.username),
         "contributor_marks": {c["username"]: marks[c["username"]]
                               for c in (p.contributors or [])
                               if isinstance(c, dict) and c.get("username") in marks},
@@ -600,6 +603,15 @@ def create_post(user, d, keep_skills=()):
     title = str(d.get("title", "")).strip()[:160]
     if not title:
         return None, {}, ({"detail": "title required"}, status.HTTP_400_BAD_REQUEST)
+    # Incognito: refused before anything is charged, and stripped of everything
+    # that points back at the member (incognito.py says what and why).
+    anonymous = bool(d.get("anonymous"))
+    if anonymous:
+        from . import incognito
+        refused_anon = incognito.refusal(user)
+        if refused_anon:
+            return None, {}, (refused_anon, status.HTTP_403_FORBIDDEN)
+        d = incognito.strip(d)
     # A coach read posted WITH the song, and who may see it. Checked before
     # anything below is charged: a token that is not the member's own refuses
     # the whole post and costs nothing, and the read itself costs nothing extra
@@ -675,6 +687,7 @@ def create_post(user, d, keep_skills=()):
         skills_used=skills,
         allow_in_playlists=bool(d.get("allow_in_playlists", True)),
         gates=clean_gates(d.get("gates")),
+        anonymous=anonymous,
     )
     if is_submission:
         record_submission(user)
@@ -780,7 +793,10 @@ class PostCostView(APIView):
         skills = [s for s in (x.strip() for x in raw.split(",")) if s]
         total, lines = post_cost_cents(request.user, skills)
         w = wallet_for(request.user)
+        from . import incognito
         return Response({
+            "incognito": {"allowed": incognito.allowed(request.user), "note": incognito.NOTE,
+                          "needs": "premium"},
             "cost": {"resource": "energy", "amount": total},
             "lines": lines,
             "energy": w.energy,
@@ -911,15 +927,15 @@ class PostsView(APIView):
         # order (songmoods.py), and it is applied before the 300 cut so a narrow mood is not starved by it.
         mood = songmoods.wanted(request.query_params.get("mood"))
         by_mood = (lambda q: q.filter(moods__contains=songmoods.needle(mood))) if mood else (lambda q: q)
-        qs = by_mood(Post.objects.select_related("author", "author__membership").exclude(visibility="private")).order_by("-created_at")[:300]
+        qs = by_mood(Post.everything.select_related("author", "author__membership").exclude(visibility="private")).order_by("-created_at")[:300]
         # ?mine=1 — only my own posts, all of them rather than the newest 300
         # platform-wide. DistributeZ starts a release from one of YOUR posts,
         # and an older track must not fall out of reach because the platform
         # grew past it (the same bug CollabParticipant fixed for deals).
         if request.query_params.get("mine") in ("1", "true"):
-            qs = by_mood(Post.objects.select_related("author", "author__membership").filter(
+            qs = by_mood(Post.everything.select_related("author", "author__membership").filter(
                 author=request.user).exclude(visibility="private")).order_by("-created_at")[:500]
-        mine = by_mood(Post.objects.filter(author=request.user, visibility="private"))
+        mine = by_mood(Post.everything.filter(author=request.user, visibility="private"))
         # A collab post belongs to its contributors too, so a private one has
         # to reach them — `can_view_post` already allows it, but the query never
         # fetched it, and a post you may see that is never selected is invisible
@@ -1309,7 +1325,8 @@ class PostDeleteView(APIView):
     def delete(self, request, pk):
         from .models import notify
         from .views import is_owner
-        p = Post.objects.filter(pk=pk).select_related("author", "author__membership").first()
+        # Opt-in: an anonymous post can be deleted by its author (and by the owner).
+        p = Post.everything.filter(pk=pk).select_related("author", "author__membership").first()
         if not p:
             return Response({"detail": "post not found"}, status=status.HTTP_404_NOT_FOUND)
         mine = p.author_id == request.user.id
@@ -1324,7 +1341,7 @@ class PostDeleteView(APIView):
                    actor=request.user)
         p.delete()
         return Response({"deleted": True, "id": pk, "title": title,
-                         "author": author.username})
+                         "author": "" if p.anonymous else author.username})
 
     # Some clients can't send a body-less DELETE through their fetch wrapper.
     def post(self, request, pk):

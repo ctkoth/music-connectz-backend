@@ -1618,7 +1618,7 @@ def _posts_by_upload(user):
     is read out of each post's primary address and every album item's.
     """
     out = {}
-    for p in (Post.objects.filter(author=user).only("id", "media_url", "items", "visibility")
+    for p in (Post.everything.filter(author=user).only("id", "media_url", "items", "visibility")
               .order_by("created_at")[:2000]):
         urls = [p.media_url] + [i.get("url", "") for i in (p.items or []) if isinstance(i, dict)]
         for url in urls:

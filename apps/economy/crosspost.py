@@ -38,6 +38,11 @@ COACH_APPS = ("singz", "rapz")
 COACHABLE = ("audio", "video")
 
 
+def _whose(post):
+    """"@name's" for a post, or "an anonymous member's" for an Incognito one."""
+    return "an anonymous member's" if post.anonymous else f"@{post.author.username}'s"
+
+
 def _opus_covers(user, engine):
     from . import opusincluded
     return opusincluded.covers(user, engine)
@@ -103,7 +108,7 @@ def carry(post, media):
         "description": post.description or "",
         "genre": post.genre or "",
         "freestyle": bool(post.freestyle),
-        "author": post.author.username,
+        "author": "" if post.anonymous else post.author.username,
         "skills_used": post.skills_used or [],
         "audio_url": media.get("audio", ""),
         "video_url": media.get("video", ""),
@@ -328,7 +333,7 @@ def destinations_for(post, user, media, *, price=None, collabs=0, take_bytes=Non
             "radar": not mine,
             "what": (f"Send this {take or 'take'} to the {p['coach']} — scored out of 10 on {dims}, "
                      "with what worked, what to fix and one drill." if mine else
-                     f"Hear what the {p['coach']} makes of @{post.author.username}'s {take or 'take'} — "
+                     f"Hear what the {p['coach']} makes of {_whose(post)} {take or 'take'} — "
                      f"scored out of 10 on {dims}, and what it does well. For you to see: nothing "
                      "is written on their post or counted as yours."),
             "needs": coach_needs,
@@ -502,7 +507,7 @@ def _soundcloud_coach_door(app_key, profile, post, mine, price, dims):
             "label": f"📡 Radar read in {profile['label']}",
             "radar": True,
             "what": (f"{SOUNDCLOUD_NO_AUDIO}."),
-            "needs": [f"the audio file — only @{post.author.username} has one to give. "
+            "needs": [f"the audio file — only {'the author' if post.anonymous else '@' + post.author.username} has one to give. "
                       "SoundCloud serves a player, never the file"],
         })
     return row

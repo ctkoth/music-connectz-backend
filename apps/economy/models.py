@@ -1855,6 +1855,22 @@ def heard_enough_required(post):
     return False
 
 
+class VisiblePostManager(models.Manager):
+    """`Post.objects`: every post EXCEPT anonymous ones.
+
+    Incognito fails CLOSED. About 120 places query posts and about 110 read an
+    author; auditing each to learn whether it would name the author of an
+    anonymous post is a claim nobody can keep true as code is added. So an
+    anonymous post is simply not in `Post.objects`, and a path nobody thought
+    about cannot show it. The few places that must (the feed, rating and
+    commenting, the author deleting their own, the owner moderating) opt in with
+    `Post.everything` and mask the author themselves. `test_incognito` lists
+    those places and fails if a new one appears unlisted.
+    """
+    def get_queryset(self):
+        return super().get_queryset().filter(anonymous=False)
+
+
 class Post(models.Model):
     """A member post. Visibility gates who sees it; restricted posts reward the
     author 300 SpinAZ per valid join from a distinct non-author visitor."""
@@ -1940,6 +1956,13 @@ class Post(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     edit_history = models.JSONField(default=list, blank=True)  # [{title, description, at}] prior versions
+    # Incognito (incognito.py): shown to other members without the author.
+    # The server still knows who wrote it — moderation and account deletion
+    # need that — and the owner can act on it. Never part of `Post.objects`.
+    anonymous = models.BooleanField(default=False, db_index=True)
+
+    objects = VisiblePostManager()
+    everything = models.Manager()
 
     class Meta:
         ordering = ("-created_at",)

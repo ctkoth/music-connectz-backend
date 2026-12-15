@@ -800,7 +800,19 @@ def _post_author_id(item):
     if not str(item or "").startswith("post:"):
         return None
     try:
-        return (Post.objects.filter(pk=int(str(item).split(":", 1)[1]))
+        return (Post.everything.filter(pk=int(str(item).split(":", 1)[1]))
+                .values_list("author_id", flat=True).first())
+    except (ValueError, IndexError):
+        return None
+
+
+def _anon_author_id(item):
+    """The author's id when `item` is an ANONYMOUS post, else None. Their own
+    comments on it read as Anonymous, and nobody is shown as a fan of them."""
+    if not str(item or "").startswith("post:"):
+        return None
+    try:
+        return (Post.everything.filter(pk=int(str(item).split(":", 1)[1]), anonymous=True)
                 .values_list("author_id", flat=True).first())
     except (ValueError, IndexError):
         return None
@@ -868,7 +880,7 @@ def share_for(item):
     who = "Anyone with the link can open it."
     if kind == "post":
         try:
-            vis = Post.objects.filter(pk=int(ref)).values_list("visibility", flat=True).first()
+            vis = Post.everything.filter(pk=int(ref)).values_list("visibility", flat=True).first()
         except ValueError:
             return None
         if vis == "private":
@@ -947,7 +959,7 @@ class SocialView(APIView):
         own = False
         if item.startswith("post:"):
             try:
-                own = Post.objects.filter(pk=int(item.split(":", 1)[1]), author_id=user.id).exists()
+                own = Post.everything.filter(pk=int(item.split(":", 1)[1]), author_id=user.id).exists()
             except ValueError:
                 pass
         today = timezone.now() - timedelta(hours=24)
@@ -980,14 +992,15 @@ class SocialView(APIView):
         # see them. Their comments pin first — the one perk the status carries,
         # and attention is what a fan wants from an artist anyway.
         from .superfanz import top_ids
-        fans = top_ids(author_id, request.user) if author_id else set()
+        anon_id = _anon_author_id(item)
+        fans = top_ids(author_id, request.user) if author_id and not anon_id else set()
         # Two queries for the whole list rather than two per comment. A
         # hundred comments must not be two hundred lookups on a feed read,
         # which is the rule the feed's own query-count test already holds.
         karma = karmaz.karma_map(ids)
         my_votes = karmaz.my_votes(request.user, ids)
         comments = [
-            {"id": c.id, "user": c.user.username, "body": c.body, "at": c.created_at.isoformat(),
+            {"id": c.id, "user": "Anonymous" if anon_id and c.user_id == anon_id else c.user.username, "body": c.body, "at": c.created_at.isoformat(),
              "edited_at": c.edited_at.isoformat() if c.edited_at else None,
              # An owner's moderation edit is shown as having happened, never with the text it replaced.
              "edit_history": public_history(c.edit_history),
@@ -1047,7 +1060,7 @@ class SocialView(APIView):
         if not item.startswith("post:"):
             return []
         try:
-            post = Post.objects.select_related("author").get(pk=int(item.split(":", 1)[1]))
+            post = Post.everything.select_related("author").get(pk=int(item.split(":", 1)[1]))
         except (ValueError, Post.DoesNotExist):
             return []
         return apply_post_rating(rater, post, score)
@@ -1062,7 +1075,7 @@ class SocialView(APIView):
         if not item.startswith("post:"):
             return
         try:
-            post = Post.objects.select_related("author").get(pk=int(item.split(":", 1)[1]))
+            post = Post.everything.select_related("author").get(pk=int(item.split(":", 1)[1]))
         except (ValueError, Post.DoesNotExist):
             return
         notify(post.author, kind, text, actor=actor, item_id=item)
@@ -1081,7 +1094,7 @@ class SocialView(APIView):
             label = spec["label"]
         elif item.startswith("post:"):
             try:
-                post = Post.objects.select_related("author").get(pk=int(item.split(":", 1)[1]))
+                post = Post.everything.select_related("author").get(pk=int(item.split(":", 1)[1]))
             except (ValueError, Post.DoesNotExist):
                 return Response({"detail": "That isn't here any more."}, status=status.HTTP_404_NOT_FOUND)
             if not can_view_post(post, request.user):
@@ -1241,7 +1254,7 @@ class SocialView(APIView):
                             # name unbound and answered 500.
                             from .models import collaboration_multiplier, check_post_progression
                             post_id = item.split(":")[1]
-                            post = Post.objects.get(id=post_id)
+                            post = Post.everything.get(id=post_id)
                             post_author = post.author
                             collab_mult = collaboration_multiplier(post)
                             # Check if this rating unlocks BattleZ or CollabZ

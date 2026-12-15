@@ -4784,3 +4784,40 @@ Things' "after completion" and "end repeat", the two gaps wave 2 listed.
 - **A label and nothing else**: free, pays nothing, ticks nothing, moves no list. Deleting an area keeps the task (SET_NULL). Another member's or a junk area is "No such area." (400).
 - `_task_dict` reads `project__area` and `area` in the board's one query (`select_related`), so the board costs the same however many tasks have one.
 - Not built: ordering projects and areas (they sort by name), priority (Things has none, so it is not "against Things").
+
+## Incognito: an anonymous post fails CLOSED, and the crawl test is what keeps it true
+
+`apps/economy/incognito.py`, `Post.anonymous` (migration 0307), feature `incognito` (Premium). Other members see "Anonymous"; the
+server, moderation and the owner still know the author. It is anonymity from members, not from the platform, and the screen says so.
+
+- **`Post.objects` EXCLUDES anonymous posts** (`VisiblePostManager`); `Post.everything` does not. About 120 places query posts and
+  110 read an author, and nobody can keep an audit of that true as code is added, so the default is "not there". A path nobody
+  thought about (a share card, a sweep, a search, an export, royalties, a profile's post list) simply cannot see one. Forward
+  foreign keys (`comment.post`) use the base manager and still resolve it, so check any new code that walks from another row to a post.
+- **The opt-ins are few and listed**: the feed (author masked), delete by the author or owner, rating/commenting/reacting in
+  `social.py` (the author's own comments read "Anonymous", and nobody is shown as their fan), owner moderation, and the author's own
+  storage count. `test_incognito.OPT_INS` names the files; the test fails if another file uses `Post.everything`.
+- **`test_no_route_serves_the_post_beside_its_author` crawls every GET route as another member** (ids and usernames filled in) and
+  fails if the post's title appears in a response that also holds the author's name. Its first run found a real leak: a card's
+  `destinations` ("Radar read of @author", `carry.author`). Add a route that can serve a post and the crawl covers it.
+- **It carries nothing that points back**: `incognito.strip` removes skills (a skill's rating is the member's), coach read (its
+  share card names them), derived-from, price, gates and playlist consent, and turns a members-only-join into public. No
+  contributors, so no credits, royalties, or promotion. No edit afterwards (delete and repost).
+- **Limits the member is told before the press** (`NOTE`): what they write can name them, a media file's own name is theirs, and
+  posting time can be correlated. Not covered: the per-tab and "everywhere" modes the listing mentions. This is per post.
+- Deleting an account still cascades its anonymous posts (a foreign-key cascade does not go through the manager).
+
+## Two-factor sign-in, and the labels that said "not built"
+
+`apps/accounts/twofactor.py`, `TwoFactor`, `/api/auth/two-factor/`: opt-in TOTP (RFC 6238) for the PASSWORD sign-in; Google/Apple
+sign-in rely on the provider. A code works once (`last_step`), eight recovery codes are stored hashed and shown once, disabling needs the
+password and a code, and a correct password does not clear the failure bucket while 2FA is on (so codes cannot be guessed past the limit).
+Mood, InfernoZ, BoardZ and PickConnectZ were flagged "not built" in `logicz.py` / `occ_spec.py` while mounted: a stale flag tells members
+not to look for a feature that is there (`test_logicz_truth.StaleFlagsTests`).
+
+## OCC's last tabs (`occ_more.py`)
+
+Code editor (`occ/files/`), Output / Console (`occ/console/`), Search (`occ/search/`), TellZ (`occ/tellz/`, Premium) and GitZ
+(`occ/gitz/`, StatZ). All own rows only. The editor refuses a NEW file past the tier's count and keeps every existing one. **GitZ is local:
+branches and commits over a project's files, each also an `OccTask`; there is no remote and no push**, because a push needs somebody's credentials
+and nothing here stores one. Switching branch refuses to overwrite uncommitted changes unless `force`.
