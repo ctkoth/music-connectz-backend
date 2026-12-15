@@ -835,6 +835,7 @@ def _task_dict(t, progress=None):
         "repeat_last": _W.ended(t) if not t.done_at else False,
         "project": t.project_id, "project_name": t.project.name if t.project_id else "",
         "heading": t.heading_id, "heading_name": t.heading.name if t.heading_id else "",
+        "position": t.position,
         "remind": t.remind, "remind_hour": t.remind_hour if t.remind_hour is not None else _R.DEFAULT_HOUR,
         "remind_day": (_R.target_day(t).isoformat() if t.remind and _R.target_day(t) else None),
         **_check_summary(t),
@@ -1113,6 +1114,9 @@ class LilithTaskDetailView(APIView):
         if not t:
             return Response({"detail": "No such task."}, status=404)
         d = request.data
+        if "move" in d:
+            from . import lilith_order
+            return lilith_order.move(request.user, t, d["move"])
         fields = []
         if "title" in d and str(d["title"]).strip():
             t.title = str(d["title"]).strip()[:140]

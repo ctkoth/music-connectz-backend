@@ -7802,6 +7802,9 @@ class LilithTask(models.Model):
     project = models.ForeignKey("LilithProject", null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
     # Wave 7: the section of the project it sits under. Deleting the heading keeps the task; leaving the project clears it.
     heading = models.ForeignKey("LilithHeading", null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
+    # The member's own order among tasks that sit together (same list, project and heading). 0 is
+    # "never moved"; a move renumbers the group, so ties settle on the first one (lilith_order).
+    position = models.PositiveIntegerField(default=0)
     # An upgrade that costs real money (a mic, a plugin, studio time). BudgetZ says whether it is
     # affordable THIS month and Lilith may then bring it to Today; nothing is spent or reserved.
     cost_cents = models.PositiveIntegerField(default=0)

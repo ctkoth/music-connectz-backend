@@ -4766,3 +4766,12 @@ Things' "after completion" and "end repeat", the two gaps wave 2 listed.
 ## Lilith wave 9: headings can be reordered — one step at a time, and the order is the member's (against Things)
 
 `lilith_projects.py`, no migration (`LilithHeading.position` already existed and ordered every read). `PATCH lilith/headings/<id>/ {"move": "up" | "down"}` swaps a heading with its neighbour and renumbers the project's headings 0..n-1, so ties from older rows are settled by the first move. A move at an edge changes nothing and still answers 200 with the list; anything but up or down is a 400; another member's heading is a 404. A label only: free, pays nothing, touches no task. Not built: ordering tasks within a project or a heading, ordering projects and areas (they sort by name and open-first), priority.
+
+## Lilith wave 10: tasks in a project can be put in your own order (against Things)
+
+`lilith_order.py`, `LilithTask.position` (migration 0304, additive, default 0), `PATCH lilith/tasks/<id>/ {"move": "up" | "down"}` answers `{order: [ids]}`, and `position` rides every task row.
+
+- **A label and nothing else**: free, pays nothing, ticks nothing, never moves a task to another list, project or heading.
+- **A move swaps with the neighbour in its GROUP** (same list, project and heading, open, not in the Trash) and renumbers the group 0..n-1. An edge move is a no-op that still answers 200; junk is a 400 ("Move a task up or down."); a finished or trashed task is a 400; another member's task is a 404.
+- **Never-moved rows (all 0) fall back to the board's own order** (`done_at, due, -created_at`, then id), so the first move acts on the rows exactly as the member sees them. The first draft tied on id and a move on a screen showing newest-first jumped rows (found by driving it, now a test).
+- Not built: ordering projects and areas (they sort by name), tasks placed directly in an area, priority.
