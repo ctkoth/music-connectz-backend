@@ -7718,9 +7718,20 @@ SOURCES = (("self", "Typed by the member"),
 #
 # The task manager's columns. The reward RULES — what pays what, and the
 # caps that stop it being a faucet — are in apps/economy/lilith_taskz.py.
+class LilithArea(models.Model):
+    """A named area of life above projects (lilith_projects.py, wave 8). A label only: pays nothing, moves nothing."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lilith_areas")
+    name = models.CharField(max_length=60)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "id")
+
+
 class LilithProject(models.Model):
     """A named group of tasks (lilith_projects.py). A container only: it pays nothing, ticks nothing and never moves a task."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lilith_projects")
+    area = models.ForeignKey("LilithArea", null=True, blank=True, on_delete=models.SET_NULL, related_name="projects")
     name = models.CharField(max_length=60)
     note = models.CharField(max_length=500, blank=True, default="")
     done_at = models.DateTimeField(null=True, blank=True)

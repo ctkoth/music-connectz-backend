@@ -4753,3 +4753,12 @@ Things' "after completion" and "end repeat", the two gaps wave 2 listed.
 - **Deleting a heading keeps its tasks** (SET_NULL: they fall back under the project); deleting a project takes its headings and keeps the tasks. A repeat's copy stays under the heading.
 - On create a heading is read only together with a `project`; a heading alone is ignored there (PATCH reads it against the task's own project).
 - Not built: reordering headings (they sit in the order they were made), ordering tasks within a project, areas above projects, priority.
+
+## Lilith wave 8: areas above projects — a label, on the same rung, and nothing is taken back (against Things)
+
+`lilith_projects.py`, `LilithArea` + `LilithProject.area` (migration 0303, additive, SET_NULL), `POST lilith/areas/`, `PATCH/DELETE lilith/areas/<id>/`, `area` on project create and PATCH, `areas`, `areas_note` and `areas_limit` on the projects read, `limits.areas` on the board.
+
+- **A label and nothing else**: pays nothing, ticks nothing, moves no task. Deleting an area keeps every project and task in it.
+- **How many is the rung** (Free 3, Premium 6, StatZ 12, owner unlimited; LadderZ row `lilith_areas`, same constants as projects). Only a NEW area is refused (402); a member over the number keeps all of them and can rename and delete.
+- **A project is in at most one of the member's own areas.** A foreign, missing or junk id is one sentence ("No such area."); another member's area is a 404 to edit, so ids cannot be probed. Blank clears it.
+- Not built: tasks directly in an area (without a project), ordering of areas (they sort by name), reordering headings, ordering tasks within a project, priority.

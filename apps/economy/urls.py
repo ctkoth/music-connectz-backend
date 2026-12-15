@@ -53,7 +53,7 @@ from .lilith_taskz import (LilithBoardView, LilithBudgetView, LilithGoAheadView,
                            LilithTaskCompleteView, LilithTaskDetailView,
                            LilithTaskListView)
 from .lilith_checklist import LilithCheckItemView, LilithCheckListView
-from .lilith_projects import (LilithHeadingDetailView, LilithHeadingListView, LilithProjectDetailView,
+from .lilith_projects import (LilithAreaDetailView, LilithAreaListView, LilithHeadingDetailView, LilithHeadingListView, LilithProjectDetailView,
                               LilithProjectListView)
 from .lilith_tags import LilithTagCreateView, LilithTagDetailView, LilithTagListView
 from .karmaz import KarmaRewardsView
@@ -754,6 +754,8 @@ urlpatterns = [
     path("lilith/projects/", LilithProjectListView.as_view(), name="economy-lilith-projects"),
     path("lilith/projects/<int:pk>/", LilithProjectDetailView.as_view(), name="economy-lilith-project"),
     path("lilith/projects/<int:pk>/headings/", LilithHeadingListView.as_view(), name="economy-lilith-headings"),
+    path("lilith/areas/", LilithAreaListView.as_view(), name="economy-lilith-areas"),
+    path("lilith/areas/<int:pk>/", LilithAreaDetailView.as_view(), name="economy-lilith-area"),
     path("lilith/headings/<int:pk>/", LilithHeadingDetailView.as_view(), name="economy-lilith-heading"),
     path("lilith/trash/", LilithTrashView.as_view(), name="economy-lilith-trash"),
     path("lilith/tasks/<int:task_id>/", LilithTaskDetailView.as_view(),

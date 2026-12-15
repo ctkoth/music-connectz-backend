@@ -15,6 +15,10 @@
     project, the engine's bound like checklist lines (volume inside one project, not a count of things on the rung).
     Deleting a heading keeps its tasks (they fall back under the project); a task that leaves a project, or moves to
     another, leaves its heading too, and a heading of another project (or another member) is one sentence, "No such heading."
+  * **Areas (wave 8)** are named areas of life above projects ("Work", "Health"). A label and nothing else: pays nothing,
+    ticks nothing, moves no task. How many is the rung (Free 3, Premium 6, StatZ 12, owner unlimited); only a NEW area is
+    refused. A project is in at most one of the member's own areas ("No such area." otherwise); deleting an area keeps
+    every project and task in it.
 """
 from django.utils import timezone
 from rest_framework import status
@@ -22,7 +26,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import LilithHeading, LilithProject, LilithTask, membership_for
+from .models import LilithArea, LilithHeading, LilithProject, LilithTask, membership_for
 
 LIMITS = {"free": 3, "premium": 6, "statz": 12}
 NAME_MAX = 60
@@ -31,11 +35,38 @@ NOTE = ("A project is a name for a group of tasks. It pays nothing and moves not
 NOT_YOURS = "No such project."
 NOT_HEADING = "No such heading."
 MAX_HEADINGS = 12
+NOT_AREA = "No such area."
+AREA_NOTE = ("An area is a part of your life that projects belong to, like Work or Health. It pays nothing and moves "
+             "nothing; deleting one keeps every project and task in it.")
 HEADING_NOTE = ("A heading is a section inside a project. It pays nothing and moves nothing; deleting one keeps its tasks.")
 
 
 def limit_for(tier):
     return LIMITS.get((tier or "free").lower())
+
+
+def area_count(user):
+    return LilithArea.objects.filter(user=user).count()
+
+
+def area_full(user, tier):
+    cap = limit_for(tier)
+    if cap is not None and area_count(user) >= cap:
+        return (f"{cap} areas is the most your plan keeps. Every one you have stays; delete one to make room.")
+    return None
+
+
+def area_for(user, raw):
+    if raw in (None, "", 0, "0"):
+        return None
+    try:
+        pk = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(NOT_AREA)
+    a = LilithArea.objects.filter(pk=pk, user=user).first()
+    if not a:
+        raise ValueError(NOT_AREA)
+    return a
 
 
 def open_count(user):
@@ -115,7 +146,7 @@ def project_dict(p, counts=None, headings=None, hc=None):
     done, total = (counts or {}).get(p.pk, (0, 0))
     return {"headings": [heading_dict(h, hc) for h in (headings or {}).get(p.pk, [])],
             "headings_note": HEADING_NOTE, "headings_max": MAX_HEADINGS,
-            "id": p.pk, "name": p.name, "note": p.note, "done": bool(p.done_at),
+            "id": p.pk, "area": p.area_id, "name": p.name, "note": p.note, "done": bool(p.done_at),
             "done_at": p.done_at.isoformat() if p.done_at else None,
             "tasks_done": done, "tasks_total": total}
 
@@ -127,11 +158,15 @@ def serve(user, tier):
     for h in LilithHeading.objects.filter(user=user):
         heads.setdefault(h.project_id, []).append(h)
     return {"projects": [project_dict(p, counts, heads, hc) for p in LilithProject.objects.filter(user=user)],
+            "areas": [{"id": a.pk, "name": a.name} for a in LilithArea.objects.filter(user=user)],
+            "areas_note": AREA_NOTE, "areas_limit": limit_for(tier),
             "limit": limit_for(tier), "open": open_count(user), "note": NOTE}
 
 
-def _clean(d, p=None):
+def _clean(d, p=None, user=None):
     out = {}
+    if "area" in d and user is not None:
+        out["area"] = area_for(user, d.get("area"))
     if "name" in d or p is None:
         name = " ".join(str(d.get("name") or "").split())[:NAME_MAX]
         if not name:
@@ -211,7 +246,7 @@ class LilithProjectListView(APIView):
     def post(self, request):
         tier = membership_for(request.user).tier
         try:
-            data = _clean(request.data)
+            data = _clean(request.data, None, request.user)
         except ValueError as e:
             return Response({"detail": str(e)}, status=400)
         why = full(request.user, tier)
@@ -234,7 +269,7 @@ class LilithProjectDetailView(APIView):
             return Response({"detail": NOT_YOURS}, status=404)
         d = request.data
         try:
-            data = _clean(d, p)
+            data = _clean(d, p, request.user)
         except ValueError as e:
             return Response({"detail": str(e)}, status=400)
         for k, v in data.items():
@@ -256,4 +291,50 @@ class LilithProjectDetailView(APIView):
         if not p:
             return Response({"detail": NOT_YOURS}, status=404)
         p.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _area_name(d):
+    name = " ".join(str(d.get("name") or "").split())[:NAME_MAX]
+    if not name:
+        raise ValueError("An area needs a name.")
+    return name
+
+
+class LilithAreaListView(APIView):
+    """POST /api/economy/lilith/areas/ — make an area. The plan's count refuses only a NEW one."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        try:
+            name = _area_name(request.data)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=400)
+        why = area_full(request.user, membership_for(request.user).tier)
+        if why:
+            return Response({"detail": why, "at_limit": True}, status=status.HTTP_402_PAYMENT_REQUIRED)
+        a = LilithArea.objects.create(user=request.user, name=name)
+        return Response({"id": a.pk, "name": a.name}, status=status.HTTP_201_CREATED)
+
+
+class LilithAreaDetailView(APIView):
+    """PATCH / DELETE /api/economy/lilith/areas/<id>/ — rename; delete keeps the projects."""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        a = LilithArea.objects.filter(pk=pk, user=request.user).first()
+        if not a:
+            return Response({"detail": NOT_AREA}, status=404)
+        try:
+            a.name = _area_name(request.data)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=400)
+        a.save(update_fields=["name"])
+        return Response({"id": a.pk, "name": a.name})
+
+    def delete(self, request, pk):
+        a = LilithArea.objects.filter(pk=pk, user=request.user).first()
+        if not a:
+            return Response({"detail": NOT_AREA}, status=404)
+        a.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

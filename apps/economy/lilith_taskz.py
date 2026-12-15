@@ -175,6 +175,8 @@ def tier_limits(tier):
         "reminders": _remind_limit(t),
         # Open projects at once: the rung (lilith_projects.py). Only a NEW project is refused.
         "projects": _project_limit(t),
+        # Areas above projects: the same rung (lilith_projects.py). Only a NEW area is refused.
+        "areas": _project_limit(t),
 
         # These five were `t == "statz"` — five booleans directly under a
         # docstring promising a ladder of how many and how clever, "never
