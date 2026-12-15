@@ -121,17 +121,21 @@ CREW_NOTE = ("These are the people who CONFIRMED a credit on your work. Adding o
              "and no credit sets what anyone is paid. Amounts are yours to agree.")
 
 
-def crew_for(owner, app, work):
-    """The members who confirmed a credit on this owner's work, one row each with the parts, minus anybody the owner may not contact. Read-only."""
+def crew_for(owner, app=None, work=None):
+    """The members who confirmed a credit on this owner's work (one work, or every work when none is named), one row each with the parts, minus
+    anybody the owner may not contact. Read-only. Newest first and bounded, so a long history cannot make this a big read."""
     blocked = blocked_user_ids(owner)
-    rows = PartCredit.objects.filter(owner=owner, app=app[:12], work=str(work)[:60], status="accepted").select_related("credited").order_by("created_at")
+    rows = PartCredit.objects.filter(owner=owner, status="accepted")
+    if app:
+        rows = rows.filter(app=app[:12], work=str(work or "")[:60])
+    rows = rows.select_related("credited").order_by("-decided_at", "-created_at")[:200]
     people = {}
     for c in rows:
         u = c.credited
         if u.id in blocked or not may_contact(owner, u):
             continue
         people.setdefault(u.username, {"username": u.username, "parts": []})["parts"].append(
-            {"part": c.part, "part_name": c.part_name, "role": c.role, "role_label": ROLES.get(c.role, c.role)})
+            {"part": c.part, "part_name": c.part_name, "role": c.role, "role_label": ROLES.get(c.role, c.role), "app": c.app, "app_label": APPS.get(c.app, c.app)})
     return list(people.values())
 
 
@@ -140,8 +144,8 @@ class PartCreditCrewView(APIView):
     client's own string, so reading anyone else's credits by guessing one would be a way to learn who made what."""
     permission_classes = [IsAuthenticated]
 
-    def get(self, request, app, work):
-        if app not in APPS:
+    def get(self, request, app=None, work=None):
+        if app is not None and app not in APPS:
             return Response({"detail": "That kind of work can't carry credits."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"crew": crew_for(request.user, app, work), "note": CREW_NOTE})
 

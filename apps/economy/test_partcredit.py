@@ -197,3 +197,11 @@ class Crew(Base):
         src = inspect.getsource(partcredit.crew_for) + inspect.getsource(partcredit.PartCreditCrewView)
         for bad in ("spend_", "award_", "Transaction", ".save("):
             self.assertNotIn(bad, src)
+
+    def test_without_a_work_it_is_every_work_of_mine_once_per_person(self):
+        self.credit(part="a"); self.credit(part="b", work="ses2")
+        for c in self.s.get(URL).json()["waiting"]:
+            self.s.post(f"{URL}{c['id']}/", {"accept": True}, format="json")
+        crew = self.c.get(f"{URL}crew/").json()["crew"]
+        self.assertEqual(len(crew), 1)
+        self.assertEqual(len(crew[0]["parts"]), 2)

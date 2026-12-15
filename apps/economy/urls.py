@@ -682,6 +682,7 @@ urlpatterns = [
     path("journalz/prompts/", JournalPromptsView.as_view(), name="economy-journalz-prompts"),
     path("partcredit/", PartCreditsView.as_view(), name="economy-partcredit"),
     path("partcredit/work/<str:app>/<str:work>/", PartCreditWorkView.as_view(), name="economy-partcredit-work"),
+    path("partcredit/crew/", PartCreditCrewView.as_view(), name="economy-partcredit-crew-all"),
     path("partcredit/crew/<str:app>/<str:work>/", PartCreditCrewView.as_view(), name="economy-partcredit-crew"),
     path("partcredit/<int:pk>/", PartCreditDetailView.as_view(), name="economy-partcredit-detail"),
     path("journalz/templates/", JournalTemplatesView.as_view(), name="economy-journalz-templates"),
