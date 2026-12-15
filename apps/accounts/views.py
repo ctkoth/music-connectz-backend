@@ -412,6 +412,20 @@ class LoginView(APIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         user = serializer.validated_data["user"]
+        # Two-factor (twofactor.py): the password alone is not enough once a member turned it on. A missing code is a
+        # prompt, not a failure; a wrong one counts like a wrong password, and a right password must NOT clear the
+        # account's failure bucket here or someone who knew it could guess codes for free.
+        from . import twofactor
+        if twofactor.is_on(user):
+            code = (request.data or {}).get("code", "")
+            if not str(code).strip():
+                return Response({"two_factor_required": True,
+                                 "detail": "Enter the six-digit code from your authenticator app (or a recovery code)."},
+                                status=status.HTTP_403_FORBIDDEN)
+            if not twofactor.check(user, code):
+                note_login_failure(request, identifier)
+                return Response({"two_factor_required": True, "detail": "That code didn't work. Try the next one, or use a recovery code."},
+                                status=status.HTTP_400_BAD_REQUEST)
         note_login_success(request, identifier)
         _note_seen(user, request)
         tokens = issue_tokens(user)
@@ -1033,3 +1047,37 @@ class UsersView(APIView):
         except CancelFailed as exc:
             return Response({"detail": exc.detail}, status=status.HTTP_502_BAD_GATEWAY)
         return Response({"deleted": username}, status=status.HTTP_200_OK)
+
+
+class TwoFactorView(APIView):
+    """GET status; POST {action: setup | enable | disable}. Free at every tier (a safety control is never gated)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from . import twofactor
+        return Response(twofactor.status(request.user))
+
+    def post(self, request):
+        from . import twofactor
+        d = request.data or {}
+        action = d.get("action")
+        user = request.user
+        if action == "setup":
+            out = twofactor.begin(user)
+            if out is None:
+                return Response({"detail": "Two-factor sign-in is already on. Turn it off first to set it up again."}, status=400)
+            return Response(out)
+        if action == "enable":
+            codes = twofactor.enable(user, d.get("code"))
+            if codes is None:
+                return Response({"detail": "That code didn't match. Check the app is showing this account and try the next code."}, status=400)
+            return Response({**twofactor.status(user), "recovery_codes": codes,
+                             "recovery_note": "Shown once. Save them somewhere safe: each works once."})
+        if action == "disable":
+            if not user.check_password(str(d.get("password") or "")):
+                return Response({"detail": "That password is not right."}, status=400)
+            if not twofactor.check(user, d.get("code")):
+                return Response({"detail": "Enter a current code from your app, or a recovery code."}, status=400)
+            twofactor.disable(user)
+            return Response(twofactor.status(user))
+        return Response({"detail": "action must be setup, enable or disable."}, status=400)

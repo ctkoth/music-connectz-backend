@@ -118,7 +118,7 @@ OCC_TABS = [
     {"key": "logz", "built": True, "open_in": "logz", "target": "", "icon": "logz.png", "name": "LogZ", "emoji": "🪵", "needs": required_tier("logz"),
      "desc": "What was DONE, by day, week, month or a range you pick.",
      "builds": "logz"},
-    {"key": "pickconnectz", "built": False, "icon": "pickconz.png", "name": "Pick ConnectZ", "emoji": "📌", "needs": TIER_FREE,
+    {"key": "pickconnectz", "built": True, "open_in": "toolz", "target": "", "icon": "pickconz.png", "name": "Pick ConnectZ", "emoji": "📌", "needs": TIER_FREE,
      "desc": "Pin your favourites to the footer.", "builds": "pickconnectz"},
     # Built: FileZ is a mounted tab (every upload, with its storage), so this door opens it.
     {"key": "filez", "built": True, "open_in": "filez", "target": "", "icon": "filez.png", "name": "FileZ", "emoji": "📁", "needs": TIER_FREE,

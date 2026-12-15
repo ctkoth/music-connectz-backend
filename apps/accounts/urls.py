@@ -3,7 +3,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from .passwords import ForgotPasswordView, ResetPasswordView
 from .views import (LoginView, MeView, OAuthConfigView, OAuthLinkView,
-                    OAuthLoginView, OnboardCompleteView, ReferralsView,
+                    OAuthLoginView, OnboardCompleteView, ReferralsView, TwoFactorView,
                     RegisterView, UsernameAvailabilityView, UsersView)
 
 urlpatterns = [
@@ -11,6 +11,7 @@ urlpatterns = [
     path("login/", LoginView.as_view(), name="auth-login"),
     path("password/forgot/", ForgotPasswordView.as_view(), name="auth-password-forgot"),
     path("password/reset/", ResetPasswordView.as_view(), name="auth-password-reset"),
+    path("two-factor/", TwoFactorView.as_view(), name="auth-two-factor"),
     path("me/", MeView.as_view(), name="auth-me"),
     path("refresh/", TokenRefreshView.as_view(), name="auth-refresh"),
     path("oauth-config/", OAuthConfigView.as_view(), name="auth-oauth-config"),

@@ -140,8 +140,18 @@ class ABuiltAppNamesItsDoorTests(TestCase):
         extra = {"vybez", "profilez", "soundcloudengagementz",
                  "sentenceconnectz", "instrumentalconnectz", "mixconnectz",
                  "videoconnectz", "facez", "voicez", "lookmaxz", "imageconnectz",
-                 "mangaz", "animeconnectz", "animez"}   # MangaZ / Anime ConnectZ rows on the IntelligenceZ hub
+                 "mangaz", "animeconnectz", "animez", "infernoz", "boardz"}   # InfernoZ and BoardZ are mounted tabs; MangaZ / Anime ConnectZ rows on the IntelligenceZ hub
         for app in apps_by_name().values():
             if app["tab"]:
                 self.assertIn(app["tab"], keys | extra,
                               f"{app['name']} points at a tab that does not exist")
+
+
+class StaleFlagsTests(TestCase):
+    """Mood, Inferno and BoardZ were `built: False` while each had a mounted tab and a server module."""
+
+    def test_mood_inferno_and_boardz_are_built_and_open_their_tab(self):
+        a = apps_by_name()
+        for name, tab in (("Mood", "postz"), ("Inferno", "infernoz"), ("BoardZ", "boardz")):
+            self.assertTrue(a[name]["built"], name)
+            self.assertEqual(a[name]["tab"], tab, name)

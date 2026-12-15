@@ -45,7 +45,9 @@ LOGICZ_TABS = [
              "the script — and the room rates it, likes it, argues with it.",
      "apps": [
          _app("Visibility", "👁️", "Public, members only, or just you.", True),
-         _app("Mood", "🫥", "How you felt posting it.", False),
+         # Built: the artist declares up to `song_max` moods on a post (songmoods.py) and the feed
+         # filters by one. A tag, never a score. The flag said otherwise.
+         _app("Mood", "🫥", "How the song feels — up to a few moods you pick, and the feed can filter by one.", True, tab="postz"),
          # A member self-reports engagement their own SoundCloud track got and
          # earns Energy/SpinaZ for it — a different thing from the import
          # below, which brings the tracks THEMSELVES in. Neither had a row
@@ -91,8 +93,10 @@ LOGICZ_TABS = [
               "What you can change about how you present — face, skin, teeth, styling, "
               "body — by sector, with where to shop for it. 18+, nothing stored.",
               True, tab="lookmaxz"),
-         _app("Inferno", "❤️‍🔥", "The fast version of the same thing.", False),
-         _app("BoardZ", "🪧", "Message boards.", False),
+         # Built (inferno.py): swipe yes or pass; adults who passed the ID check, mutual likes only.
+         _app("Inferno", "❤️‍🔥", "Swipe yes or pass. 18+ and ID-checked; a like stays silent until it is mutual.", True, tab="infernoz"),
+         # Built (boardz.py).
+         _app("BoardZ", "🪧", "Message boards.", True, tab="boardz"),
          # NOT "MBTI tests". Myers-Briggs is somebody's trademark and this
          # module is member-facing copy, so it was the one place on the
          # platform publishing it — while `personalityz.py`'s own docstring

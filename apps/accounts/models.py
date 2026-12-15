@@ -52,3 +52,14 @@ class OAuthIdentity(models.Model):
 
     def __str__(self):
         return f"{self.provider}:{self.provider_uid}"
+
+
+class TwoFactor(models.Model):
+    """One row per member who has started two-factor sign-in. See twofactor.py for the rules."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="two_factor")
+    secret = models.CharField(max_length=40)
+    enabled = models.BooleanField(default=False)
+    last_step = models.BigIntegerField(default=0)
+    recovery = models.JSONField(default=list, blank=True)  # sha256 hex of each unused recovery code
+    created_at = models.DateTimeField(auto_now_add=True)
+    enabled_at = models.DateTimeField(null=True, blank=True)
