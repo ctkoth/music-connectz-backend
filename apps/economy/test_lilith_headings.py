@@ -134,3 +134,26 @@ class ServeTests(Base):
         src = inspect.getsource(P)
         for w in ("spend_spinaz", "award_spinaz", "award_energy", "charge_ai_usage"):
             self.assertNotIn(w, src)
+
+
+class HeadingOrderTests(Base):
+    def names(self):
+        return [h["name"] for h in self.c.get(reverse("economy-lilith-projects")).data["projects"][0]["headings"]]
+
+    def test_move_up_down_and_edges(self):
+        ids = [self.head(name=n).data["id"] for n in ("A", "B", "C")]
+        url = lambda i: reverse("economy-lilith-heading", args=[i])
+        r = self.c.patch(url(ids[2]), {"move": "up"}, format="json")
+        self.assertEqual([h["name"] for h in r.data["headings"]], ["A", "C", "B"])
+        self.assertEqual(self.names(), ["A", "C", "B"])
+        self.c.patch(url(ids[0]), {"move": "up"}, format="json")      # already first: unchanged
+        self.assertEqual(self.names(), ["A", "C", "B"])
+        self.c.patch(url(ids[0]), {"move": "down"}, format="json")
+        self.assertEqual(self.names(), ["C", "A", "B"])
+
+    def test_junk_move_is_refused_and_foreign_is_404(self):
+        hid = self.head().data["id"]
+        self.assertEqual(self.c.patch(reverse("economy-lilith-heading", args=[hid]), {"move": "sideways"}, format="json").status_code, 400)
+        other = User.objects.create_user("h8o", "h8o@mcz.test", "pw12345!")
+        o = APIClient(); o.force_authenticate(other)
+        self.assertEqual(o.patch(reverse("economy-lilith-heading", args=[hid]), {"move": "up"}, format="json").status_code, 404)

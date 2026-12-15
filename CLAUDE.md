@@ -4762,3 +4762,7 @@ Things' "after completion" and "end repeat", the two gaps wave 2 listed.
 - **How many is the rung** (Free 3, Premium 6, StatZ 12, owner unlimited; LadderZ row `lilith_areas`, same constants as projects). Only a NEW area is refused (402); a member over the number keeps all of them and can rename and delete.
 - **A project is in at most one of the member's own areas.** A foreign, missing or junk id is one sentence ("No such area."); another member's area is a 404 to edit, so ids cannot be probed. Blank clears it.
 - Not built: tasks directly in an area (without a project), ordering of areas (they sort by name), reordering headings, ordering tasks within a project, priority.
+
+## Lilith wave 9: headings can be reordered — one step at a time, and the order is the member's (against Things)
+
+`lilith_projects.py`, no migration (`LilithHeading.position` already existed and ordered every read). `PATCH lilith/headings/<id>/ {"move": "up" | "down"}` swaps a heading with its neighbour and renumbers the project's headings 0..n-1, so ties from older rows are settled by the first move. A move at an edge changes nothing and still answers 200 with the list; anything but up or down is a 400; another member's heading is a 404. A label only: free, pays nothing, touches no task. Not built: ordering tasks within a project or a heading, ordering projects and areas (they sort by name and open-first), priority.

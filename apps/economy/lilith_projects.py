@@ -10,7 +10,7 @@
   * **Deleting a project keeps its tasks** (`SET_NULL`): the grouping goes, the work stays where it was.
   * **A task belongs to at most one project, and only to one of the member's own.** A foreign or missing id is one
     sentence, so it cannot be used to learn whose projects exist. A repeat's copy stays in the project.
-  * **Headings (wave 7)** are named sections inside one project, in the order they were made. A heading is a label and
+  * **Headings (wave 7)** are named sections inside one project, in the order they were made, which the member may change one step up or down. A heading is a label and
     nothing else: it pays nothing, ticks nothing and a task under it keeps its own list. At most `MAX_HEADINGS` (12) a
     project, the engine's bound like checklist lines (volume inside one project, not a count of things on the rung).
     Deleting a heading keeps its tasks (they fall back under the project); a task that leaves a project, or moves to
@@ -221,12 +221,30 @@ class LilithHeadingDetailView(APIView):
         h = self._own(request, pk)
         if not h:
             return Response({"detail": NOT_HEADING}, status=404)
+        if "move" in request.data:
+            return self._move(request, h)
         try:
             h.name = _heading_name(request.data)
         except ValueError as e:
             return Response({"detail": str(e)}, status=400)
         h.save(update_fields=["name"])
         return Response(heading_dict(h, _heading_counts(request.user)))
+
+    def _move(self, request, h):
+        """Move one step up or down among the project's headings, renumbering 0..n-1 so ties never linger."""
+        way = request.data.get("move")
+        if way not in ("up", "down"):
+            return Response({"detail": "Move a heading up or down."}, status=400)
+        rows = list(LilithHeading.objects.filter(project=h.project_id).order_by("position", "id"))
+        i = next(k for k, r in enumerate(rows) if r.pk == h.pk)
+        j = i - 1 if way == "up" else i + 1
+        if 0 <= j < len(rows):
+            rows[i], rows[j] = rows[j], rows[i]
+        for k, r in enumerate(rows):
+            if r.position != k:
+                LilithHeading.objects.filter(pk=r.pk).update(position=k)
+        hc = _heading_counts(request.user)
+        return Response({"headings": [heading_dict(r, hc) for r in LilithHeading.objects.filter(project=h.project_id)]})
 
     def delete(self, request, pk):
         h = self._own(request, pk)
