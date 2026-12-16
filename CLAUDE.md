@@ -4832,3 +4832,10 @@ and the per-skill haircut: each row's percent × `royaltyfactor.curve` of that s
 rating, else the agreed percent; then scaled back to 100% so the song's money stays with its makers, with no row under `FLOOR`
 (half) of its agreed percent. A row whose member is not credited on the post earns nothing. ReleaseZ refuses a song with a split
 until everyone has signed. Unsigned changes nothing. Recommendation, Corey's to move: the half floor.
+
+## The PickConnectZ dock holds the tier's number of apps: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026)
+
+`TIER_LIMITS["dock_apps"]` (None for the owner's tier, a LadderZ row). It is how many apps the dock at the foot of every page holds in
+all: the member's own pins, their most-used apps and their last-used one. The split is the client's and on the device (the frontend's
+`dockSlots.js`); the server serves only the total. It replaces `imagez_layers` as the pin number, which made StatZ's dock unlimited.
+A member holding more pins than their new plan has pin spots keeps every one; only a new pin is refused.

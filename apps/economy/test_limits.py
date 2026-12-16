@@ -221,3 +221,11 @@ class ImageZLayersTests(TestCase):
         # Corey: every tier gets as many fonts as layers.
         for t in ("free", "premium", "statz"):
             self.assertEqual(limits_for(t)["imagez_fonts"], limits_for(t)["imagez_layers"])
+
+
+class DockAppsTests(TestCase):
+    """The PickConnectZ dock at the foot of every page holds the tier's number of apps: the member's own pins first,
+    then their most-used ones fill what is left (Corey's 3 / 6 / 12)."""
+
+    def test_the_dock_holds_the_tier_numbers(self):
+        self.assertEqual([limits_for(t)["dock_apps"] for t in ("free", "premium", "statz", "debug")], [3, 6, 12, None])
