@@ -856,13 +856,22 @@ def _playlist_owner(ref):
 # address cannot be shared as a link, and the bar says so instead of offering a
 # button that copies nothing.
 SHARE_PATHS = {"post": "/p/{ref}", "score": "/s/{ref}", "battle": "/b/{ref}", "playlist": "/pl/{ref}",
+               # A skill on a song (skillsplit.py) shares the song's own page: "skill:<post id>:<skill>".
+               "skill": "/p/{ref}",
                # Anything a maker made and its maker shared (sharez.py): pictures, videos, manga, pieces, files.
                "shared": "/x/{ref}"}
+
+
+def _skill_owner(ref):
+    from .skillsplit import _skill_owner as resolve
+    return resolve(ref)
+
 
 ITEM_KINDS = {
     "score": {"label": "take", "resolve": _score_owner},
     "battle": {"label": "battle", "resolve": _battle_owner},
     "playlist": {"label": "playlist", "resolve": _playlist_owner},
+    "skill": {"label": "part of this song", "resolve": _skill_owner},
     "shared": {"label": "piece", "resolve": lambda ref: __import__("apps.economy.sharez", fromlist=["owner_of"]).owner_of(ref)},
 }
 
@@ -877,6 +886,8 @@ def share_for(item):
     tmpl = SHARE_PATHS.get(kind)
     if not tmpl or not ref:
         return None
+    if kind == "skill":
+        kind, ref = "post", ref.split(":", 1)[0]
     who = "Anyone with the link can open it."
     if kind == "post":
         try:

@@ -4821,3 +4821,14 @@ Code editor (`occ/files/`), Output / Console (`occ/console/`), Search (`occ/sear
 (`occ/gitz/`, StatZ). All own rows only. The editor refuses a NEW file past the tier's count and keeps every existing one. **GitZ is local:
 branches and commits over a project's files, each also an `OccTask`; there is no remote and no push**, because a push needs somebody's credentials
 and nothing here stores one. Switching branch refuses to overwrite uncommitted changes unless `force`.
+
+## Skill contracts on a CollabZ deal: agreed percents, moved by each skill's rating on the song
+
+`apps/economy/skillsplit.py`, `CollabDeal.skill_split`, `GET/PUT /collab/<id>/split/`. The starter writes one row per skill
+(skill, member, percent; whole percents adding to exactly 100) and everyone SIGNS by accepting the deal; a change takes every
+signature but the starter's away. Signed, it decides the song's royalty in `accrue_playlist_royalties_for_date` ahead of parts
+and the per-skill haircut: each row's percent × `royaltyfactor.curve` of that skill's rating ON THIS SONG (social item
+`skill:<post>:<skill>`, `MIN_RATERS` outside raters; anyone credited or on the deal never counts), else the member's own skill
+rating, else the agreed percent; then scaled back to 100% so the song's money stays with its makers, with no row under `FLOOR`
+(half) of its agreed percent. A row whose member is not credited on the post earns nothing. ReleaseZ refuses a song with a split
+until everyone has signed. Unsigned changes nothing. Recommendation, Corey's to move: the half floor.

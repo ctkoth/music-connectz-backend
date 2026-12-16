@@ -3798,6 +3798,8 @@ class CollabDeal(models.Model):
     # Frozen deliberately: a live split means your cut changes after you agreed
     # to it, and money that moves under you is not a deal.
     split_snapshot = models.JSONField(default=dict, blank=True)
+    # The skill contract (skillsplit.py): [{skill, username, pct}], signed by everyone accepting the deal.
+    skill_split = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     delivered_at = models.DateTimeField(null=True, blank=True)

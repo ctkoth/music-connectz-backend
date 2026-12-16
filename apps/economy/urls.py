@@ -290,6 +290,8 @@ from .sonday_fields import SondayCommentDetailView, SondayCommentsView, SondayFi
 from .sonday_auto import SondayAutomationDetailView, SondayAutomationsView
 from .sonday_forms import SondayDashboardView, SondayFormDetailView, SondayFormFillView, SondayFormsView
 
+from .skillsplit import CollabSplitView  # noqa: E402
+
 urlpatterns = [
     path("wallet/", WalletView.as_view(), name="economy-wallet"),
     path("earn/", EarnView.as_view(), name="economy-earn"),
@@ -898,6 +900,7 @@ urlpatterns = [
     path("royalty/ratings/", RoyaltyRatingsView.as_view(), name="economy-royalty-ratings"),
     path("skillz-coach/", SkillzCoachView.as_view(), name="economy-skillz-coach"),
     path("collab/<int:pk>/accept/", CollabAcceptView.as_view(), name="economy-collab-accept"),
+    path("collab/<int:pk>/split/", CollabSplitView.as_view(), name="economy-collab-split"),
     # VenueZ — CollabZ when everyone is in the same room. The quote is on the
     # listing, not behind the booking, because the price of turning up has to
     # be readable before anybody agrees to turn up.
