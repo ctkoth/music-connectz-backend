@@ -386,8 +386,9 @@ def clean_inventory(value):
         # What it is worth, the member's way: an exact price OR a 1-10 $ level
         # (1 the cheapest thing they own, 10 the dearest). One or the other, never
         # both — two numbers that disagree about one guitar would be worse than none.
-        from .inventoryz import clean_value
+        from .inventoryz import clean_stats, clean_value
         row.update(clean_value(x))
+        row.update(clean_stats(x))
         out.append(row)
         if len(out) >= INVENTORY_MAX:
             break

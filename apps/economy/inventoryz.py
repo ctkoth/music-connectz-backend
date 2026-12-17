@@ -28,6 +28,7 @@ piece starts its ratings again, which the editor says.
 - Ratings of a piece that has been removed are not shown or counted.
 """
 import base64
+import datetime
 import logging
 import re
 
@@ -100,6 +101,37 @@ def clean_value(x):
     except (TypeError, ValueError):
         level = 0
     return {"price_level": level} if 1 <= level <= LEVELS else {}
+
+
+CONDITIONS = ("new", "like_new", "good", "fair", "repair")
+SIZE_MAX = 30
+
+
+def clean_stats(x):
+    """Condition (closed list), owned since (YYYY, YYYY-MM or YYYY-MM-DD, never the future), size,
+    colour and whether it is for sale.
+    All optional and the member's own words; junk is dropped, never refused."""
+    out = {}
+    if x.get("condition") in CONDITIONS:
+        out["condition"] = x["condition"]
+    since = str(x.get("owned_since") or "").strip()
+    m = re.fullmatch(r"(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?", since)
+    if m:
+        try:
+            day = datetime.date(int(m[1]), int(m[2] or 1), int(m[3] or 1))
+        except ValueError:
+            day = None
+        if day and day.year >= 1900 and day <= datetime.date.today():
+            out["owned_since"] = since
+    size = " ".join(str(x.get("size") or "").replace("<", " ").replace(">", " ").split())[:SIZE_MAX]
+    if size:
+        out["size"] = size
+    colour = " ".join(str(x.get("colour") or "").replace("<", " ").replace(">", " ").split())[:SIZE_MAX]
+    if colour:
+        out["colour"] = colour
+    if x.get("for_sale") is True:
+        out["for_sale"] = True
+    return out
 
 
 def value_summary(items):

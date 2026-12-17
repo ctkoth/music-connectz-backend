@@ -257,3 +257,15 @@ class TheAIRatesWhatThePhotoShows(Fixture):
         self.assertIn("cost_cents", d["ai"])
         self.assertIn("never guesses a price", d["ai"]["note"])
         self.assertNotIn("ai", self.get())          # another member's view carries no run button
+
+
+class StatsTests(TestCase):
+    def test_condition_since_and_size_are_kept_and_junk_dropped(self):
+        from .social import clean_inventory
+        kept = clean_inventory([{"name": "Amp", "condition": "good", "owned_since": "2019-03", "size": "4x12",
+                                "colour": "Black", "for_sale": True}])[0]
+        self.assertEqual((kept["condition"], kept["owned_since"], kept["size"]), ("good", "2019-03", "4x12"))
+        self.assertEqual((kept["colour"], kept["for_sale"]), ("Black", True))
+        bad = clean_inventory([{"name": "Hat", "condition": "mint?", "owned_since": "2999", "size": "  ", "for_sale": "yes"}])[0]
+        for k in ("condition", "owned_since", "size", "colour", "for_sale"):
+            self.assertNotIn(k, bad)
