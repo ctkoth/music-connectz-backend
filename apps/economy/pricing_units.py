@@ -46,6 +46,7 @@ SNAPSHOTS = {
     "MerchPurchase.price_cents": "what the buyer paid, copied from MerchItem.price_cents",
     "BeatPurchase.price_cents": "what the buyer paid, copied from BeatZ.price_cents",
     "SpecZPurchase.price_spinaz": "what the buyer paid in 🍥",
+    "WishPrice.price_cents": "what the member saw one wished-for thing listed for, at a shop, on a day",
     "Call.rate_cents_per_min": "the callee's rate, locked at ring from their hourly skills",
 }
 

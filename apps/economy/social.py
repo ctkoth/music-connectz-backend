@@ -397,6 +397,22 @@ def clean_inventory(value):
             link = ""
         if link:
             row["link"] = link
+        # The skills it is used for (EquipmentZ): names the member picked from their own PersonaZ skills. Checked against the
+        # profile when SERVED (equipmentz.serve), not here — this cleaner has no member to check against — so a skill that
+        # is later removed simply stops being shown, never remapped.
+        # The day they got it (EquipmentZ): a baseline for "since", never a claim. A real date that is not in the future, or nothing.
+        import datetime as _dt
+        try:
+            _d = _dt.date.fromisoformat(str(x.get("acquired") or "")[:10])
+            if _d <= _dt.date.today() and _d.year >= 1950:
+                row["acquired"] = _d.isoformat()
+        except ValueError:
+            pass
+        sk = [" ".join(str(n).split())[:60] for n in (x.get("skills") if isinstance(x.get("skills"), list) else [])
+              if isinstance(n, str) and str(n).strip()]
+        sk = list(dict.fromkeys(sk))[:4]
+        if sk:
+            row["skills"] = sk
         out.append(row)
         if len(out) >= INVENTORY_MAX:
             break

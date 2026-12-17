@@ -9576,6 +9576,8 @@ class WishItem(models.Model):
     note = models.CharField(max_length=200, blank=True, default="")
     link = models.CharField(max_length=500, blank=True, default="")
     price_cents = models.PositiveIntegerField(null=True, blank=True)
+    # The price the member would buy it at. A logged price at or under it is said to them (wishlistz.log_price).
+    target_cents = models.PositiveIntegerField(null=True, blank=True)
     # The BudgetZ category its price is checked against before buying ("" = the default for its kind, wishlistz.category_of).
     budget_category = models.CharField(max_length=40, blank=True, default="")
     # When the member says they got it. A got wish leaves the ceiling and the active list, and stays as a record.
@@ -9586,6 +9588,19 @@ class WishItem(models.Model):
 
     class Meta:
         ordering = ("got_at", "-created_at", "id")
+
+
+class WishPrice(models.Model):
+    """A price somebody SAW for a wish, and where (wishlistz.log_price). A record of what was seen, never a quote:
+    `source` is "member" for one they typed. A price source added later writes the same rows, with its own source."""
+    wish = models.ForeignKey("WishItem", on_delete=models.CASCADE, related_name="prices")
+    price_cents = models.PositiveIntegerField()
+    shop = models.CharField(max_length=40, blank=True, default="")
+    source = models.CharField(max_length=8, default="member")
+    seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-seen_at", "-id")
 
 
 class LilithReward(models.Model):

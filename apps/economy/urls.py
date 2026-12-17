@@ -121,8 +121,8 @@ from .sharez import ShareZDetailView, ShareZView
 from .tonez import ToneZDetailView, ToneZView
 from .lilith_auto import LilithAutoView
 from .rewardz import RewardAutoView, RewardClaimView, RewardDetailView, RewardListView
-from .wishlistz import WishDetailView, WishlistView
-from .equipmentz import EquipmentImportView, EquipmentLinkView, EquipmentView
+from .wishlistz import WishDetailView, WishFromCoachView, WishPriceDetailView, WishPriceView, WishlistView
+from .equipmentz import EquipmentImportView, EquipmentLinkView, EquipmentView, EquipmentSkillsView
 from .ladders import LaddersView
 from .planmonth import PlanMonthView
 from .animez import AnimeConnectZView, AnimePlanView, AnimeRenderView, AnimeWorkView
@@ -769,8 +769,12 @@ urlpatterns = [
     # EquipmentZ (a ProfileZ child, equipmentz.py): the gear a member owns, over the one inventory list.
     path("equipmentz/", EquipmentView.as_view(), name="economy-equipmentz"),
     path("equipmentz/import/", EquipmentImportView.as_view(), name="economy-equipmentz-import"),
+    path("equipmentz/skills/", EquipmentSkillsView.as_view(), name="economy-equipmentz-skills"),
     path("equipmentz/link/", EquipmentLinkView.as_view(), name="economy-equipmentz-link"),
+    path("wishlistz/from-coach/", WishFromCoachView.as_view(), name="economy-wish-from-coach"),
     path("wishlistz/<int:pk>/", WishDetailView.as_view(), name="economy-wish"),
+    path("wishlistz/<int:pk>/price/", WishPriceView.as_view(), name="economy-wish-price"),
+    path("wishlistz/<int:pk>/price/<int:price_id>/", WishPriceDetailView.as_view(), name="economy-wish-price-del"),
     path("lilith/move/", LilithMoveView.as_view(), name="economy-lilith-move"),
     path("lilith/budget/", LilithBudgetView.as_view(), name="economy-lilith-budget"),
     path("lilith/tasks/<int:task_id>/goahead/", LilithGoAheadView.as_view(), name="economy-lilith-goahead"),

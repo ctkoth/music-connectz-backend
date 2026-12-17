@@ -19,6 +19,22 @@ by its one name, with the two things it lacked:
   * **Clothes are on the list too.** The inventory has always held a wardrobe, so a "clothes & merch" wish can be brought in
     as a `clothing` piece like any other; nothing is split off, so nothing can go missing from the one list.
 
+  * **A piece can say which of the member's own skills it is used for** (`skills`, up to four, picked from the skills on their
+    PersonaZ — never typed, never inferred from a name). It is a DECLARATION about the gear, not a measurement of the member:
+    owning a microphone adds nothing to a Singer rating or to years of experience, which stay what listeners rated and the
+    stints the member dated (`ratez.declared_skills`, the one reader). What the tie buys is the other direction — each skill
+    shown with the gear that serves it, and the next step for the rating or the experience when one is missing.
+    `test_equipmentz` fails if any other module reads the tie.
+
+  * **"Since you got it" is a before-and-after, never a cause.** A piece can carry the day it was acquired (`acquired`). For each
+    skill it is tied to, EquipmentZ then shows the AI COACH's scores on that skill's takes before that day and since — the
+    overall and each dimension — plus the skill's listener rating and experience, with how many takes or ratings stood behind
+    each side. The coach is the main one: it hears the recording, so its before-and-after is about the playing, while a
+    listener rating moves with who rated what. It is the RPG character sheet's "stats since you equipped this", with the RPG's cheat left
+    out: gear never ADDS to a stat, because a rating a purchase could raise would measure the purchase. A rating moves with the
+    work posted and who rated it, and the note says so on the same card. A side with fewer than `MIN_SIDE` ratings is "not enough
+    ratings yet to compare" — never a delta made from one vote. Decreases are shown exactly like increases.
+
 Nothing here is paid or spent, and nothing about it moves a rating, price or rank.
 """
 from django.utils import timezone
@@ -67,11 +83,152 @@ def importable(user, inv):
     return out[:50]
 
 
+SKILL_NOTE = ("Tying a piece to a skill says what it is used for. It does NOT change that skill's rating or experience: "
+              "listeners rate the work, and experience is the time you dated on PersonaZ.")
+NOT_A_SKILL = "That isn't one of the skills on your profile — add it in PersonaZ first."
+MAX_TIES = 4
+
+
+SINCE_NOTE = ("A before-and-after, not a cause. The coach's scores move with how you played those takes and the room they were in; "
+              "ratings move with the work you posted and who rated it; experience moves with time. The gear adds nothing to any of "
+              "them. Takes you marked not-yours are left out, as everywhere.")
+MIN_SIDE = 3                     # ratings on EACH side before a change is worth saying: one vote is not a trend
+
+
+def _median(xs):
+    xs = sorted(xs)
+    n = len(xs)
+    return xs[n // 2] if n % 2 else round((xs[n // 2 - 1] + xs[n // 2]) / 2, 1)
+
+
+def _years_by(periods, day):
+    """Years served up to `day`, from the dated stints (the member's own, as `ratez.declared_skills` serves them)."""
+    import datetime
+    from .social import _as_date
+    total = 0
+    for pr in periods or []:
+        a = _as_date(pr.get("start"))
+        if not a or a >= day:
+            continue
+        b = _as_date(pr.get("end")) or day
+        total += (min(b, day) - a).days
+    return round(total / 365.25, 1) if total else None
+
+
+def _coach_since(app, takes, day, labels):
+    """The AI coach's scores on this skill's takes before the day and since. A side needs MIN_SIDE takes, and a dimension
+    needs MIN_SIDE takes that scored it on each side. Nothing is averaged across coaches."""
+    before = [t for t in takes if t[0] < day]
+    after = [t for t in takes if t[0] >= day]
+    out = {"app": app, "takes_before": len(before), "takes_since": len(after), "overall": None, "dimensions": [], "why": ""}
+    if len(before) < MIN_SIDE or len(after) < MIN_SIDE:
+        out["why"] = f"Not enough coach takes yet to compare — {MIN_SIDE} on each side of the day you got it."
+        return out
+    b, a = _median([t[1] for t in before]), _median([t[1] for t in after])
+    out["overall"] = {"before": b, "now": a, "change": round(a - b, 1)}
+    for key, label in labels.items():
+        vb = [t[2][key] for t in before if isinstance(t[2].get(key), (int, float))]
+        va = [t[2][key] for t in after if isinstance(t[2].get(key), (int, float))]
+        if len(vb) >= MIN_SIDE and len(va) >= MIN_SIDE:
+            mb, ma = _median(vb), _median(va)
+            out["dimensions"].append({"key": key, "label": label, "before": mb, "now": ma, "change": round(ma - mb, 1)})
+    return out
+
+
+def since_for(user, skill_views, inv):
+    """{(piece name, skill): since block} for every piece with a day it was acquired and a skill it is tied to. One query
+    for all the ratings; a side without MIN_SIDE ratings has no number."""
+    import datetime
+    from .models import SkillRating
+    from .instruments import scores_for
+    from .models import TakeScore
+    from .royaltyfactor import coach_skill_key
+    wanted = {n for x in inv if x.get("acquired") for n in (x.get("skills") or []) if n in skill_views}
+    if not wanted:
+        return {}
+    apps = {n: coach_skill_key(n) for n in wanted}
+    takes = {}
+    for app, overall, scores, at in (TakeScore.objects.filter(user=user, app_key__in={a for a in apps.values() if a},
+                                                              overall__isnull=False)
+                                     .order_by("-created_at").values_list("app_key", "overall", "scores", "created_at")[:600]):
+        takes.setdefault(app, []).append((at.date(), overall, scores if isinstance(scores, dict) else {}))
+    rows = {}
+    for skill, score, at in SkillRating.objects.filter(subject=user, skill__in=wanted).values_list("skill", "score", "created_at"):
+        rows.setdefault(skill, []).append((at.date(), score))
+    today = datetime.date.today()
+    out = {}
+    for x in inv:
+        day = datetime.date.fromisoformat(x["acquired"]) if x.get("acquired") else None
+        for n in x.get("skills") or []:
+            if not day or n not in skill_views:
+                continue
+            v = skill_views[n]
+            before = [sc for d, sc in rows.get(n, []) if d < day]
+            after = [sc for d, sc in rows.get(n, []) if d >= day]
+            enough = len(before) >= MIN_SIDE and len(after) >= MIN_SIDE
+            b, a = (_median(before), _median(after)) if enough else (None, None)
+            yb, ya = _years_by(v.get("periods"), day), _years_by(v.get("periods"), today)
+            app = apps.get(n)
+            coach = _coach_since(app, takes.get(app, []), day, scores_for(app) if app else {}) if app else None
+            out[(x["name"], n)] = {
+                "coach": coach,
+                "day": x["acquired"],
+                "rating_before": b, "rating_now": a, "rating_change": round(a - b, 1) if enough else None,
+                "ratings_before": len(before), "ratings_since": len(after),
+                "rating_why": "" if enough else f"Not enough ratings yet to compare — {MIN_SIDE} on each side of the day you got it.",
+                "years_then": yb, "years_now": ya,
+                "years_change": round(ya - yb, 1) if yb is not None and ya is not None else None,
+            }
+    return out
+
+
+def _skill_view(s):
+    """One declared skill as EquipmentZ shows it, with the next step for whatever is missing. Facts only — the rating and the
+    years are `ratez.declared_skills`' own, and `None` is `None`, never 0."""
+    if s["rating"] is None:
+        cta = {"label": "Get it rated — post work that uses it", "tab": "postz", "target": "",
+               "why": "No listener has rated this skill yet. A rating comes from people rating work you made with it."}
+    elif s.get("years") is None:
+        cta = {"label": "Add when you started", "tab": "personaz", "target": "",
+               "why": "Experience is the time you dated on PersonaZ, and this skill has no dates yet."}
+    else:
+        cta = {"label": "See the work behind it", "tab": "ratez", "target": "", "why": ""}
+    return {"skill": s["skill"], "periods": s.get("periods") or [], "rating": s["rating"], "count": s["count"], "years": s["years"],
+            "approximate": s.get("approximate", False), "learned": s.get("learned"),
+            "learned_precision": s.get("learned_precision"), "cta": cta}
+
+
+def skills_state(user, inv):
+    """({skill name: view}, [by_skill rows]) — every declared skill with the gear tied to it. One read of the profile."""
+    from .ratez import declared_skills
+    known = {}
+    for persona in declared_skills(user):
+        for s in persona["skills"]:
+            known.setdefault(s["skill"], {**_skill_view(s), "persona": persona["name"]})
+    gear = {}
+    for x in inv:
+        for n in x.get("skills") or []:
+            if n in known:
+                gear.setdefault(n, []).append(x["name"])
+    by = [{**v, "gear": gear.get(n, [])} for n, v in known.items()]
+    by.sort(key=lambda r: (-len(r["gear"]), r["skill"].lower()))
+    return known, by
+
+
 def serve(user):
     p = profile_for(user)
     inv = [dict(x) for x in (p.inventory or []) if isinstance(x, dict) and x.get("name")]
-    gear = inv
+    known, by_skill = skills_state(user, inv)
+    gear = []
+    since = since_for(user, known, inv)
+    for x in inv:
+        y = dict(x)
+        # Only skills the member still has: a removed skill stops being shown and is never remapped to another.
+        y["skills"] = [{**known[n], "since": since.get((x["name"], n))} for n in (x.get("skills") or []) if n in known]
+        gear.append(y)
     return {
+        "skills_note": SKILL_NOTE, "since_note": SINCE_NOTE, "min_side": MIN_SIDE, "by_skill": by_skill, "max_ties": MAX_TIES,
+        "skills_tab": {"tab": "personaz", "target": ""},
         "items": gear, "importable": importable(user, inv),
         "kinds": list(GEAR_KINDS), "where": list(INVENTORY_WHERE), "count": len(inv), "limit": INVENTORY_MAX,
         "note": NOTE, "link_note": LINK_NOTE, "import_note": IMPORT_NOTE,
@@ -121,7 +278,8 @@ class EquipmentImportView(APIView):
         if len(inv) >= INVENTORY_MAX:
             return Response({"detail": f"{INVENTORY_MAX} pieces is the most an inventory holds. Remove one to make room."},
                             status=status.HTTP_402_PAYMENT_REQUIRED)
-        row = {"name": w.name, "kind": kind, "where": where, "note": ""}
+        row = {"name": w.name, "kind": kind, "where": where, "note": "",
+               "acquired": (w.got_at or timezone.now()).date().isoformat()}
         if w.link:
             row["link"] = w.link
         if d.get("with_price") in (True, "true", "1", 1) and w.price_cents:
@@ -153,6 +311,50 @@ class EquipmentLinkView(APIView):
             hit["link"] = link
         else:
             hit.pop("link", None)
+        p.inventory = clean_inventory(inv)
+        p.save(update_fields=["inventory", "updated_at"])
+        return Response(serve(request.user))
+
+
+class EquipmentSkillsView(APIView):
+    """PATCH /api/economy/equipmentz/skills/ {name, skills: [skill name]} — which of your skills a piece is used for."""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        d = request.data or {}
+        name = " ".join(str(d.get("name") or "").split()).lower()
+        raw = d.get("skills")
+        if not isinstance(raw, list):
+            return Response({"detail": "Send the skills as a list."}, status=status.HTTP_400_BAD_REQUEST)
+        acquired = d.get("acquired", None)
+        if acquired not in (None, ""):
+            import datetime
+            try:
+                day = datetime.date.fromisoformat(str(acquired)[:10])
+            except ValueError:
+                return Response({"detail": "Say the day you got it as a date."}, status=status.HTTP_400_BAD_REQUEST)
+            if day > datetime.date.today():
+                return Response({"detail": "A day you got it can't be in the future."}, status=status.HTTP_400_BAD_REQUEST)
+        from .postz import declared_skill_names
+        have = declared_skill_names(request.user)
+        want = list(dict.fromkeys(" ".join(str(n).split())[:60] for n in raw if str(n).strip()))
+        if any(n not in have for n in want):
+            return Response({"detail": NOT_A_SKILL}, status=status.HTTP_400_BAD_REQUEST)
+        if len(want) > MAX_TIES:
+            return Response({"detail": f"A piece can be tied to {MAX_TIES} skills at most."}, status=status.HTTP_400_BAD_REQUEST)
+        p = profile_for(request.user)
+        inv = [dict(x) for x in (p.inventory or []) if isinstance(x, dict)]
+        hit = next((x for x in inv if str(x.get("name", "")).strip().lower() == name), None) if name else None
+        if not hit:
+            return Response({"detail": NOT_A_PIECE}, status=status.HTTP_404_NOT_FOUND)
+        if want:
+            hit["skills"] = want
+        else:
+            hit.pop("skills", None)
+        if acquired == "":
+            hit.pop("acquired", None)
+        elif acquired is not None:
+            hit["acquired"] = str(acquired)[:10]
         p.inventory = clean_inventory(inv)
         p.save(update_fields=["inventory", "updated_at"])
         return Response(serve(request.user))

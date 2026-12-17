@@ -8,7 +8,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from . import wishlistz as W
-from .models import Membership, WishItem
+from .models import BudgetLine, Membership, WishItem
 
 User = get_user_model()
 LIST, ONE = "economy-wishlistz", "economy-wish"
@@ -141,7 +141,7 @@ class WhereToBuyTests(TestCase):
         d = c.get(reverse(LIST)).data
         self.assertTrue(d["buy"]["allowed"])
         shops = d["items"][0]["where_to_buy"]
-        self.assertEqual([s["key"] for s in shops], [m[0] for m in W.MARKETS])
+        self.assertEqual([s["key"] for s in shops], W.KIND_MARKETS["gear"])
         for s in shops:
             self.assertTrue(s["url"].startswith("https://"), s)
             self.assertIn(quote_plus("Shure SM7B"), s["url"])
@@ -150,8 +150,16 @@ class WhereToBuyTests(TestCase):
             self.assertNotIn("tag=", s["url"])                 # no affiliate tag, and the note says so
 
     def test_each_kind_searches_the_shops_that_carry_it(self):
-        self.assertEqual([s["key"] for s in W.where_to_buy("Serum", "software")], ["sweetwater", "thomann", "amazon"])
-        self.assertEqual([s["key"] for s in W.where_to_buy("Hoodie", "merch")], ["amazon", "ebay"])
+        software = [s["key"] for s in W.where_to_buy("Serum", "software")]
+        self.assertEqual(software[:3], ["sweetwater", "bhphoto", "amazon"])
+        self.assertIn("pluginboutique", software[:6])            # a plugin shop near the top, not a guitar shop only
+        self.assertNotIn("reverb", software)
+        merch = [s["key"] for s in W.where_to_buy("Hoodie", "merch")]
+        self.assertEqual(merch[:3], ["amazon", "walmart", "ebay"])
+        self.assertIn("nike", merch[:6])
+        self.assertNotIn("sweetwater", merch)
+        for kind in ("instrument", "gear", "accessory"):
+            self.assertEqual([s["key"] for s in W.where_to_buy("x", kind)][:6], W.TOP, kind)
         # a name with characters that mean something in a query string cannot add a parameter
         url = W.where_to_buy("a&b=c#d", "gear")[0]["url"]
         self.assertNotIn("&b=c", url)
@@ -163,6 +171,16 @@ class WhereToBuyTests(TestCase):
             self.assertTrue(tpl.startswith("https://"), key)
         for kind, keys in W.KIND_MARKETS.items():
             self.assertTrue(set(keys) <= {m[0] for m in W.MARKETS}, kind)
+            self.assertEqual(len(keys), len(set(keys)), f"{kind} lists a shop twice")
+
+    def test_there_are_fifty_shops_and_every_one_is_reachable_from_some_kind(self):
+        keys = [m[0] for m in W.MARKETS]
+        self.assertEqual(len(keys), 50)
+        self.assertEqual(len(keys), len(set(keys)))
+        reachable = set().union(*[set(v) for v in W.KIND_MARKETS.values()])
+        self.assertEqual(reachable, set(keys), "a shop no kind searches is a dead entry")
+        hosts = [tpl.split("/")[2] for _, _, tpl in W.MARKETS]
+        self.assertEqual(len(hosts), len(set(hosts)), "two entries for one shop")
 
 
 class NothingSpendsTests(TestCase):
@@ -252,3 +270,103 @@ class BudgetBeforeBuyingTests(TestCase):
         a = c.post(reverse(LIST), {"name": "Something"}, format="json").data["id"]
         r = c.patch(reverse(ONE, args=[a]), {"got": True, "log_spend": True}, format="json")
         self.assertFalse(r.data["budget_logged"]["logged"])
+
+
+class PriceLogTests(TestCase):
+    def setUp(self):
+        self.u = member("pl1")
+        self.c = api(self.u)
+        self.w = self.c.post(reverse(LIST), {"name": "Focusrite 2i2", "kind": "gear", "price_cents": 18000,
+                                             "target_cents": 14000}, format="json").data
+
+    def price(self, cents, shop="Sweetwater"):
+        return self.c.post(reverse("economy-wish-price", args=[self.w["id"]]), {"price_cents": cents, "shop": shop}, format="json")
+
+    def test_a_logged_price_is_a_record_and_says_so(self):
+        r = self.price(17000)
+        self.assertEqual(r.status_code, 201)
+        self.assertFalse(r.data["hit"])
+        w = self.c.get(reverse(LIST)).data["items"][0]
+        self.assertEqual(w["watch"]["last_cents"], 17000)
+        self.assertEqual(w["watch"]["lowest_cents"], 17000)
+        self.assertFalse(w["watch"]["at_target"])
+        self.assertIn("Nothing is looked up", w["watch"]["note"])
+        self.assertEqual(w["price_cents"], 18000)               # logging never changes what the member declared
+
+    def test_a_price_at_or_under_the_target_is_said_once(self):
+        from .models import Notification
+        r = self.price(13500)
+        self.assertTrue(r.data["hit"])
+        self.assertEqual(Notification.objects.filter(user=self.u, item_id="wishlistz").count(), 1)
+        self.assertTrue(self.c.get(reverse(LIST)).data["items"][0]["watch"]["at_target"])
+
+    def test_budgetz_is_asked_about_the_price_just_seen_and_nothing_is_spent(self):
+        r = self.price(13500)
+        self.assertIn("budget", r.data)
+        self.assertEqual(BudgetLine.objects.filter(user=self.u).count(), 0)
+
+    def test_junk_and_zero_are_refused_and_nobody_else_can_log_or_delete(self):
+        self.assertEqual(self.price(0).status_code, 400)
+        self.assertEqual(self.price("lots").status_code, 400)
+        other = api(member("pl2"))
+        url = reverse("economy-wish-price", args=[self.w["id"]])
+        self.assertEqual(other.post(url, {"price_cents": 100}, format="json").status_code, 404)
+        pid = self.price(15000).data["item"]["watch"]["prices"][0]["id"]
+        self.assertEqual(other.delete(reverse("economy-wish-price-del", args=[self.w["id"], pid])).status_code, 404)
+        self.assertEqual(self.c.delete(reverse("economy-wish-price-del", args=[self.w["id"], pid])).status_code, 204)
+
+    def test_the_list_costs_the_same_queries_for_one_wish_or_many(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        self.price(15000)
+        with CaptureQueriesContext(connection) as one:
+            self.c.get(reverse(LIST))
+        for i in range(6):
+            w = self.c.post(reverse(LIST), {"name": f"Thing {i}"}, format="json").data
+            self.c.post(reverse("economy-wish-price", args=[w["id"]]), {"price_cents": 1000 + i}, format="json")
+        with CaptureQueriesContext(connection) as many:
+            self.c.get(reverse(LIST))
+        self.assertEqual(len(many), len(one))
+
+
+class FromCoachTests(TestCase):
+    def setUp(self):
+        from .models import TakeScore
+        self.u = member("fc1")
+        self.c = api(self.u)
+        self.take = TakeScore.objects.create(user=self.u, app_key="singz", overall=6, upgrades={"items": [
+            {"category": "microphone", "heading": "A mic that rejects the room", "products": [{"name": "Shure SM7B"}, {"name": "Rode NT1"}]},
+            {"category": "room", "heading": "Treat first reflections", "products": [{"name": "Foam panels"}]}]})
+
+    def add(self, item, product, take=None):
+        return self.c.post(reverse("economy-wish-from-coach"),
+                           {"take_id": (take or self.take).pk, "item": item, "product": product}, format="json")
+
+    def test_the_name_comes_from_the_coachs_own_advice_never_the_request(self):
+        r = self.add(0, 1)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data["item"]["name"], "Rode NT1")
+        self.assertEqual(r.data["item"]["kind"], "gear")
+        self.assertIn("Suggested by the singz coach", r.data["item"]["note"])
+        self.assertIsNone(r.data["item"]["price_cents"])        # the advice never sets a price
+        r = self.c.post(reverse("economy-wish-from-coach"), {"take_id": self.take.pk, "item": 0, "product": 0, "name": "EVIL"}, format="json")
+        self.assertEqual(r.data["item"]["name"], "Shure SM7B")
+        self.assertEqual(self.add(1, 0).data["item"]["kind"], "accessory")
+
+    def test_the_same_suggestion_twice_is_one_wish(self):
+        self.add(0, 0)
+        r = self.add(0, 0)
+        self.assertTrue(r.data["already"])
+        self.assertEqual(WishItem.objects.filter(user=self.u).count(), 1)
+
+    def test_somebody_elses_take_and_a_missing_index_are_not_found(self):
+        other = api(member("fc2"))
+        r = other.post(reverse("economy-wish-from-coach"), {"take_id": self.take.pk, "item": 0, "product": 0}, format="json")
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(self.add(5, 0).status_code, 404)
+        self.assertEqual(self.add("x", 0).status_code, 400)
+
+    def test_it_obeys_the_ceiling_like_any_new_wish(self):
+        for i in range(W.LIMITS["free"]):
+            WishItem.objects.create(user=self.u, name=f"w{i}")
+        self.assertEqual(self.add(0, 0).status_code, 402)

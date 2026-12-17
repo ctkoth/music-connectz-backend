@@ -124,6 +124,12 @@ def inventory_shown(p, viewer, audience=None):
     only when the owner's `inventory_value` setting lets this viewer see it. Every
     reader of `Profile.inventory` that serves somebody else goes through here."""
     items = [dict(x) for x in (p.inventory or []) if isinstance(x, dict)]
+    if viewer is None or getattr(viewer, "pk", None) != p.user_id:
+        # Which skills a piece is for (EquipmentZ) is the owner's own: it names skills, and a member whose personas are
+        # private must not have them read off their gear. The owner sees it on EquipmentZ.
+        for x in items:
+            x.pop("skills", None)
+            x.pop("acquired", None)
     if not can_see_value(p, viewer, audience):
         for x in items:
             for k in VALUE_KEYS:
