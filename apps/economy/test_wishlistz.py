@@ -370,3 +370,60 @@ class FromCoachTests(TestCase):
         for i in range(W.LIMITS["free"]):
             WishItem.objects.create(user=self.u, name=f"w{i}")
         self.assertEqual(self.add(0, 0).status_code, 402)
+
+
+class ProjectionTests(TestCase):
+    """Coach score if you get it? — from the member's OWN past gear for the skill, with a question mark."""
+    def setUp(self):
+        import datetime
+        from django.utils import timezone
+        from .models import TakeScore, profile_for
+        self.u = member("pj1")
+        self.c = api(self.u)
+        p = profile_for(self.u)
+        d1 = (timezone.now() - datetime.timedelta(days=60)).date()
+        d2 = (timezone.now() - datetime.timedelta(days=20)).date()
+        p.personas = [{"name": "Artist", "emoji": "🎤", "skills": [{"name": "Singer", "periods": [{"start": "2020-01-01", "end": ""}]}]}]
+        p.inventory = [{"name": "Mic A", "kind": "instrument", "where": "home", "skills": ["Singer"], "acquired": d1.isoformat()},
+                       {"name": "Mic B", "kind": "instrument", "where": "home", "skills": ["Singer"], "acquired": d2.isoformat()}]
+        p.save()
+        # takes: three at 5 before d1, three at 7 between, three at 8 after d2
+        def take(score, day):
+            t = TakeScore.objects.create(user=self.u, app_key="singz", overall=score, scores={})
+            TakeScore.everything.filter(pk=t.pk).update(created_at=datetime.datetime.combine(day, datetime.time(12), tzinfo=datetime.timezone.utc))
+        for i in range(3):
+            take(5, d1 - datetime.timedelta(days=3 + i))
+            take(7, d1 + datetime.timedelta(days=3 + i))
+            take(8, d2 + datetime.timedelta(days=3 + i))
+
+    def wish(self, **kw):
+        r = self.c.post(reverse(LIST), {"name": "Neve preamp", "kind": "gear", **kw}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        return next(i for i in self.c.get(reverse(LIST)).data["items"] if i["id"] == r.data["id"])
+
+    def test_the_projection_is_the_middle_of_your_own_past_changes_and_lists_them(self):
+        w = self.wish(skill="Singer")
+        p = w["projection"]
+        self.assertIn("Singer", self.c.get(reverse(LIST)).data["skills"])
+        # Mic A: 5 before, 7 and 8 since (median 7.5) → +2.5; Mic B: 6 before (5s and 7s), 8 since → +2
+        self.assertEqual(sorted(x["change"] for x in p["pieces"]), [2, 2.5])
+        self.assertEqual(p["projected"], round((2 + 2.5) / 2, 1))
+        self.assertIn("A guess, not a promise", p["note"])
+
+    def test_no_skill_no_projection_and_too_few_pieces_is_a_reason_not_a_number(self):
+        self.assertIsNone(self.wish()["projection"])
+        from .models import profile_for
+        pr = profile_for(self.u)
+        pr.inventory = pr.inventory[:1]
+        pr.save()
+        p = self.wish(skill="Singer")["projection"]
+        self.assertIsNone(p["projected"])
+        self.assertIn("Nothing projected", p["why"])
+
+    def test_a_skill_that_is_not_on_the_profile_is_refused_and_a_got_wish_has_none(self):
+        r = self.c.post(reverse(LIST), {"name": "x", "skill": "Drummer"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        w = self.wish(skill="Singer")
+        self.c.patch(reverse(ONE, args=[w["id"]]), {"got": True}, format="json")
+        got = next(i for i in self.c.get(reverse(LIST)).data["items"] if i["id"] == w["id"])
+        self.assertIsNone(got["projection"])

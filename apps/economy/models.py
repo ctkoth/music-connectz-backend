@@ -9576,6 +9576,9 @@ class WishItem(models.Model):
     note = models.CharField(max_length=200, blank=True, default="")
     link = models.CharField(max_length=500, blank=True, default="")
     price_cents = models.PositiveIntegerField(null=True, blank=True)
+    # Which of the member's own skills it is for (a PersonaZ skill name), so a coach-score projection can be shown with a
+    # question mark (equipmentz.projection_for). Checked against the profile when set; "" = not said.
+    skill = models.CharField(max_length=60, blank=True, default="")
     # The price the member would buy it at. A logged price at or under it is said to them (wishlistz.log_price).
     target_cents = models.PositiveIntegerField(null=True, blank=True)
     # The BudgetZ category its price is checked against before buying ("" = the default for its kind, wishlistz.category_of).

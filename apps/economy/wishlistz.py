@@ -236,7 +236,7 @@ def _cents(raw):
     return n
 
 
-def _clean(d, item=None):
+def _clean(d, item=None, user=None):
     """The validated fields in a request. Refuses, never trims: a wish name cut short without a word is a different wish."""
     out = {}
     if item is None or "name" in d:
@@ -258,6 +258,13 @@ def _clean(d, item=None):
         out["note"] = note
     if "link" in d:
         out["link"] = clean_buy_link(d.get("link"))
+    if "skill" in d:
+        sk = " ".join(str(d.get("skill") or "").split())[:60]
+        if sk:
+            from .postz import declared_skill_names
+            if sk not in declared_skill_names(user):
+                raise ValueError("That isn't one of the skills on your profile — add it in PersonaZ first.")
+        out["skill"] = sk
     if "target_cents" in d:
         out["target_cents"] = _cents(d.get("target_cents"))
     if "price_cents" in d:
@@ -270,12 +277,12 @@ def _clean(d, item=None):
     return out
 
 
-def item_dict(w, buy_allowed, reward=None, budget=None):
+def item_dict(w, buy_allowed, reward=None, budget=None, projection=None):
     return {
         "budget_category": category_of(w), "budget_category_set": bool(w.budget_category), "budget": budget,
         "id": w.pk, "name": w.name, "kind": w.kind, "kind_label": KIND_LABELS.get(w.kind, ""), "note": w.note,
         "link": w.link, "price_cents": w.price_cents, "target_cents": w.target_cents, "got": bool(w.got_at),
-        "watch": watch_of(w),
+        "watch": watch_of(w), "skill": w.skill, "projection": projection if not w.got_at else None,
         "got_at": w.got_at.isoformat() if w.got_at else None, "created_at": w.created_at.isoformat(),
         # Premium: the shops, built now from the name. Not stored, so a shop that moves is fixed in one place.
         "where_to_buy": where_to_buy(w.name, w.kind) if buy_allowed else [],
@@ -328,8 +335,12 @@ def serve(user):
     budget = verdicts(user, rows)
     rewards = rewardz.open_by_wish(user, [w.pk for w in rows])
     cap = limit_for(tier)
+    from .equipmentz import projection_for
+    proj = projection_for(user, {w.skill for w in rows if w.skill and not w.got_at})
+    from .postz import declared_skill_names
     return {
-        "items": [item_dict(w, buy, rewards.get(w.pk), budget.get(w.pk)) for w in rows],
+        "skills": sorted(declared_skill_names(user)),
+        "items": [item_dict(w, buy, rewards.get(w.pk), budget.get(w.pk), proj.get(w.skill)) for w in rows],
         "categories": categories(user),
         "budget_note": ("BudgetZ checks each wish's price against this month before you buy it — what's left, and your limit for its "
                         "category. It only reads: nothing is spent or set aside. Tick \"log it\" when you get one and it is added "
@@ -360,7 +371,7 @@ class WishlistView(APIView):
     def post(self, request):
         tier = membership_for(request.user).tier
         try:
-            data = _clean(request.data)
+            data = _clean(request.data, user=request.user)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         why = full(request.user, tier)
@@ -404,7 +415,7 @@ class WishDetailView(APIView):
         d = request.data
         tier = membership_for(request.user).tier
         try:
-            data = _clean(d, w)
+            data = _clean(d, w, user=request.user)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         for k, v in data.items():

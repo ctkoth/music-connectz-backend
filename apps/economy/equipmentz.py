@@ -184,6 +184,38 @@ def since_for(user, skill_views, inv):
     return out
 
 
+PROJECTION_NOTE = ("A guess, not a promise. It is the middle of how YOUR coach overall moved after the gear you already own for this skill "
+                   "— nobody else's, and never a claim that gear raises a score. Scores also move with practice and the room.")
+MIN_PIECES = 2                   # past pieces with a measured change before a projection is said; one piece is not a pattern
+
+
+def projection_for(user, skills):
+    """{skill: projection} — what the coach overall MIGHT do if the member gets another piece for that skill, from their own
+    history only: the change in their coach overall around each piece they already own and tied to it (`since_for`). Never from
+    other members and never from a formula. `projected` is None, with the reason, below MIN_PIECES; the pieces behind it are
+    always listed so the number can be checked."""
+    skills = {s for s in skills if s}
+    if not skills:
+        return {}
+    p = profile_for(user)
+    inv = [dict(x) for x in (p.inventory or []) if isinstance(x, dict) and x.get("name")]
+    known, _ = skills_state(user, inv)
+    since = since_for(user, known, inv)
+    out = {}
+    for sk in skills:
+        pieces = [{"name": piece, "change": s["coach"]["overall"]["change"], "day": s["day"]}
+                  for (piece, k), s in since.items() if k == sk and s.get("coach") and s["coach"].get("overall")]
+        changes = sorted(x["change"] for x in pieces)
+        proj = None
+        if len(changes) >= MIN_PIECES:
+            n = len(changes)
+            proj = changes[n // 2] if n % 2 else round((changes[n // 2 - 1] + changes[n // 2]) / 2, 1)
+        out[sk] = {"skill": sk, "projected": proj, "pieces": pieces, "note": PROJECTION_NOTE,
+                   "why": "" if proj is not None else
+                          f"Nothing projected: it needs {MIN_PIECES} pieces you already own for {sk} with enough coach takes before and since."}
+    return out
+
+
 def _skill_view(s):
     """One declared skill as EquipmentZ shows it, with the next step for whatever is missing. Facts only — the rating and the
     years are `ratez.declared_skills`' own, and `None` is `None`, never 0."""

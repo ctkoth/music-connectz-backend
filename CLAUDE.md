@@ -4912,3 +4912,7 @@ it for you.** Nothing is gated as a whether.
   experience: all before-and-after FACTS, `None` when a side has fewer than `MIN_SIDE` (3) takes or ratings. **Gear never adds to a stat**:
   a rating a purchase could raise would measure the purchase. Falls are shown like rises, in red; rises in green. `skills` and `acquired`
   are stripped for everyone but the owner (`inventory_shown`), so a private persona cannot be read off somebody's gear.
+- **"Coach score if you get it?"** A wish can name one of the member's skills (`WishItem.skill`, checked against PersonaZ). An un-got wish
+  then carries `projection` (`equipmentz.projection_for`): the middle of how the member's OWN coach overall moved around each piece they
+  already own for that skill, with those pieces listed. It needs `MIN_PIECES` (2); below that `projected` is None with the reason, never a
+  number. Never from other members and never from a formula, always worded as a guess with the question mark, and a got wish serves none.
