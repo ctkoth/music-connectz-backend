@@ -37,6 +37,8 @@ by its one name, with the two things it lacked:
 
 Nothing here is paid or spent, and nothing about it moves a rating, price or rank.
 """
+import datetime
+
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -193,7 +195,10 @@ def _skill_view(s):
                "why": "Experience is the time you dated on PersonaZ, and this skill has no dates yet."}
     else:
         cta = {"label": "See the work behind it", "tab": "ratez", "target": "", "why": ""}
-    return {"skill": s["skill"], "periods": s.get("periods") or [], "rating": s["rating"], "count": s["count"], "years": s["years"],
+    return {"skill": s["skill"], "periods": s.get("periods") or [], "rating": s["rating"], "count": s["count"],
+            # One decimal, the way every other screen words experience (.5 is six months); the same sum `since_for` uses, so the
+            # sheet and the since card never disagree. None, never 0, when nothing was dated.
+            "years": _years_by(s.get("periods"), datetime.date.today()),
             "approximate": s.get("approximate", False), "learned": s.get("learned"),
             "learned_precision": s.get("learned_precision"), "cta": cta}
 

@@ -4892,3 +4892,23 @@ it for you.** Nothing is gated as a whether.
   `nationalities` visibility (members by default) in BOTH the count and the search, so a private heritage is neither counted nor findable. Not
   adult-only: heritage is not substance or attraction. The flags are the client's vocabulary.
 - The account export carries the wish list and the rewards (a member's own, held nowhere else).
+
+### Fifty shops, a price log, coach-suggested wishes, and gear tied to skills (Corey, Dec 2026)
+
+- **Fifty shops, Corey's named ones first.** `wishlistz.MARKETS` is 50 search templates (music, cameras and computers, software,
+  everything-shops, second-hand, clothes, storage); `TOP` (Sweetwater, B&H, Amazon, Walmart, eBay, Newegg) leads every list it suits and
+  each kind searches its own set (`KIND_MARKETS`, no duplicates, every shop reachable). Still Premium's, still built from the name
+  alone, no affiliate tag, and **all fifty written from memory and not clicked through**: a moved search lands on the shop's home page.
+- **Watching prices is a log, not a scraper.** `WishPrice` rows are prices the MEMBER saw (`source: "member"`), with a target on the wish
+  (`target_cents`); a price at or under it notifies once and BudgetZ is asked about THAT price (a read). Nothing is looked up for the
+  member and the screen says so, because nothing reads shops' prices here: automatic checking needs a price source (a provider, a key and
+  a cost) and that is Corey's call. A future source writes the same rows with its own `source`. **StatZ's automatic watch is therefore
+  not built**; do not present the log as it.
+- **A coach can suggest equipment.** `POST wishlistz/from-coach/ {take_id, item, product}` adds a product from the take's own stored gear
+  advice (`TakeScore.upgrades`) by INDEX, never by text from the request. Free; no price, no purchase; the ceiling applies.
+- **Gear is tied to skills** (`skills` on a piece, up to four, picked from the member's PersonaZ skills, checked when served so a removed
+  skill is never remapped). **`acquired`** is the day they got it. `since_for` then shows, per tied skill, the AI coach's overall and each
+  dimension on that skill's takes before that day and since (`TakeScore.objects`, so not-mine takes are out), the listener rating, and
+  experience: all before-and-after FACTS, `None` when a side has fewer than `MIN_SIDE` (3) takes or ratings. **Gear never adds to a stat**:
+  a rating a purchase could raise would measure the purchase. Falls are shown like rises, in red; rises in green. `skills` and `acquired`
+  are stripped for everyone but the owner (`inventory_shown`), so a private persona cannot be read off somebody's gear.
