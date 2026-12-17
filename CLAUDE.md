@@ -4916,3 +4916,21 @@ it for you.** Nothing is gated as a whether.
   then carries `projection` (`equipmentz.projection_for`): the middle of how the member's OWN coach overall moved around each piece they
   already own for that skill, with those pieces listed. It needs `MIN_PIECES` (2); below that `projected` is None with the reason, never a
   number. Never from other members and never from a formula, always worded as a guess with the question mark, and a got wish serves none.
+
+### "Is it for this skill?" — asked from a written rule, tied by StatZ only when the rule is certain (Corey, Dec 2026)
+
+`wishlistz.suggest_skills(name, kind, note, declared)` says which of the member's OWN skills a wish or piece of gear is for. The rule is
+`GEAR_COACH`, a closed list a person can read: words that name a thing (whole words, plural allowed, so "Microsoft" is not a "mic"; a "bass
+trap" is not a bass), the AI coaches that listen to what it is used for, and words that rule it out. It reaches a skill through the one
+existing map (`royaltyfactor.coach_skill_key`) and only ever returns a skill on the member's profile. A coach-suggested wish ("Suggested by the
+singz coach") names its coach as the reason. A thing the rules don't recognise is not asked about: no suggestion beats a wrong one.
+
+- **Members are asked** (`skill_ask` on a wish, `GET wishlistz/suggest-skill/?name=` for the add form as the name is typed): a sentence with
+  its reason, Yes or No. `WishItem.skill_asked` ends it either way, so a no stays a no (migration 0312, additive).
+- **StatZ ties it without asking, only when the rule gives exactly ONE skill** (`auto_tie_wishes`, `auto_tie_gear`; statz_trial `skill_auto`,
+  sampled, module `wishlistz`). A microphone on a profile with a Singer and a Rapper is still asked, never picked. The tie says why
+  (`skill_auto.because`; `skills_auto` on gear), and untying stays untied: the member's own set or clear marks it answered
+  (`skill_asked` / `skills_asked`) and clears the auto flag. Its own switch (`LilithAuto.skills_on`, `POST wishlistz/skill-auto/`; off always
+  works, on needs StatZ). A tie made in a sample is kept; StatZ just stops tying more.
+- **A wish's answered skill comes across on import** to the piece (`skills`, `skills_asked`, `skills_auto`), so gear is not asked twice.
+- It moves no rating and spends nothing: a tie only lets the coach-score line and "since you got it" work.

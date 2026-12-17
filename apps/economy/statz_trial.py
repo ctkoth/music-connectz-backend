@@ -112,6 +112,9 @@ FEATURES = [
     # Lilith making a reward for each wish herself (rewardz.py) — an automation, so StatZ's. A reward she made during a
     # sample is the member's and stays; she just stops making more. She cannot buy anything: no shop lets another app check out.
     {"key": "reward_auto", "label": "Lilith makes a reward for each of your wishes, sized to its price and your pace", "tab": "rewardz", "target": "rewardz-auto"},
+    # StatZ tying a wish or a piece of gear to the skill it is for, when the rules point at exactly one of the member's skills
+    # (wishlistz.auto_tie_*). A tie made during a sample is kept and says why; it just stops tying more.
+    {"key": "skill_auto", "label": "Gear and wishes are tied to the skill they are for, by themselves", "tab": "wishlistz", "target": "wishlistz-skill-auto"},
     # Sonday rules that move cards, colour them, set dates and send reminders for the member — an
     # automation, so StatZ's. A rule made during a sample is kept and rests when it ends.
     {"key": "sonday_automations", "label": "Sonday automations: rules that move cards and send reminders for you", "tab": "sonday", "target": "sonday-automations"},
@@ -156,6 +159,7 @@ DRIVERS = [
     {"key": "challenge_auto_accept", "sampled": True, "modules": ["callouts"]},
     {"key": "lilith_auto", "sampled": True, "modules": ["lilith_auto"]},
     {"key": "reward_auto", "sampled": True, "modules": ["rewardz"]},
+    {"key": "skill_auto", "sampled": True, "modules": ["wishlistz"]},
     {"key": "sonday_automations", "sampled": True, "modules": ["sonday_auto"]},
     {"key": "parcel_sequences", "sampled": True, "modules": ["parcel_sequences"]},
     {"key": "instrumental_mix", "sampled": False, "modules": ["instrumentalz"],

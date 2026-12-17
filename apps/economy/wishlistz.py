@@ -259,12 +259,15 @@ def _clean(d, item=None, user=None):
     if "link" in d:
         out["link"] = clean_buy_link(d.get("link"))
     if "skill" in d:
+        out["skill_auto"] = False                  # the member's own say replaces StatZ's
         sk = " ".join(str(d.get("skill") or "").split())[:60]
         if sk:
             from .postz import declared_skill_names
             if sk not in declared_skill_names(user):
                 raise ValueError("That isn't one of the skills on your profile — add it in PersonaZ first.")
         out["skill"] = sk
+    if "skill_asked" in d:
+        out["skill_asked"] = d.get("skill_asked") in (True, "true", "1", 1)
     if "target_cents" in d:
         out["target_cents"] = _cents(d.get("target_cents"))
     if "price_cents" in d:
@@ -277,12 +280,15 @@ def _clean(d, item=None, user=None):
     return out
 
 
-def item_dict(w, buy_allowed, reward=None, budget=None, projection=None):
+def item_dict(w, buy_allowed, reward=None, budget=None, projection=None, ask=None):
     return {
         "budget_category": category_of(w), "budget_category_set": bool(w.budget_category), "budget": budget,
         "id": w.pk, "name": w.name, "kind": w.kind, "kind_label": KIND_LABELS.get(w.kind, ""), "note": w.note,
         "link": w.link, "price_cents": w.price_cents, "target_cents": w.target_cents, "got": bool(w.got_at),
         "watch": watch_of(w), "skill": w.skill, "projection": projection if not w.got_at else None,
+        "skill_ask": ask if not w.got_at and not w.skill and not w.skill_asked else None,
+        "skill_auto": ({"because": (suggest_skills(w.name, w.kind, w.note, {w.skill}) or [{}])[0].get("because", "")}
+                       if w.skill and w.skill_auto else None),
         "got_at": w.got_at.isoformat() if w.got_at else None, "created_at": w.created_at.isoformat(),
         # Premium: the shops, built now from the name. Not stored, so a shop that moves is fixed in one place.
         "where_to_buy": where_to_buy(w.name, w.kind) if buy_allowed else [],
@@ -326,6 +332,125 @@ def log_price(user, w, cents, shop=""):
     return row, hit
 
 
+# --- "Is it for this skill?" ------------------------------------------------------------------------------------------------
+# A suggestion with its reason, never a tie made for the member (the same line interestz draws for strengths): the member says
+# yes or no, and a no is remembered. WHAT a thing is for is a written rule below — a closed list a person can read and argue with,
+# not a model guessing from a product name — and the answer is only ever one of the skills already on the member's profile.
+# A thing the rules do not recognise is not asked about: no suggestion beats a wrong one.
+SKILL_NOTE = ("Suggested from what the item is, and only from the skills on your profile. Saying yes only lets the coach-score "
+              "line below work; it changes no rating and costs nothing.")
+COACH_LABEL = {"singz": "SingZ", "rapz": "RapZ", "guitarz": "GuitarZ", "bassz": "BassZ", "keyz": "KeyZ", "drumz": "DrumZ",
+               "violinz": "ViolinZ", "producez": "ProduceZ"}
+# (words that name it, the coaches that listen to what it is used for, words that rule it out). Whole words only, plural allowed.
+GEAR_COACH = [
+    (("microphone", "mic", "pop filter", "preamp", "vocal booth", "lavalier"), ("singz", "rapz"), ()),
+    (("guitar", "ukulele", "capo", "fretboard", "pedalboard", "guitar pedal", "overdrive", "distortion"), ("guitarz",), ("bass",)),
+    (("pedal",), ("guitarz",), ("sustain", "piano", "keyboard", "kick", "drum", "bass")),
+    (("bass guitar", "bass amp", "bass strings", "bass"), ("bassz",), ("trap", "traps", "panel", "panels", "treatment", "drop")),
+    (("keyboard", "piano", "synth", "synthesizer", "sustain pedal", "midi keyboard"), ("keyz", "producez"), ()),
+    (("drum", "drums", "snare", "cymbal", "hi-hat", "hihat", "drumstick", "drumsticks", "kick pedal"), ("drumz",), ()),
+    (("violin", "viola", "fiddle", "rosin", "chin rest"), ("violinz",), ()),
+    (("daw", "plugin", "sample pack", "drum machine", "midi controller", "studio monitor", "studio monitors"), ("producez",), ()),
+]
+
+
+def _has_word(text, phrase):
+    import re
+    return re.search(r"(?<![a-z0-9])" + re.escape(phrase) + r"s?(?![a-z0-9])", text) is not None
+
+
+def suggest_skills(name, kind, note, declared):
+    """[{skill, coach, label, because}] — the member's OWN skills this item is for, best first, at most two. Empty when the
+    rules don't recognise the item or the member has no skill the coach for it scores."""
+    import re
+    from .royaltyfactor import coach_skill_key
+    text = " ".join(str(name or "").lower().split())
+    hits = []                                       # (coach, the word that named it)
+    for words, coaches, unless in GEAR_COACH:
+        if any(_has_word(text, u) for u in unless):
+            continue
+        word = next((x for x in sorted(words, key=len, reverse=True) if _has_word(text, x)), None)
+        if word:
+            hits += [(c, f"a {word}") for c in coaches if c not in [h[0] for h in hits]]
+    m = re.match(r"Suggested by the (\w+) coach", str(note or ""))
+    if m and m.group(1) in COACH_LABEL and m.group(1) not in [h[0] for h in hits]:
+        hits.insert(0, (m.group(1), None))          # the coach's own suggestion: its reason is the coach
+    out = []
+    for coach, word in hits:
+        for sk in sorted(declared):
+            if coach_skill_key(sk) == coach and sk not in [o["skill"] for o in out]:
+                label = COACH_LABEL[coach]
+                because = (f"Your {label} coach suggested it." if word is None else
+                           f"{word[0].upper() + word[1:]} is used for {sk}, and your {label} coach scores that skill.")
+                out.append({"skill": sk, "coach": coach, "label": label, "because": because})
+    return out[:2]
+
+
+SKILL_AUTO_LOCKED = ("On StatZ, a wish or a piece of gear is tied to the skill it is for by itself, when the rules point at exactly "
+                     "one of your skills. Without StatZ you are asked, and a yes ties it.")
+SKILL_AUTO_WHAT = ("StatZ ties a wish or a piece of gear to a skill of yours when the rules point at exactly one, and says why on "
+                   "the item. Two possible skills (Singer and Rapper, say) are still asked, never picked. You can untie one: it "
+                   "stays untied. It changes no rating and spends nothing.")
+
+
+def skill_auto_allowed(user):
+    from .statz_trial import has_statz
+    return has_statz(user)
+
+
+def skill_auto_on(user):
+    from .models import LilithAuto
+    row = LilithAuto.objects.filter(user=user).first()
+    return True if row is None else row.skills_on
+
+
+def skill_auto_state(user):
+    ok = skill_auto_allowed(user)
+    return {"allowed": ok, "on": skill_auto_on(user), "what": SKILL_AUTO_WHAT, "locked": "" if ok else SKILL_AUTO_LOCKED}
+
+
+def auto_tie_wishes(user, rows, declared):
+    """StatZ: tie each unanswered wish to its ONE clear skill. Marks it answered, so an untie stays untied. Never raises."""
+    try:
+        if not declared or not skill_auto_allowed(user) or not skill_auto_on(user):
+            return
+        for w in rows:
+            if w.got_at or w.skill or w.skill_asked:
+                continue
+            s = suggest_skills(w.name, w.kind, w.note, declared)
+            if len(s) == 1:
+                w.skill, w.skill_asked, w.skill_auto = s[0]["skill"], True, True
+                w.save(update_fields=["skill", "skill_asked", "skill_auto"])
+    except Exception:
+        pass
+
+
+def auto_tie_gear(user):
+    """The same for pieces of gear with no skills and no answer yet. Never raises."""
+    try:
+        from .models import profile_for
+        from .postz import declared_skill_names
+        from .social import clean_inventory
+        declared = declared_skill_names(user)
+        if not declared or not skill_auto_allowed(user) or not skill_auto_on(user):
+            return
+        p = profile_for(user)
+        inv = [dict(x) for x in (p.inventory or []) if isinstance(x, dict)]
+        changed = False
+        for x in inv:
+            if x.get("skills") or x.get("skills_asked") or not x.get("name"):
+                continue
+            s = suggest_skills(x["name"], x.get("kind"), "", declared)
+            if len(s) == 1:
+                x["skills"], x["skills_asked"], x["skills_auto"] = [s[0]["skill"]], True, True
+                changed = True
+        if changed:
+            p.inventory = clean_inventory(inv)
+            p.save(update_fields=["inventory", "updated_at"])
+    except Exception:
+        pass
+
+
 def serve(user):
     from . import rewardz
     rewardz.run_auto(user)             # StatZ: a wish added a minute ago already has its reward (it says so on the row)
@@ -338,9 +463,16 @@ def serve(user):
     from .equipmentz import projection_for
     proj = projection_for(user, {w.skill for w in rows if w.skill and not w.got_at})
     from .postz import declared_skill_names
+    declared = declared_skill_names(user)
+    auto_tie_wishes(user, rows, declared)
     return {
-        "skills": sorted(declared_skill_names(user)),
-        "items": [item_dict(w, buy, rewards.get(w.pk), budget.get(w.pk), proj.get(w.skill)) for w in rows],
+        "skill_auto_state": skill_auto_state(user),
+        "skills": sorted(declared),
+        "skill_note": SKILL_NOTE,
+        "items": [item_dict(w, buy, rewards.get(w.pk), budget.get(w.pk), proj.get(w.skill),
+                            ask=(suggest_skills(w.name, w.kind, w.note, declared) or None)
+                            if declared and not w.got_at and not w.skill and not w.skill_asked else None)
+                  for w in rows],
         "categories": categories(user),
         "budget_note": ("BudgetZ checks each wish's price against this month before you buy it — what's left, and your limit for its "
                         "category. It only reads: nothing is spent or set aside. Tick \"log it\" when you get one and it is added "
@@ -526,3 +658,28 @@ class WishFromCoachView(APIView):
         note = f"Suggested by the {take.app_key} coach — {it.get('heading') or it.get('category')}"[:200]
         w = WishItem.objects.create(user=request.user, name=name, kind=COACH_KIND.get(it.get("category"), "gear"), note=note)
         return Response({"already": False, "item": item_dict(w, can_use(tier, "wishlist_buy"))}, status=status.HTTP_201_CREATED)
+
+
+class WishSkillSuggestView(APIView):
+    """GET /api/economy/wishlistz/suggest-skill/?name=&kind= — which of YOUR skills a thing is for, with the reason, so the add
+    form can ask "is it for this skill?" as the name is typed. Reads the rule table; stores nothing; free."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .postz import declared_skill_names
+        name = " ".join(str(request.query_params.get("name") or "").split())[:NAME_MAX]
+        sug = suggest_skills(name, request.query_params.get("kind"), "", declared_skill_names(request.user)) if name else []
+        return Response({"suggestions": sug, "note": SKILL_NOTE})
+
+
+class SkillAutoView(APIView):
+    """POST /api/economy/wishlistz/skill-auto/ {on} — StatZ's automatic skill ties, on or off. Off always works; on needs StatZ."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from .models import LilithAuto
+        on = bool((request.data or {}).get("on"))
+        if on and not skill_auto_allowed(request.user):
+            return Response({"detail": SKILL_AUTO_LOCKED, **skill_auto_state(request.user)}, status=status.HTTP_403_FORBIDDEN)
+        LilithAuto.objects.update_or_create(user=request.user, defaults={"skills_on": on})
+        return Response(skill_auto_state(request.user))

@@ -413,6 +413,11 @@ def clean_inventory(value):
         sk = list(dict.fromkeys(sk))[:4]
         if sk:
             row["skills"] = sk
+        # "Answered" (the member said yes or no, or untied it) and "StatZ tied it" — both only ever true/absent.
+        if x.get("skills_asked") is True:
+            row["skills_asked"] = True
+        if sk and x.get("skills_auto") is True:
+            row["skills_auto"] = True
         out.append(row)
         if len(out) >= INVENTORY_MAX:
             break

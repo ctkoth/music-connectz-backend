@@ -9559,6 +9559,9 @@ class LilithAuto(models.Model):
     # The same switch for ReWardZ (rewardz.py): whether Lilith may make a reward for a wish by herself.
     # Separate from `on` because somebody who wants tasks added for them may not want a treat chosen for them.
     rewards_on = models.BooleanField(default=True)
+    # And for WishlistZ / EquipmentZ (wishlistz.auto_tie): whether StatZ may tie a wish or a piece of gear to the one skill of
+    # theirs the rules say it is for, without asking. Its own switch for the same reason.
+    skills_on = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
 
@@ -9579,6 +9582,10 @@ class WishItem(models.Model):
     # Which of the member's own skills it is for (a PersonaZ skill name), so a coach-score projection can be shown with a
     # question mark (equipmentz.projection_for). Checked against the profile when set; "" = not said.
     skill = models.CharField(max_length=60, blank=True, default="")
+    # The member has answered "is it for this skill?" (yes sets `skill`, no leaves it blank). It is asked once and stays answered.
+    skill_asked = models.BooleanField(default=False)
+    # StatZ tied it (wishlistz.auto_tie) rather than the member. Cleared the moment the member sets the skill themselves.
+    skill_auto = models.BooleanField(default=False)
     # The price the member would buy it at. A logged price at or under it is said to them (wishlistz.log_price).
     target_cents = models.PositiveIntegerField(null=True, blank=True)
     # The BudgetZ category its price is checked against before buying ("" = the default for its kind, wishlistz.category_of).

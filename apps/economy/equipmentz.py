@@ -253,6 +253,8 @@ def skills_state(user, inv):
 
 
 def serve(user):
+    from .wishlistz import auto_tie_gear
+    auto_tie_gear(user)                # StatZ: a piece with one clear skill is tied before the sheet is drawn
     p = profile_for(user)
     inv = [dict(x) for x in (p.inventory or []) if isinstance(x, dict) and x.get("name")]
     known, by_skill = skills_state(user, inv)
@@ -319,6 +321,10 @@ class EquipmentImportView(APIView):
                "acquired": (w.got_at or timezone.now()).date().isoformat()}
         if w.link:
             row["link"] = w.link
+        if w.skill:                                # the member already said what it is for, on the wish: don't ask twice
+            row["skills"], row["skills_asked"] = [w.skill], True
+            if w.skill_auto:
+                row["skills_auto"] = True
         if d.get("with_price") in (True, "true", "1", 1) and w.price_cents:
             row["price_cents"] = w.price_cents
         p.inventory = clean_inventory(inv + [row])
@@ -384,6 +390,8 @@ class EquipmentSkillsView(APIView):
         hit = next((x for x in inv if str(x.get("name", "")).strip().lower() == name), None) if name else None
         if not hit:
             return Response({"detail": NOT_A_PIECE}, status=status.HTTP_404_NOT_FOUND)
+        hit["skills_asked"] = True         # the member has had their say, so StatZ never re-ties what they untied
+        hit.pop("skills_auto", None)
         if want:
             hit["skills"] = want
         else:

@@ -427,3 +427,156 @@ class ProjectionTests(TestCase):
         self.c.patch(reverse(ONE, args=[w["id"]]), {"got": True}, format="json")
         got = next(i for i in self.c.get(reverse(LIST)).data["items"] if i["id"] == w["id"])
         self.assertIsNone(got["projection"])
+
+
+class SkillAskTests(TestCase):
+    """Is it for this skill? — a suggestion from a written rule, only from the member's own skills, asked once."""
+    def setUp(self):
+        from .models import profile_for
+        self.u = member("ask1")
+        self.c = api(self.u)
+        p = profile_for(self.u)
+        p.personas = [{"name": "Artist", "emoji": "🎤", "skills": [{"name": "Singer"}, {"name": "Bassist"}, {"name": "Producer"}]}]
+        p.save()
+
+    def add(self, name, **kw):
+        r = self.c.post(reverse(LIST), {"name": name, "kind": "gear", **kw}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data["id"]
+
+    def item(self, pk):
+        return next(i for i in self.c.get(reverse(LIST)).data["items"] if i["id"] == pk)
+
+    def sug(self, name):
+        return self.c.get(reverse("economy-wish-suggest-skill"), {"name": name}).data["suggestions"]
+
+    def test_a_microphone_asks_about_the_singer_skill_with_its_reason(self):
+        s = self.sug("Shure SM7B microphone")
+        self.assertEqual([x["skill"] for x in s], ["Singer"])
+        self.assertIn("SingZ coach", s[0]["because"])
+
+    def test_only_skills_on_the_profile_are_ever_suggested(self):
+        from .models import profile_for
+        p = profile_for(self.u)
+        p.personas = [{"name": "Artist", "skills": [{"name": "Bassist"}]}]
+        p.save()
+        self.assertEqual(self.sug("Neumann microphone"), [])          # nobody on this profile sings or raps
+
+    def test_a_bass_trap_is_not_a_bass_and_an_unknown_thing_asks_nothing(self):
+        self.assertEqual(self.sug("Bass trap acoustic panels"), [])
+        self.assertEqual(self.sug("Standing desk"), [])
+        self.assertEqual([x["skill"] for x in self.sug("Fender bass amp")], ["Bassist"])
+
+    def test_a_word_inside_another_word_does_not_count(self):
+        self.assertEqual(self.sug("Microsoft Surface"), [])            # 'mic' is not 'Microsoft'
+
+    def test_an_unanswered_wish_carries_the_question_and_yes_or_no_ends_it(self):
+        pk = self.add("Rode microphone")
+        ask = self.item(pk)["skill_ask"]
+        self.assertEqual(ask[0]["skill"], "Singer")
+        r = self.c.patch(reverse(ONE, args=[pk]), {"skill": "Singer", "skill_asked": True}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertIsNone(self.item(pk)["skill_ask"])
+        self.assertEqual(self.item(pk)["skill"], "Singer")
+        pk2 = self.add("Another microphone")
+        self.c.patch(reverse(ONE, args=[pk2]), {"skill_asked": True}, format="json")
+        self.assertIsNone(self.item(pk2)["skill_ask"])                  # a no stays a no
+        self.assertEqual(self.item(pk2)["skill"], "")
+
+    def test_a_skill_not_on_the_profile_is_still_refused_when_answering_yes(self):
+        pk = self.add("Rode microphone")
+        r = self.c.patch(reverse(ONE, args=[pk]), {"skill": "Astronaut"}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_a_coach_suggested_wish_names_its_coach_as_the_reason(self):
+        pk = self.add("Odd thing", note="Suggested by the singz coach — a thing")
+        self.assertIn("Your SingZ coach suggested it", self.item(pk)["skill_ask"][0]["because"])
+
+    def test_a_wish_with_a_skill_is_not_asked_and_the_answer_comes_across_to_gear(self):
+        pk = self.add("Rode microphone", skill="Singer")
+        self.assertIsNone(self.item(pk)["skill_ask"])
+        self.c.patch(reverse(ONE, args=[pk]), {"got": True}, format="json")
+        r = self.c.post(reverse("economy-equipmentz-import"), {"wish": pk, "kind": "instrument", "where": "home"}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        from .models import profile_for
+        piece = next(x for x in profile_for(self.u).inventory if x["name"] == "Rode microphone")
+        self.assertEqual(piece["skills"], ["Singer"])
+
+
+class StatzAutoTieTests(TestCase):
+    """StatZ ties a wish or a piece of gear to its one clear skill by itself — and says why, and an untie stays untied."""
+    def setUp(self):
+        from .models import profile_for
+        self.u = member("auto1")
+        self.c = api(self.u)
+        p = profile_for(self.u)
+        p.personas = [{"name": "Artist", "skills": [{"name": "Singer"}, {"name": "Bassist"}, {"name": "Rapper"}]}]
+        p.inventory = [{"name": "Fender bass amp", "kind": "instrument", "where": "home"},
+                       {"name": "Shure microphone", "kind": "instrument", "where": "home"}]   # a mic is Singer OR Rapper: ambiguous
+        p.save()
+
+    def statz(self, on=True):
+        from unittest import mock
+        return mock.patch("apps.economy.statz_trial.has_statz", return_value=on)
+
+    def wish(self, name, **kw):
+        r = self.c.post(reverse(LIST), {"name": name, "kind": "gear", **kw}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data["id"]
+
+    def items(self):
+        return {i["id"]: i for i in self.c.get(reverse(LIST)).data["items"]}
+
+    def test_statz_ties_the_one_clear_skill_and_says_why(self):
+        pk = self.wish("Fender bass amp")
+        with self.statz():
+            it = self.items()[pk]
+        self.assertEqual(it["skill"], "Bassist")
+        self.assertIn("BassZ coach", it["skill_auto"]["because"])
+        self.assertIsNone(it["skill_ask"])
+
+    def test_two_possible_skills_are_asked_never_picked(self):
+        pk = self.wish("Shure microphone")
+        with self.statz():
+            it = self.items()[pk]
+        self.assertEqual(it["skill"], "")
+        self.assertEqual(sorted(x["skill"] for x in it["skill_ask"]), ["Rapper", "Singer"])
+
+    def test_without_statz_nothing_is_tied(self):
+        pk = self.wish("Fender bass amp")
+        with self.statz(False):
+            it = self.items()[pk]
+        self.assertEqual(it["skill"], "")
+        self.assertEqual(it["skill_ask"][0]["skill"], "Bassist")
+        self.assertFalse(self.c.get(reverse(LIST)).data["skill_auto_state"]["allowed"])
+
+    def test_untying_stays_untied_and_the_switch_stops_it(self):
+        pk = self.wish("Fender bass amp")
+        with self.statz():
+            self.items()
+            self.c.patch(reverse(ONE, args=[pk]), {"skill": ""}, format="json")
+            it = self.items()[pk]
+            self.assertEqual(it["skill"], "")
+            self.assertIsNone(it["skill_auto"])
+            pk2 = self.wish("Another bass amp")
+            self.assertEqual(self.c.post(reverse("economy-wish-skill-auto"), {"on": False}, format="json").data["on"], False)
+            self.assertEqual(self.items()[pk2]["skill"], "")
+
+    def test_the_switch_cannot_be_turned_on_without_statz(self):
+        with self.statz(False):
+            r = self.c.post(reverse("economy-wish-skill-auto"), {"on": True}, format="json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_gear_is_tied_the_same_way_and_the_members_untie_sticks(self):
+        from .models import profile_for
+        with self.statz():
+            r = self.c.get(reverse("economy-equipmentz"))
+            self.assertEqual(r.status_code, 200)
+            inv = {x["name"]: x for x in profile_for(self.u).inventory}
+            self.assertEqual(inv["Fender bass amp"]["skills"], ["Bassist"])
+            self.assertTrue(inv["Fender bass amp"]["skills_auto"])
+            self.assertNotIn("skills", inv["Shure microphone"])        # ambiguous: left for the member
+            self.c.patch(reverse("economy-equipmentz-skills"), {"name": "Fender bass amp", "skills": []}, format="json")
+            self.c.get(reverse("economy-equipmentz"))
+            inv = {x["name"]: x for x in profile_for(self.u).inventory}
+            self.assertNotIn("skills", inv["Fender bass amp"])

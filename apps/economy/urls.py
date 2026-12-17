@@ -121,7 +121,7 @@ from .sharez import ShareZDetailView, ShareZView
 from .tonez import ToneZDetailView, ToneZView
 from .lilith_auto import LilithAutoView
 from .rewardz import RewardAutoView, RewardClaimView, RewardDetailView, RewardListView
-from .wishlistz import WishDetailView, WishFromCoachView, WishPriceDetailView, WishPriceView, WishlistView
+from .wishlistz import WishDetailView, WishFromCoachView, WishPriceDetailView, WishSkillSuggestView, SkillAutoView, WishPriceView, WishlistView
 from .equipmentz import EquipmentImportView, EquipmentLinkView, EquipmentView, EquipmentSkillsView
 from .ladders import LaddersView
 from .planmonth import PlanMonthView
@@ -771,6 +771,8 @@ urlpatterns = [
     path("equipmentz/import/", EquipmentImportView.as_view(), name="economy-equipmentz-import"),
     path("equipmentz/skills/", EquipmentSkillsView.as_view(), name="economy-equipmentz-skills"),
     path("equipmentz/link/", EquipmentLinkView.as_view(), name="economy-equipmentz-link"),
+    path("wishlistz/suggest-skill/", WishSkillSuggestView.as_view(), name="economy-wish-suggest-skill"),
+    path("wishlistz/skill-auto/", SkillAutoView.as_view(), name="economy-wish-skill-auto"),
     path("wishlistz/from-coach/", WishFromCoachView.as_view(), name="economy-wish-from-coach"),
     path("wishlistz/<int:pk>/", WishDetailView.as_view(), name="economy-wish"),
     path("wishlistz/<int:pk>/price/", WishPriceView.as_view(), name="economy-wish-price"),
