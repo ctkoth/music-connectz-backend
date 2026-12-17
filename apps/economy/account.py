@@ -13,8 +13,10 @@ from .models import (
     Follow,
     ItemRating,
     JournalEntry,
+    LilithReward,
     Post,
     SocialComment,
+    WishItem,
     membership_for,
     profile_for,
     wallet_for,
@@ -63,6 +65,12 @@ class AccountExportView(APIView):
                 "id", "day", "title", "body", "mood", "weather", "tags", "people",
                 "place_name", "place_lat", "place_lng", "items", "visibility",
                 "starred", "journal__name", "created_at")),
+            # Private, typed by the member, and held nowhere else: a wish list and the rewards promised against it come
+            # out whole, for the same reason the diary does.
+            "wishlist": list(WishItem.objects.filter(user=u).values(
+                "id", "name", "kind", "note", "link", "price_cents", "got_at", "created_at")),
+            "rewards": list(LilithReward.objects.filter(user=u).values(
+                "id", "title", "note", "wish_id", "goal", "only_verified", "source", "created_at", "earned_at", "claimed_at")),
             "ratings_given": list(ItemRating.objects.filter(user=u).values("item_id", "score")),
             "comments": list(SocialComment.objects.filter(user=u).values("item_id", "body", "created_at")),
         })

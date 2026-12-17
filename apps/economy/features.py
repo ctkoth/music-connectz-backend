@@ -40,6 +40,17 @@ FEATURES = {
         "tier": TIER_PREMIUM, "label": "SuggestionZ", "emoji": "💭",
         "blurb": "Proposes tasks and explains what, why and how — you decide whether it runs.",
     },
+    # WishlistZ and ReWardZ (a ProfileZ child and a Lilith child). The wish list and the rewards are free; what Premium buys
+    # is the platform doing the LOOKING (shop links per wish) and the PROPOSING (a goal per wish), and what StatZ buys is
+    # Lilith doing it without being asked (statz_trial `reward_auto`). Nothing buys anything for the member: see wishlistz.py.
+    "wishlist_buy": {
+        "tier": TIER_PREMIUM, "label": "WishlistZ: where to buy", "emoji": "🛒",
+        "blurb": "Shop links for every wish — Sweetwater, Guitar Center, Reverb, Thomann, Amazon, eBay — built from its name. No affiliate tag.",
+    },
+    "reward_suggest": {
+        "tier": TIER_PREMIUM, "label": "ReWardZ suggestions", "emoji": "🎁",
+        "blurb": "Lilith proposes a goal for each wish, sized to its price and your own pace, and says why — you decide whether to add it.",
+    },
     "automationz": {
         "tier": TIER_STATZ, "label": "AutomationZ", "emoji": "🤖",
         "blurb": "Performs tasks without asking first and tells you in LogZ afterwards.",

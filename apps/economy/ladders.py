@@ -51,6 +51,7 @@ def _fmt(v, unit=""):
 def _rows():
     from .lilith_taskz import tier_limits as lilith
     from .releasez import PER_MONTH
+    from . import rewardz, wishlistz
     from .sonday import BOARDS as SONDAY
     from .sonday_fields import FIELDS as SONDAY_FIELDS
     from .sonday_forms import FORMS as SONDAY_FORMS
@@ -118,6 +119,8 @@ def _rows():
         ("Organise", "lilith_reminders", "Lilith tasks with a reminder at once", "lilith", "", lambda t: lilith(t)["reminders"], "", "lilith_remind.LIMITS"),
         ("Organise", "lilith_projects", "Lilith projects open at once", "lilith", "", lambda t: lilith(t)["projects"], "", "lilith_projects.LIMITS"),
         ("Organise", "lilith_areas", "Lilith areas above projects", "lilith", "", lambda t: lilith(t)["areas"], "", "lilith_projects.LIMITS"),
+        ("Organise", "wishlistz_items", "WishlistZ wishes at once (a got wish makes room)", "wishlistz", "wishlistz-list", lambda t: wishlistz.limit_for(t), "", "wishlistz.LIMITS"),
+        ("Organise", "rewardz_open", "ReWardZ rewards open at once (claiming one makes room)", "rewardz", "rewardz-list", lambda t: rewardz.limit_for(t), "", "rewardz.LIMITS"),
         ("Organise", "sonday_boards", "Sonday boards", "sonday", "", lambda t: SONDAY.get(t), "", "sonday.BOARDS"),
         ("Organise", "sonday_fields", "Custom fields on a Sonday board (its owner's plan)", "sonday", "sonday-fields", lambda t: SONDAY_FIELDS.get(t), "", "sonday_fields.FIELDS"),
         ("Organise", "sonday_forms", "Forms on a Sonday board (its owner's plan)", "sonday", "sonday-forms", lambda t: SONDAY_FORMS.get(t), "", "sonday_forms.FORMS"),

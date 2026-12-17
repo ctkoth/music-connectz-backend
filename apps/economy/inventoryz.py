@@ -1,4 +1,4 @@
-"""InVenTorieZ — a member's gear, equipment and wardrobe: what it's worth, and
+"""EquipmentZ (named InVenTorieZ until Dec 2026; the keys, routes and `Profile.inventory` kept their names) — a member's gear, equipment and wardrobe: what it's worth, and
 how it rates, piece by piece and all together. (Corey's spelling, from his art;
 the module and API keep the `inventoryz` name they shipped with.)
 
@@ -43,7 +43,7 @@ from .models import InventoryAIRating, ItemRating, _median, item_rating_medians,
 logger = logging.getLogger(__name__)
 
 ICON = "🎒"
-NAME = "InVenTorieZ"
+NAME = "EquipmentZ"
 TOTAL_MIN_RATINGS = 3
 RATING_NOTE = ("How members rate this piece, 1 to 10 — their taste, not a measure of you. "
                "It never moves a skill, a price or a royalty.")
@@ -75,7 +75,7 @@ PRICE_MAX_CENTS = 100_000_000          # $1,000,000 — past that it is a typo
 LEVELS = 10
 VALUE_NOTE = ("Worth: an exact price, or $ to $$$$$$$$$$ — 1 is the least expensive thing you own and 10 the "
               "most. It's your own scale, so the levels are never added up into dollars.")
-VALUE_PRIVACY = ("Who sees what your things are worth is your VisibilitieZ “What my InVenTorieZ is worth” "
+VALUE_PRIVACY = ("Who sees what your things are worth is your VisibilitieZ “What my EquipmentZ is worth” "
                  "setting — members only unless you change it, and never the logged-out page by default.")
 VALUE_KEYS = ("price_cents", "price_level")
 
@@ -152,7 +152,7 @@ SET_KEY = "*"
 AI_NOTE = ("The AI looks at each photo and rates what it can see — condition, care, and how well it suits what "
            "it's for, or for clothes how well it's put together. It can't hear a mic or tell if something is "
            "genuine, and it never guesses a price. A piece with no photo isn't rated.")
-AI_SHOW_NOTE = "A reading stays hidden until you show it on your InVenTorieZ."
+AI_SHOW_NOTE = "A reading stays hidden until you show it on your EquipmentZ."
 _MEDIA = re.compile(r"/api/economy/media/(\d+)/([^/?#]+)")
 
 
@@ -267,12 +267,12 @@ def ai_rate(owner, names, together):
             "generationConfig": {"temperature": 0.3}}
     try:
         resp, _tried = generate_content("text", body, key=key, timeout=90,
-                                        env_vars=("GEMINI_VIDEO_MODEL", "GEMINI_AUDIO_MODEL"), label="InVenTorieZ")
+                                        env_vars=("GEMINI_VIDEO_MODEL", "GEMINI_AUDIO_MODEL"), label="EquipmentZ")
     except requests.RequestException:
-        logger.exception("InVenTorieZ: could not reach Gemini")
+        logger.exception("EquipmentZ: could not reach Gemini")
         return None, "Couldn't reach the AI — nothing was charged.", 502
     if resp.status_code != 200:
-        logger.error("InVenTorieZ: Gemini %s — %s", resp.status_code, resp.text[:300])
+        logger.error("EquipmentZ: Gemini %s — %s", resp.status_code, resp.text[:300])
         return None, "The AI couldn't read those right now — nothing was charged.", 502
     try:
         parsed = _parse(resp.json()["candidates"][0]["content"]["parts"][0]["text"]) or {}
@@ -398,7 +398,7 @@ class InventoryAIView(APIView):
     — the AI rates your own pieces from their photos. One price per run, charged
     only when at least one piece came back rated.
 
-    PATCH {item: <name> | "*", shown} — show or hide a reading on your InVenTorieZ."""
+    PATCH {item: <name> | "*", shown} — show or hide a reading on your EquipmentZ."""
 
     permission_classes = [IsAuthenticated]
 
@@ -416,7 +416,7 @@ class InventoryAIView(APIView):
         if result is None:
             return Response({**state, "detail": why}, status=code)
         if result["charged"]:
-            charge_ai_usage(request.user, state["cost_cents"], note="InVenTorieZ AI rating", count_daily=True)
+            charge_ai_usage(request.user, state["cost_cents"], note="EquipmentZ AI rating", count_daily=True)
         else:
             result["detail"] = "No photo showed its piece clearly enough to rate — nothing was charged."
         return Response({**result, "cost_cents": state["cost_cents"], "show_note": AI_SHOW_NOTE})

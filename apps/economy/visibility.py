@@ -92,7 +92,7 @@ DEFAULTS = {
     # card but their own.
     "status": MEMBER,
 
-    # What a member's gear and clothes are WORTH (InVenTorieZ). Members only by
+    # What a member's gear and clothes are WORTH (EquipmentZ). Members only by
     # default, never the logged-out page: a price list beside "kept at home" is a
     # shopping list for a burglar, and the inventory itself is already public.
     "inventory_value": MEMBER,

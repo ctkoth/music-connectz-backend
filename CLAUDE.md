@@ -4839,3 +4839,56 @@ until everyone has signed. Unsigned changes nothing. Recommendation, Corey's to 
 all: the member's own pins, their most-used apps and their last-used one. The split is the client's and on the device (the frontend's
 `dockSlots.js`); the server serves only the total. It replaces `imagez_layers` as the pin number, which made StatZ's dock unlimited.
 A member holding more pins than their new plan has pin spots keeps every one; only a new pin is refused.
+
+
+## ProfileZ is a parent: WishlistZ, EquipmentZ, NationalitieZ beside PreferenceZ and SubstanceZ, and ReWardZ under Lilith (Corey, Dec 2026)
+
+The ProfileZ menu group already held PreferenceZ and SubstanceZ; it holds NationalitieZ, WishlistZ and EquipmentZ now too, and the
+child's back button and the "Inside ProfileZ" strip are both read off that one menu list. Four modules, one migration (0309, additive).
+Where Corey's words left room, the recommendation was taken and is named here so it can be reversed.
+
+**The ladder he asked for is the one the repo already has: Free does it yourself, Premium (SuggestionZ) proposes, StatZ (AutomationZ) does
+it for you.** Nothing is gated as a whether.
+
+- **`wishlistz.py`, `WishItem`: a private wish list.** Nothing about it reaches another member, so there is no visibility setting (sharing a
+  list would be a new decision with its own default, and the privacy policy first). Kinds are closed (instrument, gear, software, stands &
+  storage & accessories, clothes & merch, other). Names and notes are REFUSED when too long, never cut. Free 12 / Premium 24 / StatZ 48 active
+  wishes, **off the 3/6/12 rung on purpose** (a wish list of three is not a list; it sits beside checklist lines and portfolio links): a
+  recommendation, Corey's to move. A got wish makes room; only a NEW wish is refused.
+- **Premium is WHERE to buy, not whether to want.** Every member keeps their own buy link per wish (their text, cleaned: http(s), a real host, no
+  login). `features.FEATURES["wishlist_buy"]` (Premium) adds a row of shop searches per wish built from the NAME alone (`where_to_buy`, a closed
+  list of six shops with one `{q}` slot each, per-kind subsets, no affiliate tag, never stored). **The six search templates were written from
+  memory and not clicked through from this build** (the sandbox cannot reach the shops): a moved search lands on the shop's home page, not
+  anywhere unsafe, but check them once.
+- **"Automate buying" is not possible and is not faked.** No shop lets another program check out without the member's card and login, and this
+  platform holds neither; storing a card or a credential behind a button is a decision that is Corey's, not this code's. What StatZ automates is
+  everything up to the checkout (below). The screens say this in a sentence instead of implying a "buy it for me".
+- **Every priced wish is checked against BudgetZ BEFORE it is bought** (`wishlistz.verdicts`, one `budgetz.summary` for the page, then
+  `budgetz.afford` per wish in its category: its own, else Gear for instruments/gear/stands & storage, Software for plugins, Other). It is a
+  read: nothing is spent or reserved. "I got it" can ALSO log the price in BudgetZ as spent, **only when the member ticks it**, once per wish
+  (`ext_id wish:<id>`), as an ordinary editable `manual` line. Costs: a budget that cannot be read is no verdict, never a wrong one; a wish with
+  no price has nothing to check.
+- **`rewardz.py`, `LilithReward`: a treat promised for finishing tasks. It pays NOTHING** (a test fails if the module names a spend or award
+  primitive): the prize is the member's, usually a wish. Progress is COUNTED from task rows in one aggregate query, never stored, so it cannot
+  drift; only tasks finished AFTER the reward was made count (no backdating); `earned_at` is stamped once by a conditional update and never taken
+  back, and an earned reward's goal cannot be moved. Tasks the member added or took from a starter count; **tasks Lilith added on her own
+  (`auto`) do not**, so an automation cannot earn a member's prize. `only_verified` narrows it to tasks Lilith checked against the platform's
+  records. Open rewards at once are on the rung (3 / 6 / 12); claiming makes room.
+- **Premium suggests, StatZ makes (`reward_suggest`, `statz_trial` `reward_auto`, sampled).** One stated rule sizes the goal from the wish's price
+  (5 / 15 / 30 / 60 / 100 finished tasks, 10 with no price) and says the member's own pace from the last four weeks; the member may change any
+  number. Lilith makes at most 2 a day, never past the ceiling, never for a wish that already has a reward, and **never again for a wish whose
+  reward the member deleted** (`WishItem.no_auto`). It runs when ReWardZ or WishlistZ is read (a write on a read, like `lilith_auto`); its switch is
+  `LilithAuto.rewards_on`, separate from the task automation's. A reward made in a sample stays; she just stops making more. An earned reward says
+  whether BudgetZ has the month for it and (Premium) opens the shops.
+- **EquipmentZ REPLACED the name InVenTorieZ** (Corey: "EQ" read as two things). It is the same single list (`Profile.inventory`; the route,
+  field and `inventoryz` keys keep their names so a deploy cannot blank a live screen), now holding stands, storage and accessories (a new
+  `accessory` kind) and clothes as well as instruments and gear. Two things were added to it: a purchase `link` on a piece (cleaned by the same
+  `clean_buy_link`; a bad one is dropped by the profile cleaner and refused with a sentence by the EquipmentZ endpoint; it shows wherever the piece
+  does, which is said before saving) and **import from WishlistZ or ReWardZ** (`equipmentz.py`): a wish marked got, or one whose reward was claimed,
+  comes in with its name and buy link; its price only as the piece's WORTH and only when ticked (worth has its own visibility setting); importing a
+  not-yet-got wish marks it got. No second table, nothing links the two afterwards, so nothing drifts. Free at every tier.
+- **NationalitieZ** is a MetricZ kind (`param=heritage`, also a member-search filter). It has no closed list on the server, so its options are the
+  heritages somebody DECLARED, counted — a zero tile would read as "nobody here" when it means "nobody has said". It reads through the member's own
+  `nationalities` visibility (members by default) in BOTH the count and the search, so a private heritage is neither counted nor findable. Not
+  adult-only: heritage is not substance or attraction. The flags are the client's vocabulary.
+- The account export carries the wish list and the rewards (a member's own, held nowhere else).

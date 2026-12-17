@@ -173,13 +173,24 @@ KINDS = {
                    "say": "What members say they use, and how often. Declared by them, never guessed."},
     "preferencez": {"label": "PreferenceZ", "adult": True, "param": "attracted",
                     "say": "Who members say they're attracted to — one, two or all three."},
+    # NationalitieZ is a ProfileZ child like the other three, and unlike them it has no closed list on the server:
+    # the vocabulary (names and flags) is the client's, and what is stored is the name a member picked. So its options
+    # are the nationalities somebody DECLARED, counted — a tile for a heritage nobody has said would be a zero that
+    # reads as "nobody here" when it means "nobody has said". It is not adult-only (heritage is not substance or
+    # attraction), and it follows the member's own `nationalities` setting (members by default) exactly like a card does.
+    "nationalitiez": {"label": "NationalitieZ", "adult": False, "param": "heritage",
+                      "say": "Where members say their family comes from. Declared by them, never guessed."},
 }
 
 
 SOBER_KEY = "sober"
 
 
-def _options(kind):
+def _options(kind, counts=None):
+    if kind == "nationalitiez":
+        # Only what somebody declared, most common first, then A to Z — see KINDS.
+        counts = counts or {}
+        return [{"key": k, "label": k, "emoji": ""} for k in sorted(counts, key=lambda k: (-counts[k], k.lower()))]
     if kind == "zodiacz":
         return [{"key": n, "label": n, "emoji": e, "dates": d, "element": ELEMENT[n], "read": SIGN_READ[n]}
                 for n, e, d in ZODIAC]
@@ -205,6 +216,14 @@ def _declared(kind, p):
         # The member's OWN answer (this feeds `mine`); what others may see goes
         # through visible_substances and `can_see`, never through here.
         return keys + ([SOBER_KEY] if p.sober else [])
+    if kind == "nationalitiez":
+        seen, out = set(), []
+        for x in (p.nationalities or []):
+            n = " ".join(str(x).split())
+            if n and n not in seen:
+                seen.add(n)
+                out.append(n)
+        return out
     return [k for k in PARTNER_KEYS if k in (p.attracted_to or [])]
 
 
@@ -223,12 +242,12 @@ def counts_for(kind, viewer):
     blocked = blocked_user_ids(viewer)
     profiles = list(Profile.objects.exclude(user_id__in=blocked).only(
         "sign", "birthday", "substances", "sober", "attracted_to", "verified_18plus", "user_id",
-        "visibility"))
+        "visibility", "nationalities"))
     # SubstanceZ counts are of what THIS viewer may know. A declaration the
     # member keeps private (the default) must not feed a number either: a tile
     # saying 5 over a list of 4 is a count that discloses the fifth, and the
     # setting reads "served to nobody but me".
-    aud = Audience(viewer, [p.user_id for p in profiles]) if kind == "substancez" else None
+    aud = Audience(viewer, [p.user_id for p in profiles]) if kind in ("substancez", "nationalitiez") else None
     for p in profiles:
         if adult and profile_is_minor(p):
             continue
@@ -242,10 +261,14 @@ def counts_for(kind, viewer):
             is_sober = bool(p.sober) and can_see(p, "sober", viewer, aud)
             if is_sober:
                 counts[SOBER_KEY] += 1
+        elif kind == "nationalitiez":
+            # What THIS viewer may know: a heritage a member keeps private is not counted, or a tile of 5 over a list of 4
+            # would disclose the fifth (the same reason SubstanceZ reads through visible_substances).
+            seen, keys = None, (_declared(kind, p) if can_see(p, "nationalities", viewer, aud) else [])
         else:
             seen, keys = None, _declared(kind, p)
         for k in keys:
-            counts[k] += 1
+            counts[k] = counts.get(k, 0) + 1
         if by_freq and keys:
             for k in keys:
                 by_freq[k][seen[k] if seen[k] in FREQUENCY_KEYS else "unsaid"] += 1
@@ -283,6 +306,8 @@ def matches(kind, p, wanted, freqs=None, viewer=None, audience=None):
         if freqs:
             return any(subs.get(k) in freqs for k in wanted)
         return any(subs.get(k) in ACTIVE_STANCES for k in wanted)
+    if kind == "nationalitiez" and not can_see(p, "nationalities", viewer, audience):
+        return False                       # fails closed with no viewer, like substances
     return bool(set(wanted) & set(_declared(kind, p)))
 
 
@@ -327,11 +352,12 @@ class MetricZView(APIView):
                         # Yours, as you said it — None for the legacy "yes".
                         "my_frequency": my_subs.get(o["key"]) if my_subs.get(o["key"]) in FREQUENCY_KEYS else None}
                        if kind == "substancez" and o["key"] in by_freq else {})}
-                   for o in _options(kind)],
+                   for o in _options(kind, counts)],
                "undeclared": undeclared, "mine": mine,
                # ProfileZ anchor that sets it — "nothing is a dead end".
                "set_in": {"tab": "profilez", "target": {"zodiacz": "birthday", "substancez": "substancez",
-                                                         "preferencez": "preferencez"}[kind]}}
+                                                         "preferencez": "preferencez",
+                                                         "nationalitiez": "nationalities"}[kind]}}
         if kind == "substancez":
             out["sober"] = sober
             out["frequencies"] = [{"key": k, "label": l, "hint": h} for k, l, h in FREQUENCIES]

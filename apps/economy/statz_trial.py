@@ -109,6 +109,9 @@ FEATURES = [
     # Lilith adding tasks to the board by herself, from personas and activity — an automation, so
     # StatZ's. A task she added during a sample stays on the board; she just stops adding more.
     {"key": "lilith_auto", "label": "Lilith adds tasks for you from your personas and what you make", "tab": "lilith", "target": "lilith-auto"},
+    # Lilith making a reward for each wish herself (rewardz.py) — an automation, so StatZ's. A reward she made during a
+    # sample is the member's and stays; she just stops making more. She cannot buy anything: no shop lets another app check out.
+    {"key": "reward_auto", "label": "Lilith makes a reward for each of your wishes, sized to its price and your pace", "tab": "rewardz", "target": "rewardz-auto"},
     # Sonday rules that move cards, colour them, set dates and send reminders for the member — an
     # automation, so StatZ's. A rule made during a sample is kept and rests when it ends.
     {"key": "sonday_automations", "label": "Sonday automations: rules that move cards and send reminders for you", "tab": "sonday", "target": "sonday-automations"},
@@ -152,6 +155,7 @@ DRIVERS = [
     {"key": "daw_autotune", "sampled": True, "modules": []},
     {"key": "challenge_auto_accept", "sampled": True, "modules": ["callouts"]},
     {"key": "lilith_auto", "sampled": True, "modules": ["lilith_auto"]},
+    {"key": "reward_auto", "sampled": True, "modules": ["rewardz"]},
     {"key": "sonday_automations", "sampled": True, "modules": ["sonday_auto"]},
     {"key": "parcel_sequences", "sampled": True, "modules": ["parcel_sequences"]},
     {"key": "instrumental_mix", "sampled": False, "modules": ["instrumentalz"],

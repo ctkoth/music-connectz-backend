@@ -120,6 +120,9 @@ from .imagez_rate import ImageZRateView
 from .sharez import ShareZDetailView, ShareZView
 from .tonez import ToneZDetailView, ToneZView
 from .lilith_auto import LilithAutoView
+from .rewardz import RewardAutoView, RewardClaimView, RewardDetailView, RewardListView
+from .wishlistz import WishDetailView, WishlistView
+from .equipmentz import EquipmentImportView, EquipmentLinkView, EquipmentView
 from .ladders import LaddersView
 from .planmonth import PlanMonthView
 from .animez import AnimeConnectZView, AnimePlanView, AnimeRenderView, AnimeWorkView
@@ -757,6 +760,17 @@ urlpatterns = [
     path("lilith/tasks/", LilithTaskListView.as_view(), name="economy-lilith-tasks"),
     path("lilith/starters/", LilithStarterAddView.as_view(), name="economy-lilith-starters"),
     path("lilith/auto/", LilithAutoView.as_view(), name="economy-lilith-auto"),
+    # ReWardZ (a Lilith child, rewardz.py) and WishlistZ (a ProfileZ child, wishlistz.py).
+    path("rewardz/", RewardListView.as_view(), name="economy-rewardz"),
+    path("rewardz/auto/", RewardAutoView.as_view(), name="economy-rewardz-auto"),
+    path("rewardz/<int:pk>/", RewardDetailView.as_view(), name="economy-reward"),
+    path("rewardz/<int:pk>/claim/", RewardClaimView.as_view(), name="economy-reward-claim"),
+    path("wishlistz/", WishlistView.as_view(), name="economy-wishlistz"),
+    # EquipmentZ (a ProfileZ child, equipmentz.py): the gear a member owns, over the one inventory list.
+    path("equipmentz/", EquipmentView.as_view(), name="economy-equipmentz"),
+    path("equipmentz/import/", EquipmentImportView.as_view(), name="economy-equipmentz-import"),
+    path("equipmentz/link/", EquipmentLinkView.as_view(), name="economy-equipmentz-link"),
+    path("wishlistz/<int:pk>/", WishDetailView.as_view(), name="economy-wish"),
     path("lilith/move/", LilithMoveView.as_view(), name="economy-lilith-move"),
     path("lilith/budget/", LilithBudgetView.as_view(), name="economy-lilith-budget"),
     path("lilith/tasks/<int:task_id>/goahead/", LilithGoAheadView.as_view(), name="economy-lilith-goahead"),

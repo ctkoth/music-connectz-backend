@@ -1,0 +1,331 @@
+"""WishlistZ: the music equipment, software and clothes a member wants — a ProfileZ child, private to its owner.
+
+  * **A wish is a declaration, and it is the member's alone.** Nothing reads it as a measurement (no rating, price,
+    rank or search moves because of what somebody wants) and nothing about it reaches another member: there is no
+    visibility setting because there is no audience. If sharing a list is ever wanted, that is a new decision with its
+    own default (and the privacy policy changes first), not a flag on this one.
+  * **How many wishes is a volume, not a rung.** Free 12, Premium 24, StatZ 48 active at once: a wish list of three is
+    not a list, so this sits beside the checklist's lines and the portfolio's links rather than on Corey's 3 / 6 / 12.
+    A recommendation, Corey's to move. A wish marked got no longer counts, so getting one makes room; a member over the
+    number keeps every wish and may edit, mark got and delete, and only a NEW one is refused.
+  * **The tier buys WHERE to buy, never whether to want.** Every member keeps their own buy link per wish — it is
+    their own text. Premium also gets a row of shop links per wish (`where_to_buy`) built from the wish's NAME and
+    nothing else (never the note, the price, the member): a search on each shop, no affiliate tag, and said on screen.
+    That is the same shape as LookZMaxZ's shop and the widget board — a capability on top of one everybody has.
+  * **Every priced wish is checked against BudgetZ BEFORE it is bought.** `budgetz.afford` is read for each wish with a price,
+    in its category (a wish's own, else the default for its kind — stands, storage and cables are "Gear", plugins "Software"),
+    so the row says "$59 of $212 left this month, inside your Gear limit" or why not. It is a read: nothing is spent, reserved
+    or moved. "I got it" can also LOG the price in BudgetZ as spent — only when the member ticks it, once per wish, as a line
+    they could have typed (editable in full), because a financial record made behind somebody's back is not a convenience.
+  * **Nothing buys anything.** No shop lets another program check out for a member without their card and their login,
+    and this platform holds neither, so there is no "buy it for me". What StatZ automates is everything up to the
+    checkout: Lilith can make the reward for a wish herself (rewardz.py). Putting a credential or a card behind a
+    button is a decision that is the owner's, not this code's.
+  * **A link is cleaned, never trusted.** A buy link is http or https with a real host and no embedded login; anything
+    else is refused with a sentence rather than guessed at, because it is rendered as an anchor on the member's own
+    screen. The shop search addresses are a closed list in this file; nothing the member types becomes one.
+"""
+from urllib.parse import quote_plus, urlparse
+
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from . import catalog as C
+from .features import can_use
+from .models import BudgetLine, BudgetLimit, WishItem, membership_for
+
+LIMITS = {"free": 12, "premium": 24, "statz": 48}
+NAME_MAX = 80
+NOTE_MAX = 200
+LINK_MAX = 500
+PRICE_MAX_CENTS = 10_000_000           # $100,000: a typo guard, not a tier
+
+NOTE = ("Your wishlist is private: nobody else sees it, and nothing here moves a rating, a price or a rank. "
+        "It pays nothing and costs nothing.")
+BUY_NOTE = ("Shop links are a search on each shop for the wish's name, made when you look. We add no affiliate tag and "
+            "earn nothing from them, and we can't buy for you: no shop lets another app check out without your card and "
+            "login, and we keep neither.")
+LOCKED_BUY = ("Where to buy is a Premium feature: a search on each shop for every wish, one tap away. Your own buy link on a "
+              "wish is free, and so is the wish.")
+NOT_YOURS = "No such wish."
+KIND_KEYS = [k for k, _ in WishItem.KINDS]
+KIND_LABELS = dict(WishItem.KINDS)
+
+# Closed: nothing a member types becomes a search address. Each template has exactly one {q}. Written from the shops'
+# own search pages as they stood when this was written and NOT clicked through from this build (the sandbox it was written
+# in cannot reach them): if a shop moves its search, the link lands on its home page rather than anywhere unsafe.
+MARKETS = [
+    ("sweetwater", "Sweetwater", "https://www.sweetwater.com/store/search?s={q}"),
+    ("guitarcenter", "Guitar Center", "https://www.guitarcenter.com/search?typeAheadTerm={q}"),
+    ("reverb", "Reverb · new & used", "https://reverb.com/marketplace?query={q}"),
+    ("thomann", "Thomann", "https://www.thomann.de/intl/search_dir.html?sw={q}"),
+    ("amazon", "Amazon", "https://www.amazon.com/s?k={q}"),
+    ("ebay", "eBay", "https://www.ebay.com/sch/i.html?_nkw={q}"),
+]
+_MARKET = {k: (label, tpl) for k, label, tpl in MARKETS}
+# A plugin is not on Reverb's shelves and a hoodie is not on Sweetwater's: each kind searches the shops that carry it.
+KIND_MARKETS = {
+    "instrument": [m[0] for m in MARKETS],
+    "gear": [m[0] for m in MARKETS],
+    "accessory": [m[0] for m in MARKETS],
+    "software": ["sweetwater", "thomann", "amazon"],
+    "merch": ["amazon", "ebay"],
+    "other": ["amazon", "ebay"],
+}
+
+
+# Where a wish's price is checked in BudgetZ when the member has not said. BudgetZ's own default categories.
+CATEGORY_FOR_KIND = {"instrument": "Gear", "gear": "Gear", "accessory": "Gear", "software": "Software",
+                     "merch": "Other", "other": "Other"}
+CATEGORY_MAX = 40
+
+
+def category_of(w):
+    return w.budget_category or CATEGORY_FOR_KIND.get(w.kind, "Other")
+
+
+def categories(user):
+    """The categories a wish may be checked in: BudgetZ's defaults plus any the member made a limit for."""
+    from .budgetz import DEFAULT_CATEGORIES
+    own = BudgetLimit.objects.filter(user=user).values_list("category", flat=True)
+    return list(dict.fromkeys(list(DEFAULT_CATEGORIES) + list(own)))
+
+
+def verdicts(user, rows):
+    """{wish id: BudgetZ's go-ahead} for every un-got wish with a price — one budget read for all of them. Spends nothing."""
+    todo = [w for w in rows if not w.got_at and w.price_cents]
+    if not todo:
+        return {}
+    try:
+        from . import budgetz
+        month = budgetz.summary(user, budgetz._month(None))
+        return {w.pk: budgetz.afford(user, w.price_cents, category_of(w), month_data=month) for w in todo}
+    except Exception:
+        return {}                      # a budget that cannot be read is no verdict, never a wrong one
+
+
+def limit_for(tier):
+    return LIMITS.get((tier or "free").lower())
+
+
+def active_count(user):
+    return WishItem.objects.filter(user=user, got_at__isnull=True).count()
+
+
+def full(user, tier):
+    cap = limit_for(tier)
+    if cap is not None and active_count(user) >= cap:
+        more = C.higher_tiers_keep(limit_for, tier, "keeps", " wishes")
+        return (f"{cap} wishes is the most your plan keeps at once. Every one you have stays; mark one as got or delete "
+                f"one to make room." + (f" {more}." if more else ""))
+    return None
+
+
+def clean_buy_link(raw):
+    """An http(s) address with a real host and no embedded login, or "" for blank. ValueError with the sentence otherwise."""
+    url = str(raw or "").strip()
+    if not url:
+        return ""
+    if len(url) > LINK_MAX:
+        raise ValueError(f"A buy link is {LINK_MAX} characters at most.")
+    if "://" not in url:
+        url = "https://" + url                     # what people type is "sweetwater.com/…", so it is completed
+    try:
+        u = urlparse(url)
+        host = (u.hostname or "").lower()
+    except ValueError:
+        raise ValueError("That doesn't look like a web link.")
+    if u.scheme not in ("http", "https") or not host or "." not in host or u.username or u.password:
+        raise ValueError("A buy link has to be a web address (https://…) with no login in it.")
+    if any(c in url for c in (" ", "\n", "\r", "\t", "<", ">", '"')):
+        raise ValueError("That doesn't look like a web link.")
+    return url
+
+
+def where_to_buy(name, kind):
+    """[{key, label, url}] — the shops that carry this kind of thing, searched for this name."""
+    q = quote_plus(" ".join(str(name or "").split())[:NAME_MAX])
+    keys = KIND_MARKETS.get(kind) or KIND_MARKETS["other"]
+    return [{"key": k, "label": _MARKET[k][0], "url": _MARKET[k][1].format(q=q)} for k in keys]
+
+
+def _cents(raw):
+    if raw in (None, ""):
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, (int, str)):
+        raise ValueError("A price is a whole number of cents.")
+    try:
+        n = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError("A price is a whole number of cents.")
+    if n < 0 or n > PRICE_MAX_CENTS:
+        raise ValueError("A price has to be between $0 and $100,000.")
+    return n
+
+
+def _clean(d, item=None):
+    """The validated fields in a request. Refuses, never trims: a wish name cut short without a word is a different wish."""
+    out = {}
+    if item is None or "name" in d:
+        name = " ".join(str(d.get("name") or "").split())
+        if not name:
+            raise ValueError("Say what you want.")
+        if len(name) > NAME_MAX:
+            raise ValueError(f"A wish is {NAME_MAX} characters at most.")
+        out["name"] = name
+    if "kind" in d:
+        kind = str(d.get("kind") or "").strip().lower()
+        if kind not in KIND_KEYS:
+            raise ValueError("Pick one of: " + ", ".join(KIND_LABELS[k] for k in KIND_KEYS) + ".")
+        out["kind"] = kind
+    if "note" in d:
+        note = " ".join(str(d.get("note") or "").split())
+        if len(note) > NOTE_MAX:
+            raise ValueError(f"A note is {NOTE_MAX} characters at most.")
+        out["note"] = note
+    if "link" in d:
+        out["link"] = clean_buy_link(d.get("link"))
+    if "price_cents" in d:
+        out["price_cents"] = _cents(d.get("price_cents"))
+    if "budget_category" in d:
+        cat = " ".join(str(d.get("budget_category") or "").split())
+        if len(cat) > CATEGORY_MAX:
+            raise ValueError(f"A category is {CATEGORY_MAX} characters at most.")
+        out["budget_category"] = cat
+    return out
+
+
+def item_dict(w, buy_allowed, reward=None, budget=None):
+    return {
+        "budget_category": category_of(w), "budget_category_set": bool(w.budget_category), "budget": budget,
+        "id": w.pk, "name": w.name, "kind": w.kind, "kind_label": KIND_LABELS.get(w.kind, ""), "note": w.note,
+        "link": w.link, "price_cents": w.price_cents, "got": bool(w.got_at),
+        "got_at": w.got_at.isoformat() if w.got_at else None, "created_at": w.created_at.isoformat(),
+        # Premium: the shops, built now from the name. Not stored, so a shop that moves is fixed in one place.
+        "where_to_buy": where_to_buy(w.name, w.kind) if buy_allowed else [],
+        "reward": reward,
+        "open_in": {"tab": "rewardz", "target": "rewardz-new"} if not w.got_at and not reward else
+                   ({"tab": "rewardz", "target": f"rewardz-{reward['id']}"} if reward else None),
+    }
+
+
+def serve(user):
+    from . import rewardz
+    rewardz.run_auto(user)             # StatZ: a wish added a minute ago already has its reward (it says so on the row)
+    tier = membership_for(user).tier
+    buy = can_use(tier, "wishlist_buy")
+    rows = list(WishItem.objects.filter(user=user))
+    budget = verdicts(user, rows)
+    rewards = rewardz.open_by_wish(user, [w.pk for w in rows])
+    cap = limit_for(tier)
+    return {
+        "items": [item_dict(w, buy, rewards.get(w.pk), budget.get(w.pk)) for w in rows],
+        "categories": categories(user),
+        "budget_note": ("BudgetZ checks each wish's price against this month before you buy it — what's left, and your limit for its "
+                        "category. It only reads: nothing is spent or set aside. Tick \"log it\" when you get one and it is added "
+                        "to BudgetZ as spent."),
+        "kinds": [{"key": k, "label": l} for k, l in WishItem.KINDS],
+        "limit": cap, "used": sum(1 for w in rows if not w.got_at),
+        "next": C.higher_tiers_keep(limit_for, tier, "keeps", " wishes"),
+        "note": NOTE, "cost": "Free — a wish costs nothing and pays nothing.",
+        "buy": {"allowed": buy, "note": BUY_NOTE,
+                "locked": "" if buy else LOCKED_BUY,
+                "markets": [{"key": k, "label": l} for k, l, _ in MARKETS]},
+        "auto": {"on_statz": True, "note": ("On StatZ, Lilith makes a reward goal for each of your wishes herself — sized to its "
+                                            "price — and tells you when you've earned one. She can't buy it for you: no shop "
+                                            "lets another app check out without your card and login."),
+                 "tab": "rewardz", "target": "rewardz-auto"},
+        "rewards_tab": {"tab": "rewardz", "target": "rewardz-new"},
+        "budget_tab": {"tab": "budgetz", "target": ""},
+    }
+
+
+class WishlistView(APIView):
+    """GET / POST /api/economy/wishlistz/"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(serve(request.user))
+
+    def post(self, request):
+        tier = membership_for(request.user).tier
+        try:
+            data = _clean(request.data)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        why = full(request.user, tier)
+        if why:
+            return Response({"detail": why, "at_limit": True}, status=status.HTTP_402_PAYMENT_REQUIRED)
+        w = WishItem.objects.create(user=request.user, **data)
+        return Response(item_dict(w, can_use(tier, "wishlist_buy")), status=status.HTTP_201_CREATED)
+
+
+def _log_spend(w):
+    """Add the wish's price to BudgetZ as spent today, once. Returns what happened, in words — never raises into the save."""
+    import datetime as dt
+    from .budgetz import MAX_LINES_PER_MONTH
+    if not w.price_cents:
+        return {"logged": False, "reason": "It has no price, so there is nothing to log."}
+    ext = f"wish:{w.pk}"
+    if BudgetLine.objects.filter(user=w.user, ext_id=ext).exists():
+        return {"logged": False, "reason": "It's already in BudgetZ."}
+    today = dt.date.today()
+    first = today.replace(day=1)
+    nxt = dt.date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    if BudgetLine.objects.filter(user=w.user, on__gte=first, on__lt=nxt).count() >= MAX_LINES_PER_MONTH:
+        return {"logged": False, "reason": f"This month in BudgetZ holds {MAX_LINES_PER_MONTH} lines already."}
+    BudgetLine.objects.create(user=w.user, kind="expense", category=category_of(w), amount_cents=w.price_cents, on=today,
+                              note=f"WishlistZ: {w.name}"[:120], source="manual", ext_id=ext)
+    return {"logged": True, "category": category_of(w), "amount_cents": w.price_cents,
+            "reason": f"Added ${w.price_cents / 100:,.2f} to BudgetZ as spent, in {category_of(w)}."}
+
+
+class WishDetailView(APIView):
+    """PATCH / DELETE /api/economy/wishlistz/<id>/ — edit, mark got (or not), delete."""
+    permission_classes = [IsAuthenticated]
+
+    def _own(self, request, pk):
+        return WishItem.objects.filter(pk=pk, user=request.user).first()
+
+    def patch(self, request, pk):
+        w = self._own(request, pk)
+        if not w:
+            return Response({"detail": NOT_YOURS}, status=status.HTTP_404_NOT_FOUND)
+        d = request.data
+        tier = membership_for(request.user).tier
+        try:
+            data = _clean(d, w)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        for k, v in data.items():
+            setattr(w, k, v)
+        logged = None
+        if "got" in d:
+            if d["got"] in (True, "true", "1", 1):
+                first = not w.got_at
+                w.got_at = w.got_at or timezone.now()
+                if first and d.get("log_spend") in (True, "true", "1", 1):
+                    logged = _log_spend(w)
+            elif w.got_at:
+                # Taking a "got" back puts it on the list again, so it has to fit under the number like a new wish.
+                why = full(request.user, tier)
+                if why:
+                    return Response({"detail": why, "at_limit": True}, status=status.HTTP_402_PAYMENT_REQUIRED)
+                w.got_at = None
+        w.save()
+        out = item_dict(w, can_use(tier, "wishlist_buy"))
+        if logged is not None:
+            out["budget_logged"] = logged
+        return Response(out)
+
+    def delete(self, request, pk):
+        w = self._own(request, pk)
+        if not w:
+            return Response({"detail": NOT_YOURS}, status=status.HTTP_404_NOT_FOUND)
+        # A reward that points at it keeps its goal and title (SET_NULL); only the link to the wish goes. Lilith must not
+        # make another for a wish somebody threw away, but the wish is gone with it, so nothing is left to remember.
+        w.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

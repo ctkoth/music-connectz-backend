@@ -113,7 +113,7 @@ class Rating(Fixture):
             self.assertNotIn('"gear:', f.read_text(), f.name)
 
 
-# ---- InVenTorieZ: what it's worth, and the AI's read ----
+# ---- EquipmentZ: what it's worth, and the AI's read ----
 import json
 import shutil
 import tempfile

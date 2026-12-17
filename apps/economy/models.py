@@ -9423,7 +9423,7 @@ class MangaPage(models.Model):
 
 
 class InventoryAIRating(models.Model):
-    """The AI's read of one InVenTorieZ piece — or, with `item` "*", of the whole set.
+    """The AI's read of one EquipmentZ piece — or, with `item` "*", of the whole set.
 
     Kept because the member paid for it and it is theirs to show: unlike a looks
     reading (`attractivenessz.py`), a rating of a guitar is about a guitar. It is
@@ -9556,7 +9556,58 @@ class LilithAuto(models.Model):
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lilith_auto")
     on = models.BooleanField(default=True)
+    # The same switch for ReWardZ (rewardz.py): whether Lilith may make a reward for a wish by herself.
+    # Separate from `on` because somebody who wants tasks added for them may not want a treat chosen for them.
+    rewards_on = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class WishItem(models.Model):
+    """One thing on a member's WishlistZ (wishlistz.py): music equipment, software, clothes — something they want.
+
+    Private to its owner. A wish is a declaration and is never inferred from anything, and nothing reads it as a
+    measurement. `link` is whatever buy link the member pasted; Premium also gets shop links built from the NAME
+    (wishlistz.where_to_buy), which are never stored."""
+    KINDS = (("instrument", "Instrument"), ("gear", "Studio & stage gear"), ("software", "Software & plugins"),
+             ("accessory", "Stands, storage & accessories"), ("merch", "Clothes & merch"), ("other", "Something else"))
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="wish_items")
+    name = models.CharField(max_length=80)
+    kind = models.CharField(max_length=10, choices=KINDS, default="gear")
+    note = models.CharField(max_length=200, blank=True, default="")
+    link = models.CharField(max_length=500, blank=True, default="")
+    price_cents = models.PositiveIntegerField(null=True, blank=True)
+    # The BudgetZ category its price is checked against before buying ("" = the default for its kind, wishlistz.category_of).
+    budget_category = models.CharField(max_length=40, blank=True, default="")
+    # When the member says they got it. A got wish leaves the ceiling and the active list, and stays as a record.
+    got_at = models.DateTimeField(null=True, blank=True)
+    # Set when the member deletes a reward Lilith made for this wish: she never makes another (lilith rewards, StatZ).
+    no_auto = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("got_at", "-created_at", "id")
+
+
+class LilithReward(models.Model):
+    """A treat the member promised themselves for finishing tasks (rewardz.py).
+
+    `goal` finished tasks after `created_at` earns it. It pays NOTHING from the platform: progress is counted from
+    task rows, never stored, so it cannot drift, and there is no coin to farm. `earned_at` is stamped the first time
+    the count reaches `goal` and is never un-stamped; `claimed_at` is the member saying they took it."""
+    SOURCES = (("self", "The member made it"), ("auto", "Lilith made it (StatZ)"))
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lilith_rewards")
+    title = models.CharField(max_length=80)
+    note = models.CharField(max_length=200, blank=True, default="")
+    wish = models.ForeignKey("WishItem", null=True, blank=True, on_delete=models.SET_NULL, related_name="rewards")
+    goal = models.PositiveSmallIntegerField(default=10)
+    only_verified = models.BooleanField(default=False)
+    source = models.CharField(max_length=4, choices=SOURCES, default="self")
+    created_at = models.DateTimeField(auto_now_add=True)
+    earned_at = models.DateTimeField(null=True, blank=True)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("claimed_at", "-created_at", "id")
 
 
 class AnimeWork(models.Model):

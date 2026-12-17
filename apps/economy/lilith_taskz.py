@@ -327,6 +327,12 @@ def complete(task):
     out = {"already": False, "spinaz": spinaz, "energy": energy, "xp": xp,
            "note": note, "said": VOICE["done_one"]}
     out.update(_combo_and_sweep(task.user))
+    # ReWardZ: a tick may be the one that earns somebody's treat. Counted from the rows (rewardz.progress), so this only
+    # stamps and tells; it never pays and never raises into the tick.
+    from .rewardz import after_tick as _rewards_after_tick
+    earned = _rewards_after_tick(task.user)
+    if earned:
+        out["rewards_earned"] = earned
     if task.routine_id:
         out["routine"] = keep_routine(task.routine)
     if task.repeat:

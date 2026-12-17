@@ -211,8 +211,8 @@ CREDIT_OUTCOMES = {
         "lands_in": ["bodiez"],
         "free_way": {"label": "Every lift, muscle and routine already has a free Brolic rating, and a daily free prompt covers a read.", "tab": "bodiez"}},
     "inventoryz": {
-        "resource": "promptz", "label": "InVenTorieZ AI rating",
-        "buys": "A 1-10 rating of each pictured piece of gear or clothing, and of the whole kit together, with the reason — kept, and shown on your InVenTorieZ when you choose.",
+        "resource": "promptz", "label": "EquipmentZ AI rating",
+        "buys": "A 1-10 rating of each pictured piece of gear or clothing, and of the whole kit together, with the reason — kept, and shown on your EquipmentZ when you choose.",
         "outcomes": ["tangible", "understandable", "braggable", "shareable"],
         "lands_in": ["profilez"],
         "free_way": {"label": "Other members rate your pieces for free, 1 to 10, and a daily free prompt covers a run.", "tab": "profilez"}},

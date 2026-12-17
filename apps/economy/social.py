@@ -356,7 +356,7 @@ def _links_ceiling(p):
 
 
 INVENTORY_KINDS = ("instrument", "microphone", "interface", "monitors", "outboard", "software", "controller",
-                   "clothing", "other")
+                   "accessory", "clothing", "other")
 INVENTORY_WHERE = ("home", "studio", "stage")
 INVENTORY_MAX = 100
 
@@ -388,6 +388,15 @@ def clean_inventory(value):
         # both — two numbers that disagree about one guitar would be worse than none.
         from .inventoryz import clean_value
         row.update(clean_value(x))
+        # Where it was bought (EquipmentZ): an http(s) address with a real host and no login, or nothing. Junk is dropped,
+        # never refused, like every other field here — a profile save must not 400 over one link.
+        from .wishlistz import clean_buy_link
+        try:
+            link = clean_buy_link(x.get("link"))
+        except ValueError:
+            link = ""
+        if link:
+            row["link"] = link
         out.append(row)
         if len(out) >= INVENTORY_MAX:
             break
@@ -1729,6 +1738,8 @@ class MembersView(APIView):
         # one of those frequencies. Ignored without `uses`.
         use_freq = multi("use_freq")
         attracted = multi("attracted")
+        # NationalitieZ: ?heritage=Nigerian,Irish — members who declared ANY of them AND let this viewer see the field.
+        heritage = multi("heritage")
         # PersonaZ: ?personas=producer,mixengineer — members who hold ANY of
         # them. The PersonaZ screen's "who else is a Producer" door.
         persona_keys = set(multi("personas"))
@@ -1877,6 +1888,8 @@ class MembersView(APIView):
             if uses and not metric_matches("substancez", p, uses, use_freq, request.user, aud):
                 continue
             if attracted and not metric_matches("preferencez", p, attracted):
+                continue
+            if heritage and not metric_matches("nationalitiez", p, heritage, None, request.user, aud):
                 continue
             if substances:
                 # What THIS viewer may know — a minor's, or one the member has
