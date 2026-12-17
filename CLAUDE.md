@@ -4839,3 +4839,10 @@ until everyone has signed. Unsigned changes nothing. Recommendation, Corey's to 
 all: the member's own pins, their most-used apps and their last-used one. The split is the client's and on the device (the frontend's
 `dockSlots.js`); the server serves only the total. It replaces `imagez_layers` as the pin number, which made StatZ's dock unlimited.
 A member holding more pins than their new plan has pin spots keeps every one; only a new pin is refused.
+## Lilith wave 12: areas and projects can be put in the member's own order (against Things)
+
+`LilithArea.position` and `LilithProject.position` (migration 0306, additive), `PATCH lilith/areas/<id>/ {"move": "up" | "down"}` and `PATCH lilith/projects/<id>/ {"move"}`, both answering the whole `serve()` payload. One helper, `lilith_projects.move_among`, swaps with the neighbour and renumbers 0..n-1.
+
+- **A label and nothing else**: free, pays nothing, ticks nothing. Never-moved rows (all 0) keep the order they always had (areas by name; projects open-first then name), so the first move acts on what the member sees.
+- **Projects move only among OPEN projects**; a finished one stays put (400, "reopen it to move it"). Junk way is a 400; another member's row is a 404.
+- Not built: dragging, ordering tasks across a project's headings, a clock-time reminder on an undated task, several reminders on one task, snooze.
