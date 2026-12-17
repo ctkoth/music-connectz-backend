@@ -28,6 +28,8 @@ PRICES = {
                          "why": "What a finished piece is sold for; there is no hour in a sale."},
     "MerchItem.price_cents": {"units": ("item",), "choosable": True,
                               "why": "A physical item has one price per item."},
+    "WishItem.price_cents": {"units": ("item",), "choosable": True,
+                             "why": "What the member expects ONE wished-for thing to cost; BudgetZ checks it before they buy. Not a sale price."},
     "BeatZ.price_cents": {"units": ("work",), "choosable": True,
                           "why": "A beat is sold as a finished work."},
     "VenueEvent.spinaz_price": {"units": ("entry",), "choosable": True,
