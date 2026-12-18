@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.economy.identity import apply_session
+from apps.economy.identity import apply_session, reason_sentence
 from apps.economy.models import IdentityCheck, profile_for
 
 User = get_user_model()
@@ -76,6 +76,20 @@ class IdentityResultsTests(TestCase):
         with patch("apps.economy.identity._verified_dob", return_value={}):
             self._end("vs_1", status="verified")
         self.assertEqual(IdentityCheck.objects.get().status, "unreadable")
+
+    def test_an_unreadable_check_does_not_use_up_one_of_the_three_tries(self):
+        # We failed to read a check Stripe passed. That is not the member's failed attempt.
+        self._start()
+        with patch("apps.economy.identity._verified_dob", return_value={}):
+            self._end("vs_1", status="verified")
+        with patch("apps.economy.identity.refresh"):
+            g = self.c.get("/api/economy/identity/").json()
+        self.assertEqual(g["attempts_left_today"], 3)
+
+    def test_an_unreadable_check_says_which_cause_it_was(self):
+        self.assertIn("no date of birth", reason_sentence("unreadable:nodob"))
+        self.assertIn("PermissionError", reason_sentence("unreadable:PermissionError"))
+        self.assertIn("on our side", reason_sentence("unreadable:nodob"))
 
     def test_still_waiting_on_the_member_is_not_an_ending(self):
         self._start()

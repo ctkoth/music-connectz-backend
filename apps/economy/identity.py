@@ -63,7 +63,7 @@ def _pluck(obj, key):
         return None
 
 
-def _verified_dob(session):
+def _verified_dob(session, why=None):
     """The verified date of birth, fetching it if the event didn't carry one.
 
     Stripe withholds `verified_outputs` from the webhook body — the payload for
@@ -83,7 +83,9 @@ def _verified_dob(session):
     try:
         full = stripe.identity.VerificationSession.retrieve(
             session_id, expand=EXPAND)
-    except Exception:
+    except Exception as exc:
+        if why is not None:
+            why.append(type(exc).__name__)
         # A verification we can't read is not a verification. Leaving the flag
         # unset is the safe failure for an age gate: the member is asked again,
         # rather than being let through on a check that never completed.
@@ -95,6 +97,8 @@ def _verified_dob(session):
     dob = _pluck(_pluck(full, "verified_outputs") or {}, "dob")
     if not dob:
         logger.warning("identity: session %s verified but Stripe returned no dob", session_id)
+        if why is not None:
+            why.append("nodob")
     return dob or {}
 
 
@@ -129,6 +133,14 @@ REASONS = {
 def reason_sentence(code):
     if not code:
         return ""
+    if code.startswith("unreadable:"):
+        cause = code.split(":", 1)[1]
+        if cause == "nodob":
+            return ("The ID passed, but Stripe returned no date of birth for it, so the 18+ badge was not "
+                    "granted. This is on our side, not yours. Your scan is kept: this re-checks without a new one.")
+        return (f"The ID passed, but our request to Stripe for the date of birth failed ({cause}), so the "
+                "18+ badge was not granted. This is on our side, not yours. Your scan is kept: this re-checks "
+                "without a new one.")
     return REASONS.get(code) or f"Stripe could not verify it (reason: {code})."
 
 
@@ -161,9 +173,13 @@ def apply_session(session, user=None):
         return row
     st = _pluck(session, "status")
     if st == "verified":
-        age = _age_from_dob(_verified_dob(session))
+        why = []
+        age = _age_from_dob(_verified_dob(session, why))
         if age is None:
-            row.status, row.reason = IdentityCheck.UNREADABLE, "unreadable"
+            # The cause rides in the reason ("unreadable:nodob", "unreadable:PermissionError") so the
+            # screen can say WHICH of "Stripe refused our lookup" and "Stripe had no date" it was,
+            # instead of the same sentence for both. The column is 60 characters.
+            row.status, row.reason = IdentityCheck.UNREADABLE, ("unreadable:" + why[0])[:60] if why else "unreadable"
         elif age < 18:
             row.status, row.reason = IdentityCheck.UNDER_18, "under_18"
         else:
@@ -277,8 +293,9 @@ def _result(row):
 def _failed_today(user):
     from .models import IdentityCheck
     since = timezone.now() - datetime.timedelta(hours=24)
+    # UNREADABLE is our failure to read a check Stripe passed, so it is not one of the member's three.
     return IdentityCheck.objects.filter(user=user, created_at__gte=since).exclude(
-        status__in=(IdentityCheck.VERIFIED,) + IdentityCheck.OPEN).count()
+        status__in=(IdentityCheck.VERIFIED, IdentityCheck.UNREADABLE) + IdentityCheck.OPEN).count()
 
 
 class IdentityView(APIView):
