@@ -49,7 +49,7 @@ def _tier(request):
 def _locked(request, key):
     if can_use(_tier(request), key):
         return None
-    return Response({"detail": gate_detail(key), "feature": key}, status=status.HTTP_403_FORBIDDEN)
+    return Response(gate_detail(key), status=status.HTTP_403_FORBIDDEN)
 
 
 class OccEditorView(APIView):

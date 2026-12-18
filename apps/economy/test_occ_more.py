@@ -54,7 +54,11 @@ class SearchConsoleTellzTests(APITestCase):
 
     def test_tellz_is_premium(self):
         a, c = make("te1")
-        self.assertEqual(c.get("/api/economy/occ/tellz/").status_code, 403)
+        r = c.get("/api/economy/occ/tellz/")
+        self.assertEqual(r.status_code, 403)
+        # The screen renders `detail` as text; an object there crashed OCC for every Free member.
+        self.assertIsInstance(r.data["detail"], str)
+        self.assertEqual(r.data["feature"], "tellz")
         p, cp = make("te2", "premium")
         OccOutput.objects.create(user=p, input_text="make a beat", tab="chat")
         Post.objects.create(author=p, title="My post")
