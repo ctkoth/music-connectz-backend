@@ -298,6 +298,18 @@ class ReleaseSubmitView(APIView):
                  "missing": missing},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        deal = r.source_deal or (r.source_post.source_deal if r.source_post else None)
+        if deal is not None:
+            # A song with a skill contract has co-owners, and it goes out only once every one of them has signed.
+            from .collab import _accepted
+            from .skillsplit import split_of
+            if split_of(deal):
+                waiting = [p["username"] for p in (deal.participants or [])
+                           if isinstance(p, dict) and p.get("username") and not _accepted(deal, p)]
+                if waiting:
+                    return Response({"detail": "Everyone on the skill split owns this song, so it goes out once they "
+                                               "have all signed. Still waiting on " + ", ".join(f"@{u}" for u in waiting) + ".",
+                                     "waiting_on": waiting}, status=status.HTTP_409_CONFLICT)
         q = quota_for(request.user)
         if q["per_month"] is not None and q["left"] <= 0:
             return Response(

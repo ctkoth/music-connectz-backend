@@ -314,6 +314,13 @@ class LilithProjectDetailView(APIView):
         if not p:
             return Response({"detail": NOT_YOURS}, status=404)
         d = request.data
+        if "move" in d:
+            if d["move"] not in ("up", "down"):
+                return Response({"detail": "Move a project up or down."}, status=400)
+            if p.done_at:
+                return Response({"detail": "A finished project stays where it is; reopen it to move it."}, status=400)
+            move_among(LilithProject.objects.filter(user=request.user, done_at__isnull=True), p, d["move"], LilithProject)
+            return Response(serve(request.user, membership_for(request.user).tier))
         try:
             data = _clean(d, p, request.user)
         except ValueError as e:
@@ -338,6 +345,18 @@ class LilithProjectDetailView(APIView):
             return Response({"detail": NOT_YOURS}, status=404)
         p.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def move_among(rows, obj, way, model):
+    """Swap `obj` with its neighbour in `rows` (already in display order) and renumber 0..n-1, so ties never linger."""
+    rows = list(rows)
+    i = next(k for k, r in enumerate(rows) if r.pk == obj.pk)
+    j = i - 1 if way == "up" else i + 1
+    if 0 <= j < len(rows):
+        rows[i], rows[j] = rows[j], rows[i]
+    for k, r in enumerate(rows):
+        if r.position != k:
+            model.objects.filter(pk=r.pk).update(position=k)
 
 
 def _area_name(d):
@@ -371,6 +390,11 @@ class LilithAreaDetailView(APIView):
         a = LilithArea.objects.filter(pk=pk, user=request.user).first()
         if not a:
             return Response({"detail": NOT_AREA}, status=404)
+        if "move" in request.data:
+            if request.data["move"] not in ("up", "down"):
+                return Response({"detail": "Move an area up or down."}, status=400)
+            move_among(LilithArea.objects.filter(user=request.user), a, request.data["move"], LilithArea)
+            return Response(serve(request.user, membership_for(request.user).tier))
         try:
             a.name = _area_name(request.data)
         except ValueError as e:

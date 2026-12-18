@@ -198,13 +198,13 @@ below are derived from what this backend really does:
 | Name / username | Yes | Account | `apps/accounts` |
 | Email address | Yes | Account, password reset | `apps/accounts/passwords.py` |
 | Phone number | Yes | Account (optional) | register endpoint |
-| Date of birth | Yes | 13+ age gate for rewarded ads | `apps/economy/adz.py` |
+| Date of birth | Yes | 13+ age gate | `apps/economy/adz.py` |
 | Photos | Yes | Avatar, FaceZ, uploads | `apps/economy/social.py` |
 | Audio / video files | Yes | Uploads, DistributeZ | `apps/economy/distributez.py` |
 | Messages | Yes | MessageZ, comments | `apps/economy/messages_view.py` |
 | Approximate location | Yes, **optional** | Distance filtering, opt-in | `Profile.share_location` |
 | Payment info | **Not by us** | Stripe/PayPal handle cards | `apps/economy/payments.py` |
-| Device or other IDs | Yes | Ads / offerwall attribution | `apps/economy/rewards.py` |
+| Device or other IDs | Yes | Offerwall attribution | `apps/economy/rewards.py` |
 
 Also declare: **data is encrypted in transit** (yes — HTTPS), **users can
 request deletion** (yes — `/api/economy/account/delete/`), and **users can
@@ -213,8 +213,9 @@ export their data** (yes — `/api/economy/account/export/`).
 ### The rest of the checklist
 
 - **Privacy policy URL** — must be live and mention every data type above.
-- **Ads** — say **yes**, the app contains ads (AdMob rewarded video). Then
-  follow the [ads policy](https://support.google.com/googleplay/android-developer/answer/9857753).
+- **Ads** — the AdMob SDK was removed (Dec 2026) and the Play bundle never had it, so answer
+  **No** unless the site itself shows ads (sponsor or affiliate placements count). Check the
+  [ads policy](https://support.google.com/googleplay/android-developer/answer/9857753) if it does.
 - **Content rating** — fill in the [IARC questionnaire](https://support.google.com/googleplay/android-developer/answer/9859655)
   honestly: user-to-user messaging, user-generated content, sharing location,
   digital purchases. Lying here is a removal, not a warning.

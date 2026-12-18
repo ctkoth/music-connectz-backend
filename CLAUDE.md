@@ -4821,3 +4821,28 @@ Code editor (`occ/files/`), Output / Console (`occ/console/`), Search (`occ/sear
 (`occ/gitz/`, StatZ). All own rows only. The editor refuses a NEW file past the tier's count and keeps every existing one. **GitZ is local:
 branches and commits over a project's files, each also an `OccTask`; there is no remote and no push**, because a push needs somebody's credentials
 and nothing here stores one. Switching branch refuses to overwrite uncommitted changes unless `force`.
+
+## Skill contracts on a CollabZ deal: agreed percents, moved by each skill's rating on the song
+
+`apps/economy/skillsplit.py`, `CollabDeal.skill_split`, `GET/PUT /collab/<id>/split/`. The starter writes one row per skill
+(skill, member, percent; whole percents adding to exactly 100) and everyone SIGNS by accepting the deal; a change takes every
+signature but the starter's away. Signed, it decides the song's royalty in `accrue_playlist_royalties_for_date` ahead of parts
+and the per-skill haircut: each row's percent × `royaltyfactor.curve` of that skill's rating ON THIS SONG (social item
+`skill:<post>:<skill>`, `MIN_RATERS` outside raters; anyone credited or on the deal never counts), else the member's own skill
+rating, else the agreed percent; then scaled back to 100% so the song's money stays with its makers, with no row under `FLOOR`
+(half) of its agreed percent. A row whose member is not credited on the post earns nothing. ReleaseZ refuses a song with a split
+until everyone has signed. Unsigned changes nothing. Recommendation, Corey's to move: the half floor.
+
+## The PickConnectZ dock holds the tier's number of apps: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026)
+
+`TIER_LIMITS["dock_apps"]` (None for the owner's tier, a LadderZ row). It is how many apps the dock at the foot of every page holds in
+all: the member's own pins, their most-used apps and their last-used one. The split is the client's and on the device (the frontend's
+`dockSlots.js`); the server serves only the total. It replaces `imagez_layers` as the pin number, which made StatZ's dock unlimited.
+A member holding more pins than their new plan has pin spots keeps every one; only a new pin is refused.
+## Lilith wave 12: areas and projects can be put in the member's own order (against Things)
+
+`LilithArea.position` and `LilithProject.position` (migration 0306, additive), `PATCH lilith/areas/<id>/ {"move": "up" | "down"}` and `PATCH lilith/projects/<id>/ {"move"}`, both answering the whole `serve()` payload. One helper, `lilith_projects.move_among`, swaps with the neighbour and renumbers 0..n-1.
+
+- **A label and nothing else**: free, pays nothing, ticks nothing. Never-moved rows (all 0) keep the order they always had (areas by name; projects open-first then name), so the first move acts on what the member sees.
+- **Projects move only among OPEN projects**; a finished one stays put (400, "reopen it to move it"). Junk way is a 400; another member's row is a 404.
+- Not built: dragging, ordering tasks across a project's headings, a clock-time reminder on an undated task, several reminders on one task, snooze.

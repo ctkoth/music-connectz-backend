@@ -687,7 +687,9 @@ def accrue_playlist_royalties_for_date(target_date):
         # deal's rated split already carries each person's rating). Neutral until enough
         # outsiders have rated.
         pf = rf.post_factor(post)
-        parts = postparts.parts_of(post)
+        from . import skillsplit
+        contract = skillsplit.active(post)
+        parts = [] if contract else postparts.parts_of(post)
         pots, pre_cut = None, cents
         if parts:
             # A track with parts is paid by part: each part's slice moves by ITS OWN outside rating (the track's rating
@@ -707,7 +709,11 @@ def accrue_playlist_royalties_for_date(target_date):
             row = accruals_by_creator.setdefault(orig.id, {"total_cents": 0, "plays": 0, "posts": set()})
             row["total_cents"] += cut
             row["posts"].add(post_id)
-        if pots is not None:
+        if contract:
+            # A signed skill contract: each skill's agreed percent, moved by its own rating and scaled back to 100%
+            # (skillsplit.py). The ratings are already in the split, so no haircut on top.
+            entries = [(who, share, pf["applied"], pf["factor"]) for who, share in skillsplit.shares(post, cents)]
+        elif pots is not None:
             entries = postparts.part_shares(pots, cents / pre_cut if pre_cut else 1.0)
         else:
             entries = []

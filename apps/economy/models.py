@@ -3798,6 +3798,8 @@ class CollabDeal(models.Model):
     # Frozen deliberately: a live split means your cut changes after you agreed
     # to it, and money that moves under you is not a deal.
     split_snapshot = models.JSONField(default=dict, blank=True)
+    # The skill contract (skillsplit.py): [{skill, username, pct}], signed by everyone accepting the deal.
+    skill_split = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
@@ -7745,10 +7747,11 @@ class LilithArea(models.Model):
     """A named area of life above projects (lilith_projects.py, wave 8). A label only: pays nothing, moves nothing."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lilith_areas")
     name = models.CharField(max_length=60)
+    position = models.PositiveIntegerField(default=0)   # wave 12: the member's own order; ties fall back to the name
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ("name", "id")
+        ordering = ("position", "name", "id")
 
 
 class LilithProject(models.Model):
@@ -7758,10 +7761,11 @@ class LilithProject(models.Model):
     name = models.CharField(max_length=60)
     note = models.CharField(max_length=500, blank=True, default="")
     done_at = models.DateTimeField(null=True, blank=True)
+    position = models.PositiveIntegerField(default=0)   # wave 12: the member's own order among open projects
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ("done_at", "name")
+        ordering = ("done_at", "position", "name")
 
 
 class LilithHeading(models.Model):
