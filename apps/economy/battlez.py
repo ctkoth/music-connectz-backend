@@ -802,6 +802,9 @@ class BattleSettleView(APIView):
         return Response(battle_dict(settle_battle(b), request))
 
 
+from . import moneybattle_gate  # noqa: E402
+
+
 class MoneyBattleVoteView(APIView):
     """GET the tally; POST toggles my vote.
 
@@ -817,6 +820,7 @@ class MoneyBattleVoteView(APIView):
             "votes": MoneyBattleVote.objects.count(),
             "my_vote": MoneyBattleVote.objects.filter(user=request.user).exists(),
             "note": "SpinaZ battles are live. Real-money battles need legal clearance first.",
+            "real_money": moneybattle_gate.check(request.user),
         })
 
     def post(self, request):
