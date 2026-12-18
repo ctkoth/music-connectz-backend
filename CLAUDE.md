@@ -4846,3 +4846,12 @@ A member holding more pins than their new plan has pin spots keeps every one; on
 - **A label and nothing else**: free, pays nothing, ticks nothing. Never-moved rows (all 0) keep the order they always had (areas by name; projects open-first then name), so the first move acts on what the member sees.
 - **Projects move only among OPEN projects**; a finished one stays put (400, "reopen it to move it"). Junk way is a 400; another member's row is a 404.
 - Not built: dragging, ordering tasks across a project's headings, a clock-time reminder on an undated task, several reminders on one task, snooze.
+
+## Buy Energy at 80% — Energy only, never SpinaZ (Corey, Dec 2026)
+
+`energy_buy.py`, `GET/POST /api/economy/energy/buy/`: 100 ⚡ costs 80¢ from wallet money, flat on every plan, whole hundreds
+from 100 to 10,000 a purchase. One conditional update takes the money (a short balance moves nothing and writes nothing), and
+both halves are in LogZ. **Corey: "don't sell SpinaZ for less, only Energy"** — SpinaZ has no purchase path at all, and a test
+fails if this module mints it. It does not stack with a top-up: adding funds already grants ⚡ by plan (`ENERGY_TOPUP_MULT`
+1x / 2x / 4x per cent), which beats 80¢ per 100 on Premium and StatZ, so the quote serves both and the screen says so.
+Free's top-up rate is 100 ⚡ a dollar against 125 here. Moving the price is `CENTS_PER_100`.

@@ -292,6 +292,7 @@ from .sonday_forms import SondayDashboardView, SondayFormDetailView, SondayFormF
 
 from .skillsplit import CollabSplitView  # noqa: E402
 
+from .energy_buy import EnergyBuyView  # noqa: E402
 urlpatterns = [
     path("wallet/", WalletView.as_view(), name="economy-wallet"),
     path("earn/", EarnView.as_view(), name="economy-earn"),
@@ -313,6 +314,7 @@ urlpatterns = [
     # KeyConnectZ — the keyboard. Wallpaper is Premium; translate is free.
     path("sentencez/", SentenceView.as_view(), name="economy-sentencez"),
     path("creditz/", CreditOutcomesView.as_view(), name="economy-creditz"),
+    path("energy/buy/", EnergyBuyView.as_view(), name="economy-energy-buy"),
     path("breathz/", BreathZView.as_view(), name="economy-breathz"),
     path("support/", SupportView.as_view(), name="economy-support"),
     path("support/queue/", SupportQueueView.as_view(), name="economy-support-queue"),
