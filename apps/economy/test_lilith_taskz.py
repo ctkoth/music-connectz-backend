@@ -451,16 +451,16 @@ class EngagementQuestTests(TestCase):
         from apps.economy.models import Notification, wallet_for
         self._post()
         self.assertEqual(E.sweep_for_everyone(), 1)
-        self.assertEqual(wallet_for(self.u).spinaz, 5)
+        self.assertEqual(wallet_for(self.u).spinaz, 50)
         n = Notification.objects.get(user=self.u, kind="lilith_done")
-        self.assertIn("+5", n.text); self.assertIn("make a post", n.text.lower()); self.assertEqual(n.item_id, "lilith:engage")
+        self.assertIn("+50", n.text); self.assertIn("make a post", n.text.lower()); self.assertEqual(n.item_id, "lilith:engage")
 
     def test_once_a_day_not_twice(self):
         from apps.economy import lilith_engage as E
         from apps.economy.models import wallet_for
         self._post(); E.sweep_for_everyone(); self._post(2)
         self.assertEqual(E.sweep_for_everyone(), 0)
-        self.assertEqual(wallet_for(self.u).spinaz, 5)
+        self.assertEqual(wallet_for(self.u).spinaz, 50)
 
     def test_a_goal_of_three_needs_three(self):
         from apps.economy import lilith_engage as E
@@ -474,7 +474,7 @@ class EngagementQuestTests(TestCase):
         L.LilithPayout.objects.create(user=self.u, kind=LilithPayout.KIND_VERIFIED, spinaz=E.ENGAGE_DAILY_MAX - 2)
         self._post()
         E.sweep(self.u)
-        self.assertEqual(wallet_for(self.u).spinaz, 0)             # 2 left is less than the quest's 5: not paid, not partly paid
+        self.assertEqual(wallet_for(self.u).spinaz, 0)             # 2 left is less than the quest's 50: not paid, not partly paid
         self.assertEqual(E.left_today(self.u), 2)
 
     def test_the_quest_actions_all_exist(self):
@@ -496,5 +496,5 @@ class EveryTierEarnsTests(TestCase):
             Membership.objects.update_or_create(user=u, defaults={"tier": tier, "last_seen": timezone.now()})
             Post.objects.create(author=u, title="p", description="x")
             E.sweep(u)
-            self.assertEqual(wallet_for(u).spinaz, 5, tier)
+            self.assertEqual(wallet_for(u).spinaz, 50, tier)
             self.assertGreater(E.state(u)["toward"]["statz"], E.state(u)["toward"]["premium"])

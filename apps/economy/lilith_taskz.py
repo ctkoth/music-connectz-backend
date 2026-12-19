@@ -52,7 +52,7 @@ SELF_TASK_DAILY_CAP = 3
 # A VERIFIED task (source "platform": a row on this platform proves it was done) pays more than a typed one, because it cannot be
 # typed. Corey: engagement is rewarded the moment it happens, whether or not the member opened Lilith. 5 🍥 (5 cents) a task,
 # five a day (25 🍥, 25 cents a member a day at most), once per task. A recommendation, Corey's to move.
-PLATFORM_TASK_SPINAZ = 5
+PLATFORM_TASK_SPINAZ = 50
 PLATFORM_TASK_DAILY_CAP = 5
 # NO ⚡ on a self-made task, deliberately. Paying a token coin for a typed
 # checkbox is already one faucet more than this file recommends; adding a

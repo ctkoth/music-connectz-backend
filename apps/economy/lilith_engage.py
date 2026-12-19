@@ -10,9 +10,9 @@ pays each one the hour the platform's own record shows it was done, whether or n
   Cheap-to-fake actions are left out on purpose (a message to a second account, a comment typed to be typed).
 - **Once per quest per local day** (`LilithPayout`, kind `daily_engage`, ref `eng:<key>:<date>`), claimed under a row lock so two
   sweeps pay once.
-- **One daily ceiling across everything Lilith pays for verified work** (`ENGAGE_DAILY_MAX`, 20 🍥 = 20 cents): these quests AND
-  the verified tasks (`lilith_taskz.PLATFORM_TASK_SPINAZ`) draw on it. A member who does all of it every day earns ~600 🍥 a month,
-  just under Premium's 700: used a lot, it nearly pays for itself, and nothing here pays for a plan outright. A recommendation,
+- **One daily ceiling across everything Lilith pays for verified work** (`ENGAGE_DAILY_MAX`, 200 🍥 = $2): these quests AND
+  the verified tasks (`lilith_taskz.PLATFORM_TASK_SPINAZ`) draw on it. A member who does all of it every day earns ~6,000 🍥 a month,
+  about 8 days of full use buys a StatZ month (1,500), so a plan is earnable in a week or two. A recommendation,
   Corey's to move (`ENGAGE_DAILY_MAX`, `QUESTS`).
 - **Every tier earns the same** (nothing here reads the plan): a Free member earns toward Premium and StatZ with the use they already
   make, and `toward` on the state says where their 🍥 stand against a month of each, before and after the sweep.
@@ -27,15 +27,15 @@ from django.db import transaction
 from django.utils import timezone
 
 KIND = "daily_engage"
-ENGAGE_DAILY_MAX = 20
+ENGAGE_DAILY_MAX = 200
 # (key, a verified action from lilith_actions, how many today, 🍥). Five quests at 5 = 25 on offer; the ceiling is 20, so the
 # member picks what suits them and the list never reads as a chore that has to be cleared.
 QUESTS = [
-    {"key": "take", "action": "take_scored", "goal": 1, "spinaz": 5},
-    {"key": "post", "action": "post_made", "goal": 1, "spinaz": 5},
-    {"key": "rate3", "action": "rating_given", "goal": 3, "spinaz": 5},
-    {"key": "journal", "action": "journal_entry", "goal": 1, "spinaz": 5},
-    {"key": "workout", "action": "workout_logged", "goal": 1, "spinaz": 5},
+    {"key": "take", "action": "take_scored", "goal": 1, "spinaz": 50},
+    {"key": "post", "action": "post_made", "goal": 1, "spinaz": 50},
+    {"key": "rate3", "action": "rating_given", "goal": 3, "spinaz": 50},
+    {"key": "journal", "action": "journal_entry", "goal": 1, "spinaz": 50},
+    {"key": "workout", "action": "workout_logged", "goal": 1, "spinaz": 50},
 ]
 
 
