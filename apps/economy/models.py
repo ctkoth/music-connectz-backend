@@ -9752,10 +9752,25 @@ class WorkSave(models.Model):
     name = models.CharField(max_length=120, blank=True, default="")
     data = models.JSONField(default=dict)
     updated_ms = models.BigIntegerField(default=0)
+    trashed_ms = models.BigIntegerField(null=True, blank=True, default=None)   # in the Trash since (server clock); None = live
 
     class Meta:
         unique_together = ("owner", "app", "wid")
         indexes = [models.Index(fields=["owner", "app"], name="work_save_owner_app")]
+
+
+class WorkVersion(models.Model):
+    """An earlier state of a kept work, so a note can go back (worksaves.py). Made by the server from the work's own saves
+    (never from a request body) or on the member's press; `auto` says which."""
+    work = models.ForeignKey(WorkSave, on_delete=models.CASCADE, related_name="versions")
+    stamped_ms = models.BigIntegerField()              # server clock, when this version was made
+    name = models.CharField(max_length=120, blank=True, default="")
+    label = models.CharField(max_length=60, blank=True, default="")
+    data = models.JSONField(default=dict)
+    auto = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-stamped_ms", "-id"]
 
 
 class PromoCampaign(models.Model):

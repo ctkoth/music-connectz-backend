@@ -4855,3 +4855,22 @@ both halves are in LogZ. **Corey: "don't sell SpinaZ for less, only Energy"** �
 fails if this module mints it. It does not stack with a top-up: adding funds already grants ⚡ by plan (`ENERGY_TOPUP_MULT`
 1x / 2x / 4x per cent), which beats 80¢ per 100 on Premium and StatZ, so the quote serves both and the screen says so.
 Free's top-up rate is 100 ⚡ a dollar against 125 here. Moving the price is `CENTS_PER_100`.
+
+## SentenceZ: a delete is a Trash, and a note keeps earlier versions under the plan's number (Corey, Dec 2026)
+
+`apps/economy/worksaves.py`, `WorkSave.trashed_ms` and `WorkVersion` (migration 0310, additive). The kept-work table already held a note per row; two things were missing from it as a note app:
+a delete that could be taken back, and a way back to an earlier draft. Both are `sentencez` only (`TRASH_APPS`, `VERSION_APPS`); every other app's delete is still a hard delete.
+
+- **DELETE moves to the Trash** (`trashed_ms`, 200 with `purge_at`); `?forever=1` is the hard delete; `POST works/<app>/<wid>/restore/` takes it out. Trash past `TRASH_DAYS` (30) is removed when the owner next
+  lists (no cron). A trashed note does not use the live `MAX_WORKS_PER_APP`; restore is refused (409) if the live list is full. A late autosave of a trashed note updates it but does not resurrect it.
+  The Trash is bounded (`MAX_TRASHED`, 100): the 101st moves the OLDEST trashed one out for good and the response says `purged_oldest`. That is a deliberate trade: an unbounded Trash is a loop of create-and-trash.
+- **Versions are made by the server from the work's own saves, never from a request body.** On a PUT that changes the data, if the newest version is at least `VERSION_EVERY_MS` (20 min, SERVER clock) old, the
+  state being overwritten is kept as an automatic version. `POST …/versions/ {label}` saves the current state by hand; saving what is already the newest answers `saved: false`. `GET …/versions/<id>/` is the
+  full data, `DELETE` removes one, `POST …/versions/<id>/restore/` puts it back.
+- **How many are kept is `TIER_LIMITS["note_versions"]`: Free 3, Premium 6, StatZ 12, owner unlimited** (a LadderZ row). The oldest AUTOMATIC version rolls off to make room; **a version the member saved by hand never
+  rolls off for an automatic one** (the automatic one is skipped instead), and a hand-made one at a full plan of hand-made ones is refused with "delete one first" and what the tiers above keep. This is a rolling window,
+  so it is the one place a count here removes something by itself: said on the screen before anything is pressed (`note`), and why a hand-saved version is protected.
+- **A restore can be undone.** What is there now is kept as a version first ("Before restoring"), and the restored work's stamp is its own `updated_ms + 1`, which is on the CLIENT's clock: a device whose clock is
+  behind the server must not have its very next autosave refused as older. Version spacing uses the server clock; the work's stamp never does.
+- Account deletion cascades versions (FK). Free at every tier; spends and earns nothing.
+- **Cost, said plainly:** each version is a copy of the note's JSON (up to 1 MB), so 12 versions of a large note is up to 12 MB per note on StatZ. The 50-note cap bounds it; if it ever matters, store diffs.

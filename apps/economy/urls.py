@@ -75,7 +75,8 @@ from .priorities import PrioritiesView
 from .coachvoice import CoachVoiceView, CoachSpeakView
 from .coach_upgrades import CoachMarketsView
 from .dawz import DawZView
-from .worksaves import WorkSaveDetailView, WorkSavesView
+from .worksaves import (WorkRestoreView, WorkSaveDetailView, WorkSavesView, WorkVersionDetailView, WorkVersionRestoreView,
+                        WorkVersionsView)
 from .dawsessions import DawSessionAudioView, DawSessionDetailView, DawSessionsView
 from .attractivenessz_view import AttractivenessZView
 from .lookask import LookAskOneView, LookAskView
@@ -478,6 +479,10 @@ urlpatterns = [
     path("dawz/sessions/<str:sid>/", DawSessionDetailView.as_view(), name="economy-daw-session"),
     path("works/", WorkSavesView.as_view(), name="economy-works"),
     path("works/<str:app>/<str:wid>/", WorkSaveDetailView.as_view(), name="economy-work"),
+    path("works/<str:app>/<str:wid>/restore/", WorkRestoreView.as_view(), name="economy-work-restore"),
+    path("works/<str:app>/<str:wid>/versions/", WorkVersionsView.as_view(), name="economy-work-versions"),
+    path("works/<str:app>/<str:wid>/versions/<int:vid>/", WorkVersionDetailView.as_view(), name="economy-work-version"),
+    path("works/<str:app>/<str:wid>/versions/<int:vid>/restore/", WorkVersionRestoreView.as_view(), name="economy-work-version-restore"),
     path("attractivenessz/", AttractivenessZView.as_view(), name="economy-attractivenessz"),
     path("lookmaxz/", LookmaxZView.as_view(), name="economy-lookmaxz"),
     path("lookmaxz/sample/", LookSampleView.as_view(), name="economy-lookmaxz-sample"),
