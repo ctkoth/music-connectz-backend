@@ -485,3 +485,16 @@ class EngagementQuestTests(TestCase):
     def test_a_door_that_only_names_an_app_pays_nothing(self):
         out = L.complete(task(self.u, source="platform", app_key="singz", target="singz:coach"))
         self.assertEqual(out["spinaz"], 0)
+
+
+class EveryTierEarnsTests(TestCase):
+    def test_free_and_statz_are_paid_the_same_and_toward_is_stated(self):
+        from apps.economy import lilith_engage as E
+        from apps.economy.models import Membership, Post, wallet_for
+        for tier in ("free", "statz"):
+            u = User.objects.create_user(username=f"t_{tier}", password="x-test-only-1")
+            Membership.objects.update_or_create(user=u, defaults={"tier": tier, "last_seen": timezone.now()})
+            Post.objects.create(author=u, title="p", description="x")
+            E.sweep(u)
+            self.assertEqual(wallet_for(u).spinaz, 5, tier)
+            self.assertGreater(E.state(u)["toward"]["statz"], E.state(u)["toward"]["premium"])

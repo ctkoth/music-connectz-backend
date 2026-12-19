@@ -46,7 +46,7 @@ MAX_AHEAD_DAYS = 1095
 NOTE = ("Pay with 🍥 at 100 🍥 = $1. It buys a fixed period (30 days for a month, 365 for a year) and is never "
         "billed again; when it ends you are back on Free unless you renew. It is not refunded, because a spent 🍥 "
         "has no charge to return. A plan you pay for by card is separate and is never touched.")
-EARN_NOTE = "Rating, referring, AdZ and OfferZ earn 🍥; nothing here needs a card."
+EARN_NOTE = "Rating, referring, AdZ, OfferZ and everyday use (Lilith pays it automatically) earn 🍥; nothing here needs a card."
 
 
 def _items(m, seats_left):

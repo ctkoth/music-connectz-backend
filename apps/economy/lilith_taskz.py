@@ -1634,7 +1634,7 @@ def _earned_text(kind, item, res):
     sp = res.get("spinaz") or (res.get("milestone") or {}).get("spinaz") or 0
     en = res.get("energy") or (res.get("milestone") or {}).get("energy") or 0
     if sp:
-        got.append(f"+{sp} \U0001F36D")
+        got.append(f"+{sp} \U0001F365")
     if en:
         got.append(f"+{en} \u26a1")
     if res.get("xp"):

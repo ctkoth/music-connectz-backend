@@ -14,6 +14,8 @@ pays each one the hour the platform's own record shows it was done, whether or n
   the verified tasks (`lilith_taskz.PLATFORM_TASK_SPINAZ`) draw on it. A member who does all of it every day earns ~600 🍥 a month,
   just under Premium's 700: used a lot, it nearly pays for itself, and nothing here pays for a plan outright. A recommendation,
   Corey's to move (`ENGAGE_DAILY_MAX`, `QUESTS`).
+- **Every tier earns the same** (nothing here reads the plan): a Free member earns toward Premium and StatZ with the use they already
+  make, and `toward` on the state says where their 🍥 stand against a month of each, before and after the sweep.
 - **It says what it will pay BEFORE it is earned** (`state()`, on the Lilith board) and says why AFTER (the notification and
   popup name what the member did). Free to the member; it spends nothing of theirs.
 - Automation does not tick anything here: no row of the member's is written, so no task or routine is faked. XP is not paid:
@@ -81,7 +83,12 @@ def state(user):
         rows.append({"key": q["key"], "label": spec["label"] + (f" ×{q['goal']}" if q["goal"] > 1 else ""), "unit": spec["unit"],
                      "goal": q["goal"], "done": min(n, q["goal"]), "earned": f"eng:{q['key']}:{today}" in paid,
                      "spinaz": q["spinaz"], "open_in": {"tab": spec["app_key"], "target": spec["target"]}})
-    return {"quests": rows, "max": ENGAGE_DAILY_MAX, "left": left_today(user), "paid_today": engaged_today(user),
+    from . import catalog
+    from .models import membership_for, wallet_for
+    tier = membership_for(user).tier
+    toward = {"balance": wallet_for(user).spinaz or 0, "tier": tier,
+              "premium": catalog.spinaz_for_cents(catalog.PREMIUM_MONTH_CENTS), "statz": catalog.spinaz_for_cents(catalog.STATZ_MONTH_CENTS)}
+    return {"toward": toward, "quests": rows, "max": ENGAGE_DAILY_MAX, "left": left_today(user), "paid_today": engaged_today(user),
             "note": (f"Automatic and free: do any of these and Lilith pays the 🍥 within the hour, whether or not you open her. "
                      f"Up to {ENGAGE_DAILY_MAX} 🍥 a day across everything Lilith verifies. 🍥 count toward a membership."),}
 
@@ -122,7 +129,7 @@ def sweep_for_everyone(now=None):
                 total = sum(g["spinaz"] for g in got)
                 what = ", ".join(g["label"].lower() for g in got)
                 Notification.objects.create(user=u, kind="lilith_done", item_id="lilith:engage",
-                                            text=f"Lilith paid you +{total} \U0001F36D for what you did today: {what}. Nothing to set up. She keeps these for you.")
+                                            text=f"Lilith paid you +{total} \U0001F365 for what you did today: {what}. Nothing to set up. She keeps these for you.")
                 told += 1
         except Exception:                                      # pragma: no cover
             import logging
