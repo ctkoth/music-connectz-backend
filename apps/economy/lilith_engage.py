@@ -7,7 +7,7 @@ pays each one the hour the platform's own record shows it was done, whether or n
 
 - **Only a record proves it.** Each quest names one of `lilith_actions`' verified actions (a scored take, a post, ratings given, a
   journal entry, a logged workout): rows this platform wrote when the thing happened. A member cannot tick one by pressing.
-  Cheap-to-fake actions are left out on purpose (a message to a second account, a comment typed to be typed).
+  Comments and messages were left out first as cheap to fake; Corey asked for them, at 5 🍥 each (not 50): once a day each, inside the daily ceiling, so a second account saying hello to itself earns at most 10 🍥 a day.
 - **Once per quest per local day** (`LilithPayout`, kind `daily_engage`, ref `eng:<key>:<date>`), claimed under a row lock so two
   sweeps pay once.
 - **One daily ceiling across everything Lilith pays for verified work** (`ENGAGE_DAILY_MAX`, 200 🍥 = $2): these quests AND
@@ -36,6 +36,8 @@ QUESTS = [
     {"key": "rate3", "action": "rating_given", "goal": 3, "spinaz": 50},
     {"key": "journal", "action": "journal_entry", "goal": 1, "spinaz": 50},
     {"key": "workout", "action": "workout_logged", "goal": 1, "spinaz": 50},
+    {"key": "comment", "action": "comment_made", "goal": 1, "spinaz": 5},
+    {"key": "message", "action": "message_sent", "goal": 1, "spinaz": 5},
 ]
 
 
