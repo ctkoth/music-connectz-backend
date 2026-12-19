@@ -9753,6 +9753,9 @@ class WorkSave(models.Model):
     data = models.JSONField(default=dict)
     updated_ms = models.BigIntegerField(default=0)
     trashed_ms = models.BigIntegerField(null=True, blank=True, default=None)   # in the Trash since (server clock); None = live
+    pinned = models.BooleanField(default=False)                                 # kept at the top of the list (worksaves.py)
+    folder = models.CharField(max_length=40, blank=True, default="")            # a label, not a table: "" = no folder
+    tags = models.JSONField(default=list, blank=True)                           # short labels the member typed
 
     class Meta:
         unique_together = ("owner", "app", "wid")

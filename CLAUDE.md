@@ -4874,3 +4874,24 @@ a delete that could be taken back, and a way back to an earlier draft. Both are 
   behind the server must not have its very next autosave refused as older. Version spacing uses the server clock; the work's stamp never does.
 - Account deletion cascades versions (FK). Free at every tier; spends and earns nothing.
 - **Cost, said plainly:** each version is a copy of the note's JSON (up to 1 MB), so 12 versions of a large note is up to 12 MB per note on StatZ. The 50-note cap bounds it; if it ever matters, store diffs.
+
+## SentenceZ: pin, folders, tags and search of what is INSIDE a note (Corey, Dec 2026)
+
+`worksaves.py`, `WorkSave.pinned` / `.folder` / `.tags` (migration 0311, additive), `PATCH works/<app>/<wid>/meta/ {pinned?, folder?, tags?}`,
+and `q`, `folder`, `tag`, `pinned` on `GET works/?app=sentencez`. The list also serves `folders`, `tags` (each with a count), `folder_limit`,
+`folder_note`, `tags_per_note` and, for a search, `matches` ({wid: a short run of the member's own words}).
+
+- **Organising is its own write.** Pin, folder and tags go through `meta/`, never the autosave PUT, so a keystroke can never put a folder back and a
+  folder change needs neither the note's text nor its stamp. A test saves after organising and checks nothing moved.
+- **A folder is a label, not a table.** `folder` is a string on the note (case-folded: "album" files into "Album"); the folders a member has are the
+  distinct names on their live notes, so deleting the last note in a folder is how a folder goes away and there is nothing to drift. Trashed notes do
+  not count toward the number.
+- **How many folders is the rung** (`note_folders`: Free 3, Premium 6, StatZ 12, owner unlimited; a LadderZ row). Only a NEW folder name is refused
+  (402, with what the next plans keep); filing into one you already have is always allowed, and anybody over the number keeps every folder and may
+  empty, rename-by-refiling and use them. Said BEFORE anything is pressed (`folder_limit`, `folder_note`).
+- **Tags are off the rung, on purpose**: they are volume inside one note (`TAGS_PER_NOTE` 6 of `TAG_MAX` 24), like checklist lines inside a task.
+  Cleaned, never refused (a `#`, blanks and repeats are dropped).
+- **Search is plain words over the title, tags and the note's own text, every word somewhere**, never a pattern, done in Python over at most
+  `MAX_WORKS_PER_APP` (50) rows rather than in the database (a JSON `icontains` is not the same on SQLite and Postgres, and the suite runs on SQLite).
+  A body hit carries a snippet; a title or tag hit has none. Only `data.text` is read (plain text), never the HTML. Nothing leaves the account.
+- Pinned notes lead the list, newest first inside each group. Pinning is free and pays nothing; none of this feeds a rating, price or rank.

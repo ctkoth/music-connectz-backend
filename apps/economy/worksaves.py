@@ -34,6 +34,13 @@ MAX_TRASHED = 100
 # and the member can save one by hand; how many are kept is the plan's (`note_versions`).
 VERSION_APPS = ("sentencez",)
 VERSION_EVERY_MS = 20 * 60 * 1000
+# Pin / folder / tags are for these. Pinned is free; how many folders is the plan's (`note_folders`); tags are a label
+# on one note (TAGS_PER_NOTE of TAG_MAX characters, the engine's bound, not a tier: it is volume inside one note).
+META_APPS = ("sentencez",)
+TAGS_PER_NOTE = 6
+TAG_MAX = 24
+FOLDER_MAX = 40
+SNIPPET = 90
 MAX_JSON_BYTES = 1_000_000
 NAME_MAX = 120
 _WID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -45,7 +52,8 @@ def _now():
 
 
 def _summary(r):
-    out = {"app": r.app, "wid": r.wid, "name": r.name, "updated": r.updated_ms}
+    out = {"app": r.app, "wid": r.wid, "name": r.name, "updated": r.updated_ms,
+           "pinned": bool(r.pinned), "folder": r.folder or "", "tags": list(r.tags or [])}
     if r.trashed_ms:
         out["trashed"] = r.trashed_ms
         out["purge_at"] = r.trashed_ms + TRASH_DAYS * 86_400_000
@@ -90,6 +98,85 @@ def _vdict(v, with_data=False):
     return d
 
 
+def _norm(v):
+    return " ".join(str(v or "").lower().split())
+
+
+def _body(r):
+    d = r.data if isinstance(r.data, dict) else {}
+    return " ".join(str(d.get("text") or "").split())
+
+
+def _snippet(r, q):
+    """A short run of the note's own words around the first hit in its body, or "" (a title or tag hit has none)."""
+    body = _body(r)
+    i = body.lower().find(q)
+    if i < 0:
+        return ""
+    a = max(0, i - 30)
+    return ("…" if a else "") + body[a:a + SNIPPET] + ("…" if a + SNIPPET < len(body) else "")
+
+
+def _hit(r, q):
+    return q in _norm(r.name) or q in _body(r).lower() or any(q in str(t).lower() for t in (r.tags or []))
+
+
+def _filtered(rows, qp):
+    """Search the title, tags and body words (every word must be somewhere), then folder / tag / pinned. Plain text, never a
+    pattern. There are at most MAX_WORKS_PER_APP rows, so this is done here and not in the database."""
+    words = [w for w in _norm(qp.get("q")).split() if w]
+    folder, tag, pinned = qp.get("folder"), _norm(qp.get("tag")), qp.get("pinned") in ("1", "true")
+    out = []
+    for r in rows:
+        if words and not all(_hit(r, w) for w in words):
+            continue
+        if folder is not None and folder != "all":
+            if (r.folder or "") != ("" if folder == "none" else folder):
+                continue
+        if tag and tag not in [str(t).lower() for t in (r.tags or [])]:
+            continue
+        if pinned and not r.pinned:
+            continue
+        out.append(r)
+    return out
+
+
+def folder_cap(user):
+    return TIER_LIMITS.get(membership_for(user).tier, TIER_LIMITS["free"]).get("note_folders")
+
+
+def _shelves(user, rows):
+    folders, tags = {}, {}
+    for r in rows:
+        if r.folder:
+            folders[r.folder] = folders.get(r.folder, 0) + 1
+        for t in r.tags or []:
+            tags[t] = tags.get(t, 0) + 1
+    cap = folder_cap(user)
+    return {
+        "folders": [{"name": k, "count": v} for k, v in sorted(folders.items(), key=lambda kv: kv[0].lower())],
+        "tags": [{"name": k, "count": v} for k, v in sorted(tags.items(), key=lambda kv: (-kv[1], kv[0].lower()))],
+        "folder_limit": cap,
+        "folder_note": ("A folder is a label on a note, not a lock and not a copy. " + _folders_tiers(user)
+                        + " Nothing you already have is taken away when a number moves; only a NEW folder is held."),
+        "tags_per_note": TAGS_PER_NOTE,
+    }
+
+
+def _folders_tiers(user):
+    return higher_tiers_keep(lambda t: TIER_LIMITS.get(t, {}).get("note_folders"), membership_for(user).tier, "keeps", " folders")
+
+
+def clean_tags(v):
+    """Short, lower-case-insensitive-unique labels; junk is dropped, never refused."""
+    out, seen = [], set()
+    for t in (v if isinstance(v, list) else []):
+        t = " ".join(str(t or "").replace("#", " ").split())[:TAG_MAX]
+        if t and t.lower() not in seen:
+            seen.add(t.lower()); out.append(t)
+    return out[:TAGS_PER_NOTE]
+
+
 class WorkSavesView(APIView):
     """GET the member's kept work for one app (summaries only)."""
 
@@ -103,8 +190,14 @@ class WorkSavesView(APIView):
         if request.query_params.get("trash") in ("1", "true"):
             rows = WorkSave.objects.filter(owner=request.user, app=app, trashed_ms__isnull=False).order_by("-trashed_ms")
             return Response({"works": [_summary(r) for r in rows], "trash_days": TRASH_DAYS, "who": WHO})
-        rows = _live(request.user, app).order_by("-updated_ms")
+        all_rows = list(_live(request.user, app).order_by("-pinned", "-updated_ms"))
+        rows = _filtered(all_rows, request.query_params)
         out = {"works": [_summary(r) for r in rows], "who": WHO, "limit": MAX_WORKS_PER_APP}
+        if app in META_APPS:
+            out.update(_shelves(request.user, all_rows))
+            q = _norm(request.query_params.get("q"))
+            if q:
+                out["matches"] = {r.wid: _snippet(r, q) for r in rows if _snippet(r, q)}
         if app in TRASH_APPS:
             out["trashed"] = WorkSave.objects.filter(owner=request.user, app=app, trashed_ms__isnull=False).count()
             out["trash_days"] = TRASH_DAYS
@@ -176,6 +269,43 @@ class WorkSaveDetailView(APIView):
         row.save(update_fields=["trashed_ms"])
         return Response({**_summary(row), "purged_oldest": purged,
                          "note": f"In the Trash for {TRASH_DAYS} days, then gone. Restore it any time before that."})
+
+
+class WorkMetaView(APIView):
+    """PATCH a note's pin, folder and tags. Kept apart from the autosave (PUT) so a keystroke can never overwrite a folder and a
+    folder change never needs the note's text or stamp. Only the fields sent change."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, app, wid):
+        if app not in META_APPS:
+            return Response({"detail": "That app doesn't organise notes this way."}, status=status.HTTP_400_BAD_REQUEST)
+        row = _live(request.user, app).filter(wid=wid).first()
+        if row is None:
+            return Response({"detail": "That work isn't on your account."}, status=status.HTTP_404_NOT_FOUND)
+        d = request.data or {}
+        if "folder" in d:
+            f = " ".join(str(d.get("folder") or "").split())[:FOLDER_MAX]
+            if f and f.lower() != (row.folder or "").lower():
+                names = {n for n in _live(request.user, app).exclude(folder="").values_list("folder", flat=True)}
+                same = next((n for n in names if n.lower() == f.lower()), None)
+                if same:
+                    f = same
+                else:
+                    cap = folder_cap(request.user)
+                    if cap is not None and len(names) >= cap:
+                        return Response({"detail": f"You have {len(names)} folders, which is what your plan keeps. They all stay; "
+                                                   f"a new one is held. {_folders_tiers(request.user)}", "folder_limit": cap},
+                                        status=status.HTTP_402_PAYMENT_REQUIRED)
+            row.folder = f
+        if "pinned" in d:
+            if not isinstance(d["pinned"], bool):
+                return Response({"detail": "pinned is true or false."}, status=status.HTTP_400_BAD_REQUEST)
+            row.pinned = d["pinned"]
+        if "tags" in d:
+            row.tags = clean_tags(d["tags"])
+        row.save(update_fields=["folder", "pinned", "tags"])
+        return Response(_summary(row))
 
 
 class WorkRestoreView(APIView):
