@@ -4895,3 +4895,17 @@ and `q`, `folder`, `tag`, `pinned` on `GET works/?app=sentencez`. The list also 
   `MAX_WORKS_PER_APP` (50) rows rather than in the database (a JSON `icontains` is not the same on SQLite and Postgres, and the suite runs on SQLite).
   A body hit carries a snippet; a title or tag hit has none. Only `data.text` is read (plain text), never the HTML. Nothing leaves the account.
 - Pinned notes lead the list, newest first inside each group. Pinning is free and pays nothing; none of this feeds a rating, price or rank.
+
+## SentenceZ: [[links]] between notes, by title, carried along when a note is renamed (Corey, Dec 2026)
+
+`worksaves.py`, no migration. `GET works/sentencez/<wid>/links/` answers `out` (each `[[Title]]` in the note's plain text, once each in order, with the
+member's own note it names or `wid: null`) and `back` (the notes whose text links to THIS note's title).
+
+- **A link is a title, resolved when read.** Nothing is stored beside the text, so there is no index to drift and a deleted or trashed note simply
+  stops resolving (Trash notes are not live). Matching ignores case and spacing; two notes with one title resolve to the first. A link to a title with no
+  note is a visible "no note has this title yet", never an invented target.
+- **A rename carries the link** (`rewrite_links`, called from the autosave PUT when the name changed): every `[[old]]` in the member's OTHER live notes' `text` and
+  `html` becomes `[[new]]`, the other note's stamp moves by one so a device copy cannot silently outrank it. The note's own text is left alone. Cost, said plainly:
+  the name comes from the title or first line, so retyping a title mid-word rewrites links as it goes, and a link to a name another note ALSO took will follow
+  whichever note you renamed. Plain string work over at most 50 rows; no versions are made for the notes rewritten.
+- **Only your own live notes, one app** (`META_APPS`); another member's note is a 404 and a journal id is a 400. Free, spends nothing, feeds no rating.

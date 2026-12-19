@@ -126,3 +126,29 @@ class FolderRungTests(Base):
         self.assertEqual(meta(oc, "a", pinned=True).status_code, 404)
         self.assertEqual(self.c.patch(f"{B}journalz/a/meta/", {"pinned": True}, format="json").status_code, 400)
         self.assertEqual(meta(self.c, "a", pinned="yes").status_code, 400)
+
+
+class LinkTests(Base):
+    def links(self, wid):
+        return self.c.get(f"{B}sentencez/{wid}/links/").data
+
+    def test_out_and_back_by_title(self):
+        put(self.c, "a", "see [[Chorus]] and [[Nowhere]] and [[chorus]]", 1, name="Verse")
+        put(self.c, "b", "la la", 1, name="Chorus")
+        r = self.links("a")
+        self.assertEqual(r["out"], [{"title": "Chorus", "wid": "b"}, {"title": "Nowhere", "wid": None}])
+        self.assertEqual(self.links("b")["back"], [{"wid": "a", "name": "Verse"}])
+
+    def test_a_rename_carries_the_links(self):
+        put(self.c, "a", "see [[Chorus]]", 1, name="Verse")
+        put(self.c, "b", "la la", 1, name="Chorus")
+        put(self.c, "b", "la la", 2, name="Hook")
+        self.assertEqual(self.c.get(f"{B}sentencez/a/").data["data"]["text"], "see [[Hook]]")
+        self.assertEqual(self.links("a")["out"], [{"title": "Hook", "wid": "b"}])
+
+    def test_only_yours_and_only_notes(self):
+        other = User.objects.create_user(username="o2", password="x-test-only-1")
+        oc = APIClient(); oc.force_authenticate(other)
+        put(self.c, "a", "[[X]]", 1)
+        self.assertEqual(oc.get(f"{B}sentencez/a/links/").status_code, 404)
+        self.assertEqual(self.c.get(f"{B}journalz/a/links/").status_code, 400)

@@ -141,6 +141,44 @@ def _filtered(rows, qp):
     return out
 
 
+LINK_RE = re.compile(r"\[\[([^\[\]\n]{1,%d})\]\]" % NAME_MAX)
+
+
+def links_in(r):
+    """The titles a note's own text points at with [[Title]], once each, in order."""
+    seen, out = set(), []
+    for m in LINK_RE.findall(_body_raw(r)):
+        t = " ".join(m.split())
+        if t and t.lower() not in seen:
+            seen.add(t.lower()); out.append(t)
+    return out
+
+
+def _body_raw(r):
+    d = r.data if isinstance(r.data, dict) else {}
+    return str(d.get("text") or "")
+
+
+def rewrite_links(user, app, old, new, skip_wid):
+    """A note was renamed: every [[old]] in the member's other live notes becomes [[new]], so a link follows its note.
+    Plain string work over at most MAX_WORKS_PER_APP rows; the note's own text is left alone."""
+    if not old or not new or old.lower() == new.lower():
+        return 0
+    pat = re.compile(r"\[\[\s*" + re.escape(old) + r"\s*\]\]", re.I)
+    n = 0
+    for r in _live(user, app).exclude(wid=skip_wid):
+        d = r.data if isinstance(r.data, dict) else {}
+        changed = False
+        for k in ("text", "html"):
+            v = d.get(k)
+            if isinstance(v, str) and pat.search(v):
+                d[k] = pat.sub("[[" + new.replace("\\", "\\\\") + "]]", v); changed = True
+        if changed:
+            r.data = d; r.updated_ms = (r.updated_ms or 0) + 1
+            r.save(update_fields=["data", "updated_ms"]); n += 1
+    return n
+
+
 def folder_cap(user):
     return TIER_LIMITS.get(membership_for(user).tier, TIER_LIMITS["free"]).get("note_folders")
 
@@ -246,8 +284,11 @@ class WorkSaveDetailView(APIView):
             last = row.versions.order_by("-stamped_ms").first()
             if last is None or _now() - last.stamped_ms >= VERSION_EVERY_MS:
                 _make_version(row, auto=True, stamped=row.updated_ms or _now())
+        was = row.name if row.pk else ""
         row.name, row.data, row.updated_ms = name, data, stamp
         row.save()
+        if app in META_APPS and was and was != name:
+            rewrite_links(request.user, app, was, name, wid)
         return Response(_summary(row))
 
     def delete(self, request, app, wid):
@@ -306,6 +347,32 @@ class WorkMetaView(APIView):
             row.tags = clean_tags(d["tags"])
         row.save(update_fields=["folder", "pinned", "tags"])
         return Response(_summary(row))
+
+
+class WorkLinksView(APIView):
+    """What a note links to with [[Title]] (resolved to the member's own notes by title) and which notes link to it."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, app, wid):
+        if app not in META_APPS:
+            return Response({"detail": "That app doesn't link notes."}, status=status.HTTP_400_BAD_REQUEST)
+        rows = list(_live(request.user, app))
+        me = next((r for r in rows if r.wid == wid), None)
+        if me is None:
+            return Response({"detail": "That work isn't on your account."}, status=status.HTTP_404_NOT_FOUND)
+        by = {}
+        for r in rows:
+            if r.name and r.wid != wid:
+                by.setdefault(_norm(r.name), r)
+        out = [{"title": t, "wid": by[_norm(t)].wid if _norm(t) in by else None} for t in links_in(me)]
+        mine = _norm(me.name)
+        back = []
+        if mine:
+            for r in rows:
+                if r.wid != wid and any(_norm(t) == mine for t in links_in(r)):
+                    back.append({"wid": r.wid, "name": r.name})
+        return Response({"out": out, "back": back, "note": "A link is [[Another note's title]]. It follows the note if you rename it. Nothing is created until you press Create."})
 
 
 class WorkRestoreView(APIView):

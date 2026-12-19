@@ -75,7 +75,7 @@ from .priorities import PrioritiesView
 from .coachvoice import CoachVoiceView, CoachSpeakView
 from .coach_upgrades import CoachMarketsView
 from .dawz import DawZView
-from .worksaves import (WorkMetaView, WorkRestoreView, WorkSaveDetailView, WorkSavesView, WorkVersionDetailView, WorkVersionRestoreView,
+from .worksaves import (WorkLinksView, WorkMetaView, WorkRestoreView, WorkSaveDetailView, WorkSavesView, WorkVersionDetailView, WorkVersionRestoreView,
                         WorkVersionsView)
 from .dawsessions import DawSessionAudioView, DawSessionDetailView, DawSessionsView
 from .attractivenessz_view import AttractivenessZView
@@ -479,6 +479,7 @@ urlpatterns = [
     path("dawz/sessions/<str:sid>/", DawSessionDetailView.as_view(), name="economy-daw-session"),
     path("works/", WorkSavesView.as_view(), name="economy-works"),
     path("works/<str:app>/<str:wid>/", WorkSaveDetailView.as_view(), name="economy-work"),
+    path("works/<str:app>/<str:wid>/links/", WorkLinksView.as_view(), name="economy-work-links"),
     path("works/<str:app>/<str:wid>/meta/", WorkMetaView.as_view(), name="economy-work-meta"),
     path("works/<str:app>/<str:wid>/restore/", WorkRestoreView.as_view(), name="economy-work-restore"),
     path("works/<str:app>/<str:wid>/versions/", WorkVersionsView.as_view(), name="economy-work-versions"),
