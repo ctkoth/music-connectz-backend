@@ -157,7 +157,7 @@ def _shelves(user, rows):
         "folders": [{"name": k, "count": v} for k, v in sorted(folders.items(), key=lambda kv: kv[0].lower())],
         "tags": [{"name": k, "count": v} for k, v in sorted(tags.items(), key=lambda kv: (-kv[1], kv[0].lower()))],
         "folder_limit": cap,
-        "folder_note": ("A folder is a label on a note, not a lock and not a copy. " + _folders_tiers(user)
+        "folder_note": ("A folder is a label on a note, not a lock and not a copy. " + _folders_tiers(user).rstrip(".") + "."
                         + " Nothing you already have is taken away when a number moves; only a NEW folder is held."),
         "tags_per_note": TAGS_PER_NOTE,
     }
