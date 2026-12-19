@@ -126,6 +126,7 @@ def _rows():
         ("Organise", "journals", "JournalZ journals beside your main one", "journalz", "journalz-journals", _lim("journals"), "", "tier_limits:journals"),
         ("Organise", "journal_templates", "JournalZ templates of your own", "journalz", "journalz-templates", _lim("journal_templates"), "", "tier_limits:journal_templates"),
         ("Organise", "note_folders", "SentenceZ folders for your notes", "sentencez", "sentencez-folders", _lim("note_folders"), "", "tier_limits:note_folders"),
+        ("Organise", "note_links", "SentenceZ notes shared as a link", "sentencez", "sentencez-share", _lim("note_links"), "", "tier_limits:note_links"),
         ("Organise", "note_versions", "SentenceZ earlier versions kept of each note", "sentencez", "sentencez-versions", _lim("note_versions"), "", "tier_limits:note_versions"),
         ("Organise", "parcel_groups", "Parcel Primate groups of followers", "parcel", "parcel-groups", _lim("parcel_groups"), "", "tier_limits:parcel_groups"),
         ("Code", "occ_projects", "OCC projects", "occ", "", _from(C.OCC_PROJECTS), "", "OCC_PROJECTS"),

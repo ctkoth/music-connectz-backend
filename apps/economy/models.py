@@ -9776,6 +9776,19 @@ class WorkVersion(models.Model):
         ordering = ["-stamped_ms", "-id"]
 
 
+class NoteShare(models.Model):
+    """A SentenceZ note shared as a public read-only page (notes_share.py). It holds a SNAPSHOT of the words as they were when the
+    member pressed Share, so editing the note never changes what strangers read until they press Update. One link per note."""
+    work = models.OneToOneField(WorkSave, on_delete=models.CASCADE, related_name="share")
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="note_shares")
+    token = models.CharField(max_length=32, unique=True)
+    title = models.CharField(max_length=160, blank=True, default="")
+    text = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    views = models.PositiveIntegerField(default=0)
+
+
 class PromoCampaign(models.Model):
     """A budget of 🍥 on a public post, paid out to members who listen or comment. See promoz.py.
 

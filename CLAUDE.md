@@ -4909,3 +4909,14 @@ member's own note it names or `wid: null`) and `back` (the notes whose text link
   the name comes from the title or first line, so retyping a title mid-word rewrites links as it goes, and a link to a name another note ALSO took will follow
   whichever note you renamed. Plain string work over at most 50 rows; no versions are made for the notes rewritten.
 - **Only your own live notes, one app** (`META_APPS`); another member's note is a 404 and a journal id is a 400. Free, spends nothing, feeds no rating.
+
+## SentenceZ: a note as a link, or as a post (`notes_share.py`, migration 0312)
+
+`NoteShare` (one per note, a snapshot), `GET/POST/DELETE works/sentencez/<wid>/share/`, `POST works/sentencez/<wid>/post/`, and the open page `GET notes/s/<token>/`. The writing coach already reads the open note on the SentenceZ screen, so that door is not rebuilt here.
+
+- **Nothing in a request body reaches what is published.** Title and words come from the member's stored note; a test posts forged `title` / `text` and asserts they are ignored.
+- **A link is a COPY of the plain text**, taken when Share or Update is pressed. Editing the note changes nothing a stranger reads until Update (`stale` says so). Pictures and tables are not in it: a public page of them would need its own safe renderer. The token is random, not the note's id.
+- **It ends with the note**: a trashed note's link answers the same 404 as an unknown token (restoring the note brings it back), deleting for good cascades, and taking the link down is always allowed. Open logged-out, and the page carries the author's handle: the screen says both before the press.
+- **How many live links is `note_links`: Free 3, Premium 6, StatZ 12, owner unlimited** (a LadderZ row). Only a NEW link is refused (402, "every one of them stays up", with what the next plans keep); Update is never refused, and a member over the number keeps every link.
+- **A post is the ordinary path** (`postz.create_post`, text only: the title and the words as the description, visibility the member's). It is free and, having no media or score, is not one of the day's submissions. It is refused BEFORE anything is made when the note has no title or words, holds more than the post's 4,000 characters or the plan's character limit (the sentence has the number); a post is never silently cut. StatZ's unlimited character limit is untouched.
+- **Not built:** reporting a shared note (a public page of member text is a moderation surface; the owner's moderation tools do not yet reach `NoteShare`), view counts per day, and a share that carries pictures.
