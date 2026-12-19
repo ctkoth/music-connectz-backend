@@ -4933,3 +4933,11 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 - **Not built:** per-hour latency below the cron (an action is rewarded up to an hour later, the popup says "within the hour"), a rung for streaks of quest days, and reading `Membership.last_seen` as "active" (a member who acts without their last-seen moving is picked up the next time they open the app).
 
 **Comments and messages now earn too (Corey, Dec 2026):** two more standing quests, `comment` and `message`, 5 🍥 each (the other five pay 50), once a day each and inside the 200 🍥 ceiling. They were left out first as cheap to fake; Corey's call is engagement first, so a second account can earn at most 10 🍥 a day this way. Tighten (distinct recipients, a minimum length) if it is ever farmed.
+
+## Locked lines and feedback in Sentence ConnectZ: the member's words are data, and a lock is enforced after the model answers (Corey, Dec 2026)
+
+`sentencez.py`: `locked` (a list of lines, Fix my lyrics only) and `feedback` (every kind). Both ride in the prompt as delimited DATA (`LOCKED LINES`, `THE MEMBER'S OWN DIRECTION`) with the delimiters stripped, so neither can close its own block or switch off a rule, the reply format or the other.
+
+- **A lock is not a request, it is checked.** `clean_locked` keeps only lines that are really in the member's lyrics (once each, `LOCK_MAX_LINES` 60). After the writer answers, `parse_revision` drops any change whose `before` is a locked line, PUTS BACK a locked line the writer altered when it kept the song's shape (same number of lines), and **refuses the run (502, not charged) when a locked line is missing and cannot be put back**. A change is also dropped when its `after` is not in the returned lyrics. The result carries `locked_lines` so the screen can say how many were held.
+- **Feedback is the member's direction** (`clean_feedback`, `FEEDBACK_MAX` 600): "darker, keep the chorus short, no slang". It is honoured as far as the rules allow, never above them. Stored on the work as `inputs.feedback`. A take's promo and the writer-from-a-take path do not take it (their brief is the server's own).
+- Served on GET: `feedback_max`, `lock_max`. Free: the price of a run does not change. `test_sentencez_locks`.
