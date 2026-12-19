@@ -2547,7 +2547,7 @@ class Notification(models.Model):
         ("follow", "Follow"), ("rate", "Rating"), ("like", "Like"), ("partnerz", "PartnerZ"),
         ("comment", "Comment"), ("join", "Restricted join"), ("pay", "Payment"),
         ("message", "Message"), ("system", "System"), ("habit_reminder", "Habit reminder"),
-        ("task_reminder", "Task reminder"),
+        ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -7949,6 +7949,7 @@ class LilithPayout(models.Model):
     get this".
     """
     KIND_SELF = "self_task"
+    KIND_VERIFIED = "verified_task"
     KIND_MILESTONE = "routine_milestone"
     KIND_SPONSOR = "sponsor_graduation"
     KIND_HELP = "help_graduated"

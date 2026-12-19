@@ -49,6 +49,11 @@ from .models import (BUCKETS, KINDS, LilithPayout, LilithRoutine,  # noqa: E402
 # afternoon. 3/day is ~90 a month, under a third of one referral.
 SELF_TASK_SPINAZ = 1
 SELF_TASK_DAILY_CAP = 3
+# A VERIFIED task (source "platform": a row on this platform proves it was done) pays more than a typed one, because it cannot be
+# typed. Corey: engagement is rewarded the moment it happens, whether or not the member opened Lilith. 5 🍥 (5 cents) a task,
+# five a day (25 🍥, 25 cents a member a day at most), once per task. A recommendation, Corey's to move.
+PLATFORM_TASK_SPINAZ = 5
+PLATFORM_TASK_DAILY_CAP = 5
 # NO ⚡ on a self-made task, deliberately. Paying a token coin for a typed
 # checkbox is already one faucet more than this file recommends; adding a
 # second currency to the same unverified action doubles it for nothing. The
@@ -314,14 +319,21 @@ def complete(task):
             spinaz = SELF_TASK_SPINAZ
         else:
             note = VOICE["capped"]
+    elif task.source == "platform" and task.action:
+        # A verified task: the platform's own record proves it was done, so it pays, and it pays when it HAPPENS (the hourly sweep
+        # ticks it whether or not the member opened Lilith). The action it points at has its own economy; this is the nudge for
+        # doing the thing Lilith asked, so it is small and capped per day, and it is stated on the row before it is earned.
+        # (`task.action` is what makes it verified: a "platform" task that only names an app is a DOOR, proven by nothing, and pays nothing.)
+        from . import lilith_engage as _E
+        if _paid_today(task.user, LilithPayout.KIND_VERIFIED) < PLATFORM_TASK_DAILY_CAP and _E.left_today(task.user) >= PLATFORM_TASK_SPINAZ:
+            spinaz = PLATFORM_TASK_SPINAZ
+        else:
+            note = VOICE["capped"]
     elif task.source == "auto":
         # Automation may not mint. The blueprint's own boundary.
         spinaz = 0
-    # `platform` pays nothing HERE on purpose: the action it points at has its
-    # own economy and already paid. Paying again would be paying twice for one
-    # piece of work, which is how a reward stops meaning anything.
 
-    _pay(task.user, LilithPayout.KIND_SELF if spinaz else "task_xp",
+    _pay(task.user, LilithPayout.KIND_VERIFIED if (spinaz and task.source == "platform") else LilithPayout.KIND_SELF if spinaz else "task_xp",
          spinaz=spinaz, energy=energy, xp=xp, ref=f"task:{task.pk}")
 
     out = {"already": False, "spinaz": spinaz, "energy": energy, "xp": xp,
@@ -845,7 +857,7 @@ def _task_dict(t, progress=None):
         # What ticking THIS one pays, on the row, before it is ticked. A board
         # that stated one average price for six different sources would be
         # stating a price nobody can check.
-        "pays": {"spinaz": SELF_TASK_SPINAZ if t.source == "self" and not t.from_repeat else 0,
+        "pays": {"spinaz": SELF_TASK_SPINAZ if t.source == "self" and not t.from_repeat else PLATFORM_TASK_SPINAZ if t.source == "platform" and t.action else 0,
                  "energy": 0,
                  "xp": XP_FOR.get(t.kind, 10)},
         # The cross-pollination half: a task that names an action carries the
@@ -968,6 +980,7 @@ def board(user):
         "auto": lilith_auto.state(user, auto_added),
         "starters": starters_for(user, [t for t in tasks if t.bucket != "trash"], routines),
         "rewards": rewards_table(),
+        "engage": _engage_state(user),
         # The caps, as counters rather than rules, so a member can see how
         # much of today's allowance is left before they spend the effort.
         "today": {
@@ -1603,3 +1616,71 @@ class LilithTrashView(APIView):
         t, _ = LilithTask.objects.filter(user=request.user, bucket="trash").delete()
         r, _ = LilithRoutine.objects.filter(user=request.user, trashed_at__isnull=False).delete()
         return Response({"deleted": {"tasks": t, "routines": r}})
+
+
+# ------------------------------------------- ticked for you, whether or not you opened Lilith
+
+def _what_they_did(item):
+    """One sentence on WHY it was ticked: the action the platform saw, from the platform's own catalogue."""
+    from . import lilith_actions as A
+    spec = A.specs().get(item.action) or {}
+    label = spec.get("label") or "the action you set"
+    goal = max(1, item.goal or 1)
+    return f"{label}" + (f" ({goal} {spec.get('unit', 'time')}{'s' if goal != 1 else ''})" if goal > 1 else "")
+
+
+def _earned_text(kind, item, res):
+    got = []
+    sp = res.get("spinaz") or (res.get("milestone") or {}).get("spinaz") or 0
+    en = res.get("energy") or (res.get("milestone") or {}).get("energy") or 0
+    if sp:
+        got.append(f"+{sp} \U0001F36D")
+    if en:
+        got.append(f"+{en} \u26a1")
+    if res.get("xp"):
+        got.append(f"+{res['xp']} \u2B50")
+    head = f"Lilith ticked \u201c{item.title[:70]}\u201d" if kind == "task" else f"Lilith kept your routine \u201c{item.title[:70]}\u201d"
+    why = f"You did it: {_what_they_did(item)}."
+    return f"{head}. {why} {' '.join(got)}".strip()[:280]
+
+
+def sweep_for_everyone():
+    """Hourly: tick every verified task and routine the platform's records prove, for every member with one open, and TELL them.
+
+    The board read does the same sweep when somebody opens Lilith; this is the part that does not wait for that, so an action
+    is rewarded the hour it happened. Idempotent (the tick is one conditional update), and it never raises for one member.
+    Returns how many members were told."""
+    from django.contrib.auth import get_user_model
+    from .models import Notification
+    User = get_user_model()
+    users = set(LilithTask.objects.filter(done_at__isnull=True).exclude(action="").exclude(bucket="trash").values_list("user_id", flat=True))
+    users |= set(LilithRoutine.objects.filter(trashed_at__isnull=True).exclude(action="").values_list("user_id", flat=True))
+    from . import lilith_engage as E
+    told = E.sweep_for_everyone()
+    for u in User.objects.filter(pk__in=users):
+        try:
+            swept, _ = sweep(u)
+            for it in swept:
+                row = (LilithTask if it["kind"] == "task" else LilithRoutine).objects.filter(pk=it["id"]).first()
+                if row is None:
+                    continue
+                if it["kind"] == "routine" and not (it.get("milestone")):
+                    continue            # a streak kept with no reward is not a popup: the board shows it
+                Notification.objects.create(user=u, kind="lilith_done", text=_earned_text(it["kind"], row, it), item_id=f"lilith:{it['kind']}:{it['id']}")
+                told += 1
+        except Exception:                                      # pragma: no cover
+            import logging
+            logging.getLogger(__name__).exception("lilith sweep_for_everyone failed for %s", u.pk)
+    return told
+
+
+def _engage_state(user):
+    """The standing daily rewards, with where the member stands, for the board. Never raises: the board must open."""
+    try:
+        from . import lilith_engage as E
+        E.sweep(user)                       # opening Lilith pays what is already owed, so the screen is never behind the popup
+        return E.state(user)
+    except Exception:                       # pragma: no cover
+        import logging
+        logging.getLogger(__name__).exception("engage state failed")
+        return None

@@ -73,6 +73,7 @@ KINDS = {
     "partnerz": ("PartnerZ and collabs", True),
     "habit_reminder": ("Your habit reminders", True),
     "task_reminder": ("Your Lilith task reminders", True),
+    "lilith_done": ("Lilith ticking your tasks for you", True),
     "join": ("Someone joined your restricted post", False),
     "like": ("Likes", False),
     "follow": ("New followers", False),
@@ -81,7 +82,7 @@ KINDS = {
 TITLES = {
     "rate": "New rating", "comment": "New comment", "message": "New message",
     "pay": "Payment", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
-    "task_reminder": "Task reminder",
+    "task_reminder": "Task reminder", "lilith_done": "Lilith ticked a task",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
     "system": "Music ConnectZ",
 }

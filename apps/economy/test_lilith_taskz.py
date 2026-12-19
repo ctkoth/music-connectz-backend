@@ -89,11 +89,15 @@ class SelfTaskCapTests(TestCase):
         self.assertTrue(again["already"])
         self.assertEqual(wallet_for(self.u).spinaz, L.SELF_TASK_SPINAZ)
 
-    def test_a_platform_task_pays_no_coin_here(self):
-        """The action it points at has its own economy and already paid."""
-        out = L.complete(task(self.u, source="platform", app_key="singz", target="singz:coach"))
-        self.assertEqual(out["spinaz"], 0)
+    def test_a_platform_task_pays_its_own_small_coin_once_and_capped(self):
+        """A verified task is proven by the platform's own record, so it pays (more than a typed one), once, and under a daily cap."""
+        out = L.complete(task(self.u, source="platform", action="post_made", app_key="singz", target="singz:coach"))
+        self.assertEqual(out["spinaz"], L.PLATFORM_TASK_SPINAZ)
         self.assertTrue(out["xp"])
+        self.assertEqual(L.complete(L.LilithTask.objects.get(user=self.u))["already"], True)
+        for _ in range(L.PLATFORM_TASK_DAILY_CAP):
+            last = L.complete(task(self.u, source="platform", action="post_made", app_key="singz", target="singz:coach"))
+        self.assertEqual(last["spinaz"], 0)               # the day's number is spent: XP still counts, coin does not
 
     def test_an_automation_pays_nothing_at_all(self):
         out = L.complete(task(self.u, source="auto", kind="auto"))
@@ -388,3 +392,96 @@ class ApiTests(TestCase):
 
     def test_the_board_needs_an_account(self):
         self.assertEqual(APIClient().get("/api/economy/lilith/").status_code, 401)
+
+
+class TickedForYouTests(TestCase):
+    """The hourly sweep rewards a verified task without anybody opening Lilith, and says why in a notification."""
+
+    def setUp(self):
+        self.u = User.objects.create_user(username="doer", password="x-test-only-1")
+
+    def _make(self):
+        from apps.economy.models import Post
+        t = L.LilithTask.objects.create(user=self.u, title="Post something", kind="task", source="platform", action="post_made", goal=1,
+                                        app_key="postz", target="postz:composer")
+        Post.objects.create(author=self.u, title="mine", description="x")
+        return t
+
+    def test_it_ticks_pays_and_tells_without_the_board_being_opened(self):
+        from apps.economy.models import Notification, wallet_for
+        t = self._make()
+        self.assertEqual(L.sweep_for_everyone(), 1)
+        t.refresh_from_db()
+        self.assertIsNotNone(t.done_at)
+        self.assertEqual(wallet_for(self.u).spinaz, L.PLATFORM_TASK_SPINAZ)
+        n = Notification.objects.get(user=self.u, kind="lilith_done")
+        self.assertIn("Post something", n.text); self.assertIn("You did it", n.text); self.assertIn(f"+{L.PLATFORM_TASK_SPINAZ}", n.text)
+        self.assertTrue(n.item_id.startswith("lilith:"))
+
+    def test_a_second_run_pays_and_tells_nothing_more(self):
+        from apps.economy.models import Notification, wallet_for
+        self._make(); L.sweep_for_everyone()
+        self.assertEqual(L.sweep_for_everyone(), 0)
+        self.assertEqual(Notification.objects.filter(kind="lilith_done").count(), 1)
+        self.assertEqual(wallet_for(self.u).spinaz, L.PLATFORM_TASK_SPINAZ)
+
+    def test_a_typed_task_and_an_automated_one_are_not_swept_or_minted(self):
+        from apps.economy.models import wallet_for
+        L.LilithTask.objects.create(user=self.u, title="typed", kind="task", source="self")
+        self.assertEqual(L.sweep_for_everyone(), 0)
+        self.assertEqual(wallet_for(self.u).spinaz, 0)
+        self.assertEqual(L.complete(L.LilithTask.objects.create(user=self.u, title="a", kind="auto", source="auto"))["spinaz"], 0)
+
+
+class EngagementQuestTests(TestCase):
+    """Standing daily rewards: nobody sets anything up, the sweep pays what the records prove, once a day, under one ceiling."""
+
+    def setUp(self):
+        from apps.economy.models import Membership
+        self.u = User.objects.create_user(username="busy", password="x-test-only-1")
+        Membership.objects.update_or_create(user=self.u, defaults={"tier": "free", "last_seen": timezone.now()})
+
+    def _post(self, n=1):
+        from apps.economy.models import Post
+        for i in range(n):
+            Post.objects.create(author=self.u, title=f"p{i}", description="x")
+
+    def test_a_member_with_no_tasks_and_no_lilith_visit_is_paid_and_told(self):
+        from apps.economy import lilith_engage as E
+        from apps.economy.models import Notification, wallet_for
+        self._post()
+        self.assertEqual(E.sweep_for_everyone(), 1)
+        self.assertEqual(wallet_for(self.u).spinaz, 5)
+        n = Notification.objects.get(user=self.u, kind="lilith_done")
+        self.assertIn("+5", n.text); self.assertIn("make a post", n.text.lower()); self.assertEqual(n.item_id, "lilith:engage")
+
+    def test_once_a_day_not_twice(self):
+        from apps.economy import lilith_engage as E
+        from apps.economy.models import wallet_for
+        self._post(); E.sweep_for_everyone(); self._post(2)
+        self.assertEqual(E.sweep_for_everyone(), 0)
+        self.assertEqual(wallet_for(self.u).spinaz, 5)
+
+    def test_a_goal_of_three_needs_three(self):
+        from apps.economy import lilith_engage as E
+        st = E.state(self.u)
+        self.assertEqual([q["done"] for q in st["quests"] if q["key"] == "rate3"], [0])
+        self.assertTrue(all(q["spinaz"] and q["open_in"]["tab"] for q in st["quests"]))      # the gain and the door, before it is earned
+
+    def test_one_ceiling_across_quests_and_verified_tasks(self):
+        from apps.economy import lilith_engage as E
+        from apps.economy.models import LilithPayout, wallet_for
+        L.LilithPayout.objects.create(user=self.u, kind=LilithPayout.KIND_VERIFIED, spinaz=E.ENGAGE_DAILY_MAX - 2)
+        self._post()
+        E.sweep(self.u)
+        self.assertEqual(wallet_for(self.u).spinaz, 0)             # 2 left is less than the quest's 5: not paid, not partly paid
+        self.assertEqual(E.left_today(self.u), 2)
+
+    def test_the_quest_actions_all_exist(self):
+        from apps.economy import lilith_actions as A
+        from apps.economy import lilith_engage as E
+        self.assertTrue(all(q["action"] in A.specs() for q in E.QUESTS))
+
+    def test_a_door_that_only_names_an_app_pays_nothing(self):
+        out = L.complete(task(self.u, source="platform", app_key="singz", target="singz:coach"))
+        self.assertEqual(out["spinaz"], 0)
