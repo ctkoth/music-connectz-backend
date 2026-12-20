@@ -9001,6 +9001,15 @@ class BudgetLine(models.Model):
         indexes = [models.Index(fields=["user", "on"])]
 
 
+class JournalReminder(models.Model):
+    """JournalZ wave 5: one optional daily nudge to write, at an hour of the member's own day. It only tells."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="journal_reminder")
+    on = models.BooleanField(default=False)
+    hour = models.PositiveSmallIntegerField(default=20)
+    told_for = models.DateField(null=True, blank=True)   # the local day already told, so a day is told once
+
+
 class BudgetGoal(models.Model):
     """BudgetZ wave 4: something a member is putting money aside for. Both numbers are the member's own declaration."""
 

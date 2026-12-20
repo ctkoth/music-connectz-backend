@@ -4994,3 +4994,7 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 ## Vote reminders and the profile checklist
 
 `vote_nudges.run_due` (hourly inside `send_welcome_nudges`): a member seen in the last 3 days is told, once per battle and at most once a day, about an OPEN battle with two or more entries that they are not in and have not rated; only members who may be told about the host (`newpost_notify.recipients`). Text states the gain ("+1 ⚡ a rating, free"), item `battle:<id>`, kind `newpost` (push off). `welcome_nudges.checklist` + `GET profile/checklist/` serve the optional profile aspects as done/not done (adult-only ones absent for a known minor); a fact, never a score.
+
+## JournalZ wave 5: a daily reminder to write
+
+`journalz_remind.py`, `JournalReminder` (migration 0320), `GET/PUT journalz/reminder/ {on?, hour?}`, hourly `send_journal_reminders` (appended to `render.yaml`). Off until turned on; at the member's chosen hour in their OWN day (`push.tz_of`, else US Eastern), only on a local day with no entry, once per day (`told_for` claimed by one conditional update before the notice is made), never late. It only tells (kind `habit_reminder`, so their notification switches and quiet hours apply), pays nothing and counts nothing. Changing the hour clears `told_for`. Item `journalz:write`.
