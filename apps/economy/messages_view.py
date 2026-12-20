@@ -314,6 +314,11 @@ class MessagesView(APIView):
         # Email BEFORE the notification is written: the "already told them"
         # check reads unread notifications, and this message's own row would
         # otherwise suppress its own email.
+        try:
+            from .welcome_reward import on_reply
+            on_reply(me, other)
+        except Exception:
+            pass
         _email_new_message(other, me, body)
         notify(other, "message", f"@{me.username} messaged you 💬", actor=me, item_id=f"dm:{me.username}")
         # What it actually paid, on the reply that earned it. The gain half of

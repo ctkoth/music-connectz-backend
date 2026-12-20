@@ -1256,6 +1256,11 @@ class SocialView(APIView):
                 existing = ItemRating.objects.filter(user=request.user, item_id=item).first()
                 if existing is None:
                     ItemRating.objects.create(user=request.user, item_id=item, score=score, reason=reason)
+                    try:
+                        from .welcome_reward import on_rating
+                        on_rating(request.user, item)
+                    except Exception:
+                        pass
                     # Apply collaboration bonus if rating a post with multiple contributors
                     collab_mult = 1.0
                     post_author = None

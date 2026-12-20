@@ -8,4 +8,4 @@ class Command(BaseCommand):
     help = "Send the new-member reminders that are due."
 
     def handle(self, *args, **opts):
-        self.stdout.write(f"welcome reminders sent: {welcome_nudges.run_due()}; owner notes: {welcome_nudges.tell_owner_of_new_members()}")
+        self.stdout.write(f"welcome reminders sent: {welcome_nudges.run_due()}; owner notes: {welcome_nudges.tell_owner_of_new_members()}; members told: {welcome_nudges.tell_members_of_new_members()}; greet reminders: {welcome_nudges.remind_owner_to_greet()}")

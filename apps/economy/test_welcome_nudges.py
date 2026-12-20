@@ -189,3 +189,32 @@ class AdultOnlyAspectTests(TestCase):
     def test_sober_by_choice_counts_as_having_said(self):
         p = profile_for(self.u); p.attracted_to = ["women"]; p.sober = True; p.save()
         self.assertEqual(self.next(), "health")
+
+
+class NewMemberNoticeTests(TestCase):
+    def setUp(self):
+        self.old1 = U.objects.create_user("old1", password="x"); self.old2 = U.objects.create_user("old2", password="x")
+        self.new = U.objects.create_user("newbie", password="x")
+        U.objects.filter(pk=self.new.pk).update(date_joined=timezone.now() - timedelta(minutes=30))
+
+    def test_members_are_told_once_with_a_say_hi_target(self):
+        self.assertEqual(wn.tell_members_of_new_members(), 2)
+        n = Notification.objects.get(user=self.old1, kind="welcome")
+        self.assertEqual(n.item_id, "member:newbie")
+        self.assertIn("@newbie", n.text)
+        self.assertEqual(wn.tell_members_of_new_members(), 0)
+        self.assertFalse(Notification.objects.filter(user=self.new, kind="welcome", read=False).exists())
+
+    def test_nobody_is_told_in_the_first_minutes_or_across_a_block(self):
+        from apps.economy.models import Block
+        Block.objects.create(blocker=self.old1, blocked=self.new)
+        self.assertEqual(wn.tell_members_of_new_members(), 1)
+
+    def test_the_owner_is_reminded_to_greet_a_quiet_new_member_once(self):
+        from unittest import mock
+        U.objects.filter(pk=self.new.pk).update(date_joined=timezone.now() - timedelta(hours=26))
+        with mock.patch("apps.economy.views.platform_owner", return_value=self.old1):
+            self.assertEqual(wn.remind_owner_to_greet(), 1)
+            self.assertEqual(wn.remind_owner_to_greet(), 0)
+        n = Notification.objects.get(user=self.old1, kind="welcome", item_id="dm:newbie")
+        self.assertIn("has not done anything yet", n.text)

@@ -12,6 +12,8 @@ Rules, each one there so a reminder is a favour and not a nag:
   their first `QUIET_HOURS` (the welcome is the app itself).
 - **A persona reminder outlasts the rest** (`PERSONA_DAYS`, six months, one a fortnight after week two): it is what the suggested apps and everything else are chosen from, so a member
   who never added one is still told, and nothing else is repeated after day 14.
+- **Everyone is told when somebody joins** (`tell_members_of_new_members`, bell only, once per new member, with a Say-hi button) and the owner is
+  reminded a day later to write to anybody who has done nothing yet (`remind_owner_to_greet`, a Message button).
 - **The owner is told when somebody joins** (`tell_owner_of_new_members`), with a button to FunnelZ's per-member path.
 - **After the basics, the optional parts of a profile** (`ASPECTS`: PersonaliteZ, languages, nationalities, birthday, religion, politics,
   preferences, substances, HealthZ; the last three sensitive ones are adult-only and never emailed), one at a time, each said ONCE, a day apart, up to day 30, and only for what is still empty. Optional is said out loud, and a
@@ -244,3 +246,45 @@ def tell_owner_of_new_members(now=None):
     names = ", ".join(f"@{u.username}" for u in new[:5]) + (f" +{len(new) - 5} more" if len(new) > 5 else "")
     Notification.objects.create(user=owner, kind=KIND, text=f"{len(new)} new member{'s' if len(new) != 1 else ''}: {names}. See where they go.", item_id=key)
     return 1
+
+
+def tell_members_of_new_members(now=None):
+    """Tell the members already here that somebody new has joined, with the button to say hi (Corey: notifications for new joins, with
+    reminders to communicate with them). In the bell only (push for this kind is off by default), once per new member, batched so a busy hour is
+    one line per recipient naming up to three, never across the age wall or a block (`recipients`). Returns how many notes were made."""
+    from .models import Notification
+    from .newpost_notify import recipients
+    now = now or timezone.now()
+    User = get_user_model()
+    new = [u for u in User.objects.filter(date_joined__gte=now - timedelta(hours=24), date_joined__lte=now - timedelta(minutes=10), is_active=True)
+           .order_by("date_joined") if not Notification.objects.filter(kind=KIND, item_id=f"member:{u.username}").exists()]
+    made = 0
+    for u in new:
+        text = f"@{u.username} just joined — say hi, a welcome is the best reason to stay."
+        rows = [Notification(user_id=i, actor=u, kind=KIND, text=text, item_id=f"member:{u.username}") for i in recipients(u)]
+        Notification.objects.bulk_create(rows, batch_size=200)
+        made += len(rows)
+        if not rows:   # nobody to tell: still mark it done, or every run would try again
+            Notification.objects.create(user=u, actor=u, kind=KIND, text="Welcome to Music ConnectZ.", item_id=f"member:{u.username}", read=True)
+    return made
+
+
+def remind_owner_to_greet(now=None):
+    """The owner is reminded, a day after somebody joins, to write to those who have done nothing yet: no score, no post. One note per member."""
+    from .models import Notification, Post
+    from .views import platform_owner
+    now = now or timezone.now()
+    owner = platform_owner()
+    if not owner:
+        return 0
+    User = get_user_model()
+    made = 0
+    for u in User.objects.filter(date_joined__gte=now - timedelta(hours=48), date_joined__lte=now - timedelta(hours=20), is_active=True).exclude(pk=owner.pk):
+        if Notification.objects.filter(user=owner, kind=KIND, item_id=f"dm:{u.username}").exists():
+            continue
+        if u.take_scores.exists() or Post.objects.filter(author=u).exists():
+            continue
+        Notification.objects.create(user=owner, actor=u, kind=KIND, item_id=f"dm:{u.username}",
+                                    text=f"@{u.username} joined yesterday and has not done anything yet — a message from you may be what gets them started.")
+        made += 1
+    return made
