@@ -4978,3 +4978,7 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 - **Guards:** once per welcomer per new member (a `Transaction` with `app_key="welcome"`, `target="welcome:<id>"`, so no new table), only in the new member's first `WINDOW_DAYS` (7) and not in the first `MIN_AGE_HOURS` (1), at most `WEEKLY_MAX` (5) paid welcomes a week, never across a block or the age wall, never between accounts `dupez` ties strongly. Both hooks are swallowed.
 - **Cost, said plainly:** at most 50 🍥 a week per welcomer; a farmer needs distinct new accounts that pass the dupez check. Tighten there first if it is abused.
 - Also in `welcome_nudges`: `tell_members_of_new_members` ("say hi" notice, `member:<name>`) and `remind_owner_to_greet` (`dm:<name>`), run by `send_welcome_nudges`.
+
+## JournalZ wave 4: On this day
+
+`journalz_insight.JournalOnThisDayView`, `GET /api/economy/journalz/onthisday/[?day=YYYY-MM-DD][&journal=main|<id>]`, no migration. Entries the member wrote for this date in earlier years (month and day match, year earlier; 29 Feb only matches 29 Feb), newest year first, at most 50, each `{id, day, year, years_ago, title, snippet, starred, mood}`. Own entries only; empty list when none; junk day or journal is a 400. Free; nothing is scored or counted (`test_journalz_insight.OnThisDayTests`).

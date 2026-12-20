@@ -15,7 +15,7 @@ from .uploadrestore import UploadRestoreView
 from .questz import QuestBoardView, QuestClaimView
 from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
-from .journalz_insight import JournalCalendarView, JournalStatsView, JournalTagsView
+from .journalz_insight import JournalOnThisDayView, JournalCalendarView, JournalStatsView, JournalTagsView
 from .partcredit import PartCreditCrewView, PartCreditDetailView, PartCreditWorkView, PartCreditsView
 from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
 from .embedplays import EmbedPlayView
@@ -701,6 +701,7 @@ urlpatterns = [
     path("journalz/export/", JournalExportView.as_view(), name="economy-journalz-export"),
     path("journalz/journals/", JournalsView.as_view(), name="economy-journalz-journals"),
     path("journalz/journals/<int:pk>/", JournalDetailView.as_view(), name="economy-journalz-journal"),
+    path("journalz/onthisday/", JournalOnThisDayView.as_view(), name="economy-journalz-onthisday"),
     path("journalz/calendar/", JournalCalendarView.as_view(), name="economy-journalz-calendar"),
     path("journalz/stats/", JournalStatsView.as_view(), name="economy-journalz-stats"),
     path("journalz/tags/", JournalTagsView.as_view(), name="economy-journalz-tags"),

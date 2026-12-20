@@ -209,3 +209,23 @@ class TagTests(Base):
         self.assertEqual(post(action="rename", tag="a", to="a").status_code, 400)
         self.assertEqual(post(action="delete", tag="nope").status_code, 400)
         self.assertEqual(post(action="rename", tag="a", to="x", dry="false").data["dry"], False)
+
+
+class OnThisDayTests(Base):
+    URL = "/api/economy/journalz/onthisday/"
+
+    def test_earlier_years_only_and_only_mine(self):
+        self.entry(date(2024, 12, 20), body="two years back")
+        self.entry(date(2025, 12, 20))
+        self.entry(date(2026, 12, 20))            # today itself is not "on this day"
+        self.entry(date(2025, 12, 21))
+        self.entry(date(2025, 12, 20), user=self.them)
+        r = self.c.get(self.URL, {"day": "2026-12-20"})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual([(e["year"], e["years_ago"]) for e in r.data["entries"]], [(2025, 1), (2024, 2)])
+        self.assertEqual(r.data["entries"][1]["snippet"], "two years back")
+
+    def test_nothing_is_an_empty_list_and_junk_is_refused(self):
+        self.assertEqual(self.c.get(self.URL, {"day": "2026-12-20"}).data["entries"], [])
+        self.assertEqual(self.c.get(self.URL, {"day": "nope"}).status_code, 400)
+        self.assertEqual(self.c.get(self.URL, {"journal": "x"}).status_code, 400)

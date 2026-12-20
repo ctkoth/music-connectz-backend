@@ -285,3 +285,37 @@ class JournalTagsView(APIView):
                 # Not an edit of the words: edited_at stays as it was.
                 e.save(update_fields=["tags"])
         return Response({**out, "tags": _tag_table(request.user)})
+
+
+class JournalOnThisDayView(APIView):
+    """GET /api/economy/journalz/onthisday/[?day=YYYY-MM-DD][&journal=…] — what the member wrote on this date in earlier years.
+
+    Day One's "On This Day". Own entries only, dated by the day they were FOR, grouped newest year first. A
+    day with nothing from an earlier year answers an empty list and says so; nothing is invented to fill it.
+    A 29 February is matched on 29 February only, so it shows up in leap years rather than being moved.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        raw = (request.query_params.get("day") or "").strip()
+        try:
+            today = date.fromisoformat(raw) if raw else timezone.localdate()
+        except ValueError:
+            return Response({"detail": "day must look like 2026-12-20."}, status=status.HTTP_400_BAD_REQUEST)
+        qs, bad = _scope(request, JournalEntry.objects.filter(author=request.user))
+        if bad:
+            return bad
+        rows = (qs.filter(day__month=today.month, day__day=today.day, day__year__lt=today.year)
+                .order_by("-day", "-id")[:50])
+        out = []
+        for e in rows:
+            snippet = " ".join((e.body or "").split())[:160]
+            out.append({"id": e.id, "day": e.day.isoformat(), "year": e.day.year,
+                        "years_ago": today.year - e.day.year, "title": e.title or "",
+                        "snippet": snippet, "starred": bool(e.starred), "mood": e.mood or ""})
+        return Response({"day": today.isoformat(), "entries": out, "note": ON_THIS_DAY_NOTE})
+
+
+ON_THIS_DAY_NOTE = ("Entries you wrote for this date in earlier years — only yours, newest year first. "
+                    "Free; nothing is scored or counted.")
