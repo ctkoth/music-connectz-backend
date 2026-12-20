@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.economy import welcome_nudges as wn
-from apps.economy.models import Membership, Notification, profile_for
+from apps.economy.models import Membership, Notification, membership_for, profile_for, wallet_for
 
 U = get_user_model()
 
@@ -218,3 +218,18 @@ class NewMemberNoticeTests(TestCase):
             self.assertEqual(wn.remind_owner_to_greet(), 0)
         n = Notification.objects.get(user=self.old1, kind="welcome", item_id="dm:newbie")
         self.assertIn("has not done anything yet", n.text)
+
+
+class ChecklistTests(TestCase):
+    def test_lists_aspects_and_marks_filled_ones(self):
+        from rest_framework.test import APIClient
+        u = U.objects.create_user("chk", "chk@x.com", "pw12345!")
+        membership_for(u); wallet_for(u)
+        p = profile_for(u); p.politics = "centrist"; p.save()
+        c = APIClient(); c.force_authenticate(u)
+        r = c.get("/api/economy/profile/checklist/")
+        self.assertEqual(r.status_code, 200, r.data)
+        by = {i["key"]: i["done"] for i in r.data["items"]}
+        self.assertTrue(by["politics"])
+        self.assertFalse(by["religion"])
+        self.assertEqual(r.data["total"], len(r.data["items"]))

@@ -4990,3 +4990,7 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 ## Two more upgrade offers, each sold at a wall the member is measurably at
 
 `offerz_engine.OFFERS` gained `storage_nearly_full` (a Free member at 80% or more of their own storage cap: "You're using N MB of 500. Premium keeps 5120. Nothing is removed when you're full; new uploads wait.") and `portfolio_full` (a Free member holding every portfolio link Free keeps). Both follow the five rules: true from the member's own state at request time, every number read from `TIER_LIMITS`, dismissible, and the CTA lands on `membershipz-plans`. Their data is read in `_context` only for Free members (one aggregate and one profile read), so Premium and StatZ pay nothing for them. They state what stays ("every link you have stays"), because a tier says how much, never whether. `test_funnel_offers` fires both from a `_full_free_user` state.
+
+## Vote reminders and the profile checklist
+
+`vote_nudges.run_due` (hourly inside `send_welcome_nudges`): a member seen in the last 3 days is told, once per battle and at most once a day, about an OPEN battle with two or more entries that they are not in and have not rated; only members who may be told about the host (`newpost_notify.recipients`). Text states the gain ("+1 ⚡ a rating, free"), item `battle:<id>`, kind `newpost` (push off). `welcome_nudges.checklist` + `GET profile/checklist/` serve the optional profile aspects as done/not done (adult-only ones absent for a known minor); a fact, never a score.

@@ -44,7 +44,7 @@ from .requirementz import RequirementZView
 from .personalityz import PersonalityAxesView, PersonalityTestView
 from .religionz import ReligionsView
 from .politicz import PoliticsView
-from .welcome_views import WelcomeEmailPrefView, WelcomeStopView
+from .welcome_views import ProfileChecklistView, WelcomeEmailPrefView, WelcomeStopView
 from .languagez import LanguagesView
 from .trialdoorz import TrialDoorsView
 from .trial import TrialPublicStatsView, PublicTiersView
@@ -626,6 +626,7 @@ urlpatterns = [
     path("ratez/kinds/", RatingKindsView.as_view(), name="economy-ratez-kinds"),
     path("ratez/skills/", DeclaredSkillsView.as_view(), name="economy-ratez-skills"),
     path("ratez/queue/", RateQueueView.as_view(), name="economy-ratez-queue"),
+    path("profile/checklist/", ProfileChecklistView.as_view(), name="economy-profile-checklist"),
     path("budgetz/goals/", BudgetGoalsView.as_view(), name="economy-budgetz-goals"),
     path("budgetz/goals/<int:pk>/", BudgetGoalDetailView.as_view(), name="economy-budgetz-goal"),
     path("budgetz/", BudgetView.as_view(), name="economy-budgetz"),

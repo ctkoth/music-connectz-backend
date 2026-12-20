@@ -58,3 +58,12 @@ class WelcomeEmailPrefView(APIView):
         p.welcome_email = bool(request.data.get("welcome_email"))
         p.save(update_fields=["welcome_email", "updated_at"])
         return Response(self._body(request, p))
+
+
+class ProfileChecklistView(APIView):
+    """GET /api/economy/profile/checklist/ — the optional profile aspects and which are filled in."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .welcome_nudges import checklist
+        return Response(checklist(request.user))

@@ -132,6 +132,28 @@ def _emit(u, step, key):
     return True
 
 
+LABELS = {"personality": "PersonalitieZ", "languages": "LanguageZ", "nationalities": "NationalitieZ", "sign": "Birthday (ZodiacZ)",
+          "religion": "ReligionZ", "politics": "PoliticZ", "preferences": "PreferenceZ", "substances": "SubstanceZ", "health": "HealthZ"}
+
+
+def checklist(user):
+    """Every optional profile aspect with whether it is filled, read from the profile's own columns. A known minor is not shown the adult-only
+    ones at all. Nothing here is a score or required: `done` is a fact, and the text says what each is and that it is optional."""
+    from .models import HealthCondition, is_minor, profile_for
+    p = profile_for(user)
+    have = {
+        "personality": bool(p.personality), "languages": bool(p.languages), "nationalities": bool(p.nationalities),
+        "sign": bool(p.sign), "religion": bool(p.religion), "politics": bool(p.politics),
+        "preferences": bool(p.attracted_to) or bool(p.asexual), "substances": bool(p.substances) or bool(p.sober),
+        "health": HealthCondition.objects.filter(user=user).exists(),
+    }
+    minor = is_minor(user)
+    rows = [{"key": k, "label": LABELS[k], "done": have[k], "text": t.replace("Optional: ", "", 1), "tab": tab}
+            for k, t, tab in ASPECTS if not (k in ADULT_ONLY and minor)]
+    return {"items": rows, "done": sum(r["done"] for r in rows), "total": len(rows),
+            "note": "All optional. Each says who can see it, and none of it is a score."}
+
+
 def next_aspect(user, said=()):
     """The first optional profile aspect not filled in and not already mentioned, or None. Read from the profile's own columns."""
     from .models import HealthCondition, profile_for
