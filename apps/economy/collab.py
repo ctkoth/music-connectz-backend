@@ -733,6 +733,12 @@ class CollabDealsView(APIView):
             from .signbonus import try_award
             try_award(request.user, "collab_crowd", stretch=len(parts) >= 5)
 
+        # A deal holds money, so it is told to the members NAMED on it (with the button to the deal), never to the platform.
+        from django.contrib.auth import get_user_model
+        from .newpost_notify import announce_item
+        named = list(get_user_model().objects.filter(username__in=[p.get("username") for p in settled if p.get("username")]))
+        announce_item(request.user, f"@{request.user.username} started a collab with you: {deal.title[:60]}", f"collab:{deal.pk}",
+                      own_text=f"Your collab is started: {deal.title[:60]}", to=named)
         if source_post and source_post.author_id != request.user.id:
             notify(source_post.author, "system",
                    f"@{request.user.username} started a CollabZ deal on '{source_post.title}' 🤝",

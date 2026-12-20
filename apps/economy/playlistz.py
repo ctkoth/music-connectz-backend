@@ -209,6 +209,10 @@ class PlaylistsView(APIView):
         )
         from .signbonus import try_award
         try_award(request.user, "playlist")
+        if pl.visibility == "public":
+            from .newpost_notify import announce_item
+            announce_item(request.user, f"@{request.user.username} made a playlist: {pl.title[:60]}", f"playlist:{pl.pk}",
+                          own_text=f"Your playlist is up: {pl.title[:60]}")
         return Response(playlist_dict(pl, request), status=status.HTTP_201_CREATED)
 
 

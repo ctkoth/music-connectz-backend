@@ -528,6 +528,9 @@ class VenueListView(APIView):
             category=category, spinaz_price=spinaz_price,
             gates=clean_gates(d.get("gates")),
         )
+        from .newpost_notify import announce_item
+        announce_item(request.user, f"@{request.user.username} listed a night: {event.title[:60]}", f"venue:{event.pk}",
+                      own_text=f"Your night is listed: {event.title[:60]}")
         return Response(event_dict(event, request.user),
                         status=status.HTTP_201_CREATED)
 

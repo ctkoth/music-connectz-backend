@@ -205,6 +205,9 @@ class BattlesView(APIView):
                 gates=clean_gates(d.get("gates")), entry_spinaz=entry_spinaz,
                 **_media(d),
             )
+        from .newpost_notify import announce_item
+        announce_item(request.user, f"@{request.user.username} is hosting a battle: {b.title[:60]}", f"battle:{b.pk}",
+                      own_text=f"Your battle is open: {b.title[:60]}")
         return Response(battle_dict(b, request), status=status.HTTP_201_CREATED)
 
 

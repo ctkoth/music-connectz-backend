@@ -69,6 +69,7 @@ from .personalityz import (AXES as PERSONALITY_AXES, as_dict as personality_dict
                            clean_code as clean_personality, filter_reason,
                            matches as personality_matches, wanted_from)
 from .religionz import clean_religion
+from .politicz import clean_politics
 from .languagez import clean_languages
 
 User = get_user_model()
@@ -295,7 +296,7 @@ ADULT_ONLY_PROFILE_FIELDS = ("attracted_to", "asexual")
 PROFILE_FIELDS = ("display_name", "bio", "location", "gender", "birthday", "sign",
                   "nationalities", "regions", "substances", "sober",
                   "attracted_to", "asexual", "traits", "personas", "links",
-                  "external_followers", "personality", "religion", "languages",
+                  "external_followers", "personality", "religion", "politics", "languages",
                   "pronouns", "headline", "status", "genres", "influences", "gear", "inventory", "label",
                   "timezone", "pinned_post_id", "cover_url")
 
@@ -421,6 +422,8 @@ def clean_profile_field(field, value):
         # per-axis dict and never refuses a save — an unrecognised letter
         # becomes "hasn't said" rather than 400ing a profile edit.
         return clean_personality(value)
+    if field == "politics":
+        return clean_politics(value)
     if field == "religion":
         # Same rule: an unrecognised key becomes "hasn't said" rather than
         # 400ing a profile edit. See religionz.py.
@@ -690,6 +693,7 @@ def _profile_card(p, request=None, badges=None, audience=None, batched=None):
         "personality": p.personality,
         "personality_axes": personality_dict(p.personality),
         "religion": p.religion,
+        "politics": p.politics,
         "languages": p.languages,
         "pronouns": p.pronouns, "headline": p.headline, "status": p.status, "genres": p.genres,
         "influences": p.influences, "gear": p.gear, "label": p.label,
@@ -1712,6 +1716,8 @@ class MembersView(APIView):
         # ReligionZ: ?religions=catholic,sunni — same shape as signs/genders,
         # a declared single value matched against a closed list.
         religions = multi("religions")
+        # PoliticZ: same shape, but only ever matched for a member whose setting lets THIS viewer see it (below).
+        politics_wanted = multi("politics")
         # LanguageZ: ?languages=en,es — a member passes if they declared ANY
         # of the selected languages, same OR-within-a-metric rule `regions`
         # already follows just below. The FILTER matches on presence, not
@@ -1862,6 +1868,8 @@ class MembersView(APIView):
             if signs and p.sign not in signs:
                 continue
             if religions and p.religion not in religions:
+                continue
+            if politics_wanted and (p.politics not in politics_wanted or not can_see(p, "politics", request.user, aud)):
                 continue
             if languages and not (set(languages) & set((p.languages or {}).keys())):
                 continue

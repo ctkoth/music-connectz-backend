@@ -114,6 +114,9 @@ LOGICZ_TABS = [
               True, tab="profilez"),
          # Same shape again — multi-select this time, because a member
          # commonly speaks several, but the same declared-never-scored rule.
+         _app("PoliticZ", "🗳️",
+              "A political stance you declare from a closed list. Private until you choose who may see it, and it "
+              "never moves a rating.", True, tab="profilez"),
          _app("VoiceZ", "🎙️",
               "Write your own voices and choose which one the coach, the writer and OCC speak in. "
               "It changes wording, never a score or a price.", True, tab="voicez"),

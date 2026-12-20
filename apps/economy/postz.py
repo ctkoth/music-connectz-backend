@@ -710,6 +710,8 @@ def create_post(user, d, keep_skills=()):
     if skills:                                      # Virgo — named the craft
         try_award(user, "post_with_skills", stretch=len(skills) >= 3)
 
+    from .newpost_notify import announce
+    announce(p)                                      # in-app for members (push opt-in); swallowed, so a post never fails on it
     return p, {"energy_charged": charged, "energy": w.energy}, None
 
 

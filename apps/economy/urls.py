@@ -42,6 +42,8 @@ from .classz import ClassZView
 from .requirementz import RequirementZView
 from .personalityz import PersonalityAxesView, PersonalityTestView
 from .religionz import ReligionsView
+from .politicz import PoliticsView
+from .welcome_views import WelcomeEmailPrefView, WelcomeStopView
 from .languagez import LanguagesView
 from .trialdoorz import TrialDoorsView
 from .trial import TrialPublicStatsView, PublicTiersView
@@ -757,6 +759,9 @@ urlpatterns = [
     # ReligionZ — the closed list of 50, read by the profile picker and every
     # member search filter. Same shape as personalityz above.
     path("religionz/", ReligionsView.as_view(), name="economy-religionz"),
+    path("politicz/", PoliticsView.as_view(), name="economy-politicz"),
+    path("welcome/stop/", WelcomeStopView.as_view(), name="economy-welcome-stop"),
+    path("welcome/email/", WelcomeEmailPrefView.as_view(), name="economy-welcome-email"),
     # LanguageZ — the closed list of 50, grouped by region. Same shape.
     path("languagez/", LanguagesView.as_view(), name="economy-languagez"),
     path("signbonus/", SignBonusView.as_view(), name="economy-signbonus"),

@@ -55,6 +55,7 @@ DEFAULTS = {
     "sober": MEMBER,
     "personality": MEMBER,
     "religion": MEMBER,
+    "politics": PRIVATE,   # among the most sensitive things a member can state: nothing shows it until they choose
     "languages": MEMBER,
     "attracted_to": MEMBER,
     "age": MEMBER,

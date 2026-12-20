@@ -1231,6 +1231,8 @@ class Profile(models.Model):
     # DECLARATION filterable in MembersView, never a measurement — see
     # religionz.py for why that distinction is what makes it allowed.
     religion = models.CharField(max_length=32, blank=True, default="", db_index=True)
+    # PoliticZ — a declared stance from the closed list in politicz.py, or "" for "hasn't said". Private by default (visibility.py).
+    politics = models.CharField(max_length=24, blank=True, default="", db_index=True)
     # LanguageZ — declared languages spoken AND how well, from the closed
     # list in languagez.py: {lang_key: "beginner"|"intermediate"|"fluent"}.
     # Same shape SubstanceZ already uses for "what, and how often" — a bare
@@ -2548,6 +2550,7 @@ class Notification(models.Model):
         ("comment", "Comment"), ("join", "Restricted join"), ("pay", "Payment"),
         ("message", "Message"), ("system", "System"), ("habit_reminder", "Habit reminder"),
         ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
+        ("welcome", "New-member reminder"), ("newpost", "New post"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -6795,6 +6798,7 @@ class UserPreferences(models.Model):
     # Parcel Primate email. OFF until the member turns it on: following
     # somebody is consent to see their posts, not to receive their mail.
     campaign_email = models.BooleanField(default=False, help_text="Email me campaigns from people I follow")
+    welcome_email = models.BooleanField(default=True, help_text="Email me the getting-started reminders (one-click unsubscribe in each)")
     # Push notifications (push.py). Kinds the member switched OFF, their
     # timezone (sent by the browser at subscribe), and quiet hours in that
     # timezone — nothing buzzes between quiet_start and quiet_end.
