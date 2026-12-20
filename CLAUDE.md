@@ -4998,3 +4998,7 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 ## JournalZ wave 5: a daily reminder to write
 
 `journalz_remind.py`, `JournalReminder` (migration 0320), `GET/PUT journalz/reminder/ {on?, hour?}`, hourly `send_journal_reminders` (appended to `render.yaml`). Off until turned on; at the member's chosen hour in their OWN day (`push.tz_of`, else US Eastern), only on a local day with no entry, once per day (`told_for` claimed by one conditional update before the notice is made), never late. It only tells (kind `habit_reminder`, so their notification switches and quiet hours apply), pays nothing and counts nothing. Changing the hour clears `told_for`. Item `journalz:write`.
+
+## The personality test can be worded for a persona
+
+`personalityz.questions(depth, persona)` and `GET personalityz/test/?persona=`: the first four statements per axis are re-worded for producer, designer, writer, video, developer and manager (`PERSONA_BANK`, `family_for`); anything else keeps the music wording. **Ids and sides per position never change**, so `score()` needs no persona and a code means the same either way; the response says `worded_for`. `test_personalityz.PersonaWordingTests` pins sixteen statements per family and unchanged ids and sides.

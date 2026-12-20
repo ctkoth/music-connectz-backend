@@ -290,7 +290,66 @@ BANK = {
 DEPTHS = {"basic": 4, "advanced": 12}
 
 
-def questions(depth="basic"):
+# The first FOUR statements per axis (the basic test) are written for music. A member who declared another persona gets the same four
+# per axis in the language of THEIR work: same ids, same side at each position, so the balance, the scoring and the advanced
+# statements are untouched and a code means the same thing whichever wording was asked. Only the wording changes (`test_personalityz`
+# checks every family has all sixteen, with the sides in the base order).
+_BASE_SIDES = {"ie": "EIEI", "ns": "NSNS", "tf": "TFTF", "jp": "JPJP"}
+PERSONA_BANK = {
+ "producer": {
+  "ie": ["Mixing with the whole team in the room gives me energy", "I do my best mixing alone, with the door shut", "I would rather play the session live than send stems", "After a long session I want quiet, not the debrief"],
+  "ns": ["I hear where a record could go before I hear what it is", "I hear the 3 ms flam before I hear the vibe", "I would rather sketch ten beats than polish one", "Give me the reference and I will match its level and tone exactly"],
+  "tf": ["Tell me the mix is wrong and why; do not soften it", "How a note is delivered matters as much as what it says", "I pick collaborators on skill, not on chemistry", "I will not work with a great player if the vibe is off"],
+  "jp": ["I set a delivery date and I hit it", "A record is done when it is done", "I finish one session before opening the next", "I have thirty unfinished projects open right now"],
+ },
+ "designer": {
+  "ie": ["Critique with a room full of people leaves me charged up", "I do my best work alone, with headphones on", "I would rather present the work live than send a PDF", "After a crit I want quiet, not drinks"],
+  "ns": ["I see where a design could go before I see what it is", "I notice the 2 px misalignment before I notice the mood", "I would rather sketch ten concepts than finish one", "Give me the brand guide and I will follow it exactly"],
+  "tf": ["Tell me the layout is wrong and why; do not soften it", "How feedback is delivered matters as much as what it says", "I pick collaborators on skill, not on whether we click", "I will not work with a talented client if the vibe is off"],
+  "jp": ["I set a deadline and I hit it", "A design is done when it is done", "I finish one project before starting the next", "I have thirty unfinished files open right now"],
+ },
+ "writer": {
+  "ie": ["A writers' room full of people leaves me charged up", "I do my best writing alone, with the door shut", "I would rather read my work aloud to a room than post it into the void", "After a reading I want quiet, not the party"],
+  "ns": ["I see where a story could go before I know what it is", "I notice the wrong comma before I notice the mood", "I would rather outline ten ideas than finish one draft", "Give me the brief and I will hit it exactly"],
+  "tf": ["Tell me the chapter does not work and why; do not soften it", "How an edit is delivered matters as much as what it says", "I pick co-writers on craft, not on whether we click", "I will not work with a brilliant writer if the vibe is off"],
+  "jp": ["I set a word count and I hit it", "A piece is done when it is done", "I finish one draft before starting the next", "I have thirty unfinished pieces open right now"],
+ },
+ "video": {
+  "ie": ["A set full of people leaves me charged up", "I do my best cutting alone, with the door shut", "I would rather direct the room than edit alone", "After a shoot I want quiet, not the wrap party"],
+  "ns": ["I see where a scene could go before I see what it is", "I notice a three-frame cut error before I notice the mood", "I would rather storyboard ten scenes than finish one", "Give me the reference film and I will match its look exactly"],
+  "tf": ["Tell me the cut is wrong and why; do not soften it", "How notes are delivered matters as much as what they say", "I crew on skill, not on whether we click", "I will not work with a talented crew member if the vibe is off"],
+  "jp": ["I set a delivery date and I hit it", "A film is done when it is done", "I finish one cut before starting the next", "I have thirty unfinished edits open right now"],
+ },
+ "developer": {
+  "ie": ["A day of pairing with the whole team leaves me charged up", "I do my best work alone, with the door shut", "I would rather demo live than write the doc", "After a launch I want quiet, not the retro"],
+  "ns": ["I see where a system could go before I see what it is", "I notice the off-by-one before I notice the architecture", "I would rather prototype ten ideas than ship one properly", "Give me the spec and I will implement it exactly"],
+  "tf": ["Tell me the code is wrong and why; do not soften it", "How review is delivered matters as much as what it says", "I pick collaborators on skill, not on whether we click", "I will not work with a brilliant engineer if the vibe is off"],
+  "jp": ["I set a release date and I hit it", "A release is done when it is done", "I finish one feature before starting the next", "I have thirty branches open right now"],
+ },
+ "manager": {
+  "ie": ["A day of meetings with lots of people leaves me charged up", "I do my best thinking alone, with the door shut", "I would rather work the room than write the email", "After an event I want quiet, not the after-party"],
+  "ns": ["I see where an artist could go before I see who they are today", "I notice the missed detail in a contract before I notice the mood", "I would rather sketch ten plans than finalise one", "Give me the playbook and I will run it exactly"],
+  "tf": ["Tell me the plan is wrong and why; do not soften it", "How a decision is delivered matters as much as what it says", "I pick partners on results, not on whether we click", "I will not work with a talented artist if the vibe is off"],
+  "jp": ["I set a date and I hit it", "A deal is done when it is done", "I close one thing before opening the next", "I have thirty open conversations right now"],
+ },
+}
+_FAMILIES = (
+ ("producer", ("producer", "beat", "mix engineer", "engineer")), ("designer", ("design", "illustrat")),
+ ("writer", ("writer", "ghost", "author", "poet")), ("video", ("video", "director", "actor", "dancer", "mime", "film")),
+ ("developer", ("develop", "coder", "programmer")), ("manager", ("manager", "scout", "a&r")),
+)
+
+
+def family_for(persona):
+    """Which wording a declared persona gets, or "" for the music wording every other persona (and nobody) gets."""
+    p = str(persona or "").lower()
+    for fam, words in _FAMILIES:
+        if any(w in p for w in words):
+            return fam
+    return ""
+
+
+def questions(depth="basic", persona=""):
     """The statements to ask, interleaved across axes.
 
     Interleaved rather than grouped: twelve Introvert-or-Extravert statements
@@ -299,6 +358,7 @@ def questions(depth="basic"):
     a side at a time also keeps each depth balanced by construction.
     """
     per = DEPTHS.get(depth, DEPTHS["basic"])
+    fam = family_for(persona)
     picked = {}
     for axis, rows in BANK.items():
         left, right = [], []
@@ -311,6 +371,8 @@ def questions(depth="basic"):
         for axis in (a["key"] for a in AXES):
             if n < len(picked[axis]):
                 i, text, side = picked[axis][n]
+                if fam and i < 4:
+                    text = PERSONA_BANK[fam][axis][i]
                 out.append({"id": f"{axis}-{i}", "axis": axis, "side": side, "text": text})
     return out
 
@@ -404,9 +466,11 @@ class PersonalityTestView(APIView):
         depth = request.query_params.get("depth", "basic")
         if depth not in DEPTHS:
             depth = "basic"
-        qs = questions(depth)
+        persona = str(request.query_params.get("persona") or "")[:60]
+        qs = questions(depth, persona)
         return Response({
             "depth": depth,
+            "worded_for": family_for(persona) or None,
             "questions": qs,
             "count": len(qs),
             "choices": [{"value": v, "label": l} for v, l in CHOICES],

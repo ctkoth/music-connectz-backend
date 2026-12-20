@@ -379,3 +379,22 @@ class ATestTakenBeforeJoiningIsKeptTests(TestCase):
     def test_junk_saves_nothing_and_never_fails_the_signup(self):
         p = self.join({"code": "!!!!"})
         self.assertIn(p.personality, ("", "----"))
+
+
+class PersonaWordingTests(TestCase):
+    def test_every_family_has_sixteen_statements_and_the_ids_and_sides_do_not_move(self):
+        from . import personalityz as pz
+        base = {q["id"]: q["side"] for q in pz.questions("advanced")}
+        for fam, bank in pz.PERSONA_BANK.items():
+            self.assertEqual({k: len(v) for k, v in bank.items()}, {"ie": 4, "ns": 4, "tf": 4, "jp": 4}, fam)
+            worded = pz.questions("advanced", fam)
+            self.assertEqual({q["id"]: q["side"] for q in worded}, base, fam)
+            self.assertNotEqual([q["text"] for q in worded], [q["text"] for q in pz.questions("advanced")], fam)
+
+    def test_a_persona_with_no_family_gets_the_music_wording_and_the_view_says_what_it_used(self):
+        from . import personalityz as pz
+        self.assertEqual(pz.family_for("Independent Artist"), "")
+        self.assertEqual(pz.family_for("Video Editor"), "video")
+        r = self.client.get("/api/economy/personalityz/test/", {"persona": "Graphic Designer"})
+        self.assertEqual(r.data["worded_for"], "designer")
+        self.assertEqual(self.client.get("/api/economy/personalityz/test/").data["worded_for"], None)
