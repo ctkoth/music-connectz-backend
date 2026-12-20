@@ -67,6 +67,7 @@ class CoachStudioView(APIView):
             "students": [
                 {
                     "id": rel.student.id,
+                    "username": rel.student.username,
                     "name": rel.student.profile.display_name or rel.student.username,
                     "joined_at": rel.joined_at,
                     "takes_submitted": rel.takes_submitted,
