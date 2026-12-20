@@ -30,7 +30,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Message, ModerationAction, Notification, Post, Report, SocialComment, notify, profile_for
+from .models import Message, ModerationAction, NoteShare, Notification, Post, Report, SocialComment, notify, profile_for
 
 User = get_user_model()
 REASON_MIN = 3
@@ -39,7 +39,8 @@ TEXT_MAX = 5000
 # The member's own public words. Everything declared about themselves is deliberately not here.
 PROFILE_TEXT_FIELDS = ("display_name", "bio", "headline", "location", "pronouns", "label", "links", "genres",
                        "influences", "gear", "cover_url")
-NOUN = {"comment": "comment", "message": "message", "post": "post", "profile": "profile", "board": "board post"}
+NOUN = {"comment": "comment", "message": "message", "post": "post", "profile": "profile", "board": "board post",
+        "note": "shared note"}
 
 
 def _owner_only(request):
@@ -90,6 +91,10 @@ def _load(kind, rest):
         if kind == "post":
             o = Post.everything.select_related("author").filter(pk=int(rest)).first()
             return o, getattr(o, "author", None)
+        if kind == "note":
+            # A SentenceZ note shared as a public page, addressed by its link token. Taking it down deletes the LINK, never the note.
+            o = NoteShare.objects.select_related("owner").filter(token=str(rest)[:32]).first()
+            return o, getattr(o, "owner", None)
     except (TypeError, ValueError):
         return None, None
     if kind == "profile":
@@ -116,6 +121,8 @@ def _view(kind, o, author, ref):
     elif kind == "post":
         out.update(text=o.description, title=o.title, created_at=o.created_at.isoformat(), visibility=o.visibility,
                    edited=bool(getattr(o, "edited_at", None)))
+    elif kind == "note":
+        out.update(text=o.text, title=o.title, created_at=o.created_at.isoformat(), edited=False)
     elif kind == "profile":
         p = profile_for(o)
         out.update(fields={f: getattr(p, f, "") for f in PROFILE_TEXT_FIELDS}, text=getattr(p, "bio", ""))
@@ -218,6 +225,9 @@ class OwnerModerateView(APIView):
             o.delete()
             return {"deleted": True}
         # edit
+        if kind == "note":
+            return Response({"detail": "A shared note is the member's own writing, so it is taken down rather than edited. Use delete: only the public link goes, the note stays theirs."},
+                            status=status.HTTP_400_BAD_REQUEST)
         if kind in ("comment", "message", "board"):
             if not text or not text.strip():
                 return Response({"detail": "Give the replacement text, or use delete."}, status=status.HTTP_400_BAD_REQUEST)

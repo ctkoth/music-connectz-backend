@@ -5009,3 +5009,11 @@ The frontend's `daw/PitchEditorPanel.jsx` (note-by-note pitch editing of one voi
 family (a pro pitch effect that runs on the member's device), so no new `FEATURES` / `DRIVERS` row was added and `test_statz_drivers`' walk is unchanged. Only the label moved
 ("Autotune and the Pitch Editor: ..."). **Looking at the detected notes is free at every tier; moving a note and rendering is StatZ's (or the sample's).** Nothing is sent to the server and
 nothing is charged. If it ever needs its own limit, add a row here first.
+
+## A shared SentenceZ note can be reported, and the owner can take the link down — never edit the words (Dec 2026)
+
+`NoteShare` was a public page of member text with no way to report it. `owner_moderate.py` now knows `note:<token>` (NOUN "shared note"; the ref is the link token, which is what the public page has). The
+owner reads the words from the queue like any reported item; **Remove** deletes the `NoteShare` row, so the PUBLIC LINK goes and the note stays the writer's (a `WorkSave` is not touched), with a reason,
+a `ModerationAction` row and the writer told why. **Edit is refused with its reason (400):** a note is the member's own writing, the remedy is the takedown, and an owner edit would put words in somebody's
+mouth on a page that carries their handle. The report itself is the existing `POST report/` (one per member per item, signed in only, so a report from nobody is not possible). `ModerationAction.kind` is
+`varchar(10)`; "note" fits. Tested in `SharedNoteModerationTests`.
