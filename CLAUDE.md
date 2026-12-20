@@ -5002,3 +5002,10 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 ## The personality test can be worded for a persona
 
 `personalityz.questions(depth, persona)` and `GET personalityz/test/?persona=`: the first four statements per axis are re-worded for producer, designer, writer, video, developer and manager (`PERSONA_BANK`, `family_for`); anything else keeps the music wording. **Ids and sides per position never change**, so `score()` needs no persona and a code means the same either way; the response says `worded_for`. `test_personalityz.PersonaWordingTests` pins sixteen statements per family and unchanged ids and sides.
+
+## The Pitch Editor is Autotune's feature, not a new StatZ row (Dec 2026)
+
+The frontend's `daw/PitchEditorPanel.jsx` (note-by-note pitch editing of one voice or one melody line) is gated by the SAME `daw_autotune` feature as Autotune: it is the same
+family (a pro pitch effect that runs on the member's device), so no new `FEATURES` / `DRIVERS` row was added and `test_statz_drivers`' walk is unchanged. Only the label moved
+("Autotune and the Pitch Editor: ..."). **Looking at the detected notes is free at every tier; moving a note and rendering is StatZ's (or the sample's).** Nothing is sent to the server and
+nothing is charged. If it ever needs its own limit, add a row here first.
