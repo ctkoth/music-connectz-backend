@@ -63,7 +63,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .catalog import SPINAZ_PER_PROMPTZ
+from .catalog import SPINAZ_PER_PROMPTZ, TIER_LIMITS, TIER_PREMIUM
 from .models import (
     daily_prompt_state,
     founding_status,
@@ -228,6 +228,33 @@ OFFERS = {
                "row count behind it and it genuinely runs out.",
     },
 
+    "storage_nearly_full": {
+        "step": "monetisation",
+        "title": lambda c: f"Your storage is {round(100 * c['storage_used'] / max(1, c['storage_cap'] * 1048576))}% full",
+        "body": lambda c: (f"You're using {round(c['storage_used'] / 1048576)} MB of {c['storage_cap']} MB. "
+                           f"Premium keeps {TIER_LIMITS[TIER_PREMIUM]['storage_mb']} MB. Nothing you have is removed "
+                           "when you're full; new uploads just wait."),
+        "gain": [_line("money", 0)],
+        "gain_note": "more room for takes, tracks and videos",
+        "cta": "See what Premium keeps",
+        "tab": "membershipz", "target": "membershipz-plans",
+        "when": lambda c: (c["tier"] == "free" and c["storage_cap"]
+                           and c["storage_used"] >= 0.8 * c["storage_cap"] * 1048576),
+        "why": "Sold at a wall the member is measurably at (their own bytes against their own cap), not at one they have never met.",
+    },
+    "portfolio_full": {
+        "step": "monetisation",
+        "title": "Your portfolio is full",
+        "body": lambda c: (f"You hold {c['links_n']} links, the most Free keeps. Premium keeps "
+                           f"{TIER_LIMITS[TIER_PREMIUM]['profile_links']}. Every link you have stays."),
+        "gain": [_line("money", 0)],
+        "gain_note": "room for more of your work on your profile",
+        "cta": "See what Premium keeps",
+        "tab": "membershipz", "target": "membershipz-plans",
+        "when": lambda c: (c["tier"] == "free" and c["links_cap"] is not None and c["links_n"] >= c["links_cap"]),
+        "why": "The portfolio is the reason people open a profile; this only shows once the member has filled every place they have.",
+    },
+
     # -- Retention ---------------------------------------------------------
     "streak_at_risk": {
         "step": "retention",
@@ -316,7 +343,17 @@ def _context(user):
         # streak, which is the safe direction: it shows one fewer offer.
         pass
 
+    storage_used = storage_cap = 0
+    links_n, links_cap = 0, None
+    if m.tier == "free":
+        from .models import storage_used_bytes
+        storage_used = storage_used_bytes(user)
+        storage_cap = TIER_LIMITS["free"].get("storage_mb") or 0
+        links_cap = TIER_LIMITS["free"].get("profile_links")
+        links_n = len(getattr(profile_for(user), "links", None) or [])
+
     return {
+        "storage_used": storage_used, "storage_cap": storage_cap, "links_n": links_n, "links_cap": links_cap,
         "wallet": w,
         "membership": m,
         "tier": m.tier,

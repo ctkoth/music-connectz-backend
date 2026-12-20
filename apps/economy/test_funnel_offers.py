@@ -66,7 +66,7 @@ class TheOfferList(TestCase):
         least one of the member states below."""
         fired = set()
         for build in (self._fresh, self._onboarded_no_posts, self._out_of_prompts,
-                      self._broke_and_out, self._heavy_free_user, self._streaker):
+                      self._broke_and_out, self._heavy_free_user, self._streaker, self._full_free_user):
             u = build()
             for o in fz.offers_for(u, limit=99):
                 fired.add(o["key"])
@@ -75,6 +75,16 @@ class TheOfferList(TestCase):
         # covered separately below.
         expected = set(fz.OFFERS) - {"unfinished_collab", "unread_messages"}
         self.assertEqual(expected - fired, set())
+
+    def _full_free_user(self):
+        from .models import Upload
+        from .catalog import TIER_LIMITS
+        u = member("fullfree")
+        Upload.objects.create(user=u, size_bytes=int(0.9 * TIER_LIMITS["free"]["storage_mb"] * 1048576))
+        p = profile_for(u)
+        p.links = [{"url": f"https://example.com/{i}", "label": str(i)} for i in range(TIER_LIMITS["free"]["profile_links"])]
+        p.save()
+        return u
 
     # -- member states ----------------------------------------------------
     def _fresh(self):
