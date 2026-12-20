@@ -37,6 +37,7 @@ WAVE 1 — fix what you typed, bring a bank's file in by hand, take it all out, 
 * **Search narrows the LINES, never the totals** (`q`, `category`, `kind` on the GET): the month's in / out / left are the
   month's, whatever is being looked for.
 """
+import logging
 import csv
 import datetime as dt
 import hashlib
@@ -55,6 +56,7 @@ from rest_framework.views import APIView
 from .models import BudgetBank, BudgetLimit, BudgetLine, TIER_DEBUG, TIER_STATZ, Transaction, membership_for
 
 DEFAULT_CATEGORIES = ["Housing", "Food", "Transport", "Gear", "Studio time", "Software", "Bills", "Fun", "Savings", "Other"]
+log = logging.getLogger(__name__)
 MAX_CENTS = 100_000_000
 MAX_LINES_PER_MONTH = 2000
 
@@ -604,9 +606,15 @@ class BudgetBankSessionView(APIView):
             s = stripe.financial_connections.Session.create(
                 account_holder={"type": "customer", "customer": cust["id"]},
                 permissions=["transactions"], filters={"countries": ["US"]})
-        except Exception:
-            return Response({"detail": "Couldn't reach Stripe. Nothing was linked — try again."},
+        except Exception as exc:
+            # Say WHICH failure it was in the log. This used to swallow everything as "couldn't reach Stripe", so a
+            # Stripe account without Financial Connections switched on looked identical to an outage.
+            log.exception("budgetz bank session failed: %s", exc)
+            return Response({"detail": "Couldn't open the bank window. Nothing was linked — try again."},
                             status=status.HTTP_502_BAD_GATEWAY)
+        if not getattr(settings, "STRIPE_PUBLISHABLE_KEY", ""):
+            log.error("budgetz bank session: STRIPE_PUBLISHABLE_KEY is not set")
+            return Response({"detail": "Bank linking isn't switched on yet."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         return Response({"client_secret": s["client_secret"], "publishable_key": getattr(settings, "STRIPE_PUBLISHABLE_KEY", "")})
 
 
