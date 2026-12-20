@@ -1197,6 +1197,7 @@ def take_row(take, label, price=None, best=None, lessons_ctx=None, usual=None):
     from .logz_outcomes import file_of
     ask = range_check(None, take.app_key, take, usual) if usual else None   # `usual` is passed, so no user lookup per row
     return {"range_check": ask, "pb": is_pb, "file": file_of(take), "share_url": f"/s/{take.share_token}" if take.share_token else "",
+            "post_url": f"/p/{take.posted_post}" if take.posted_post else "", "post_id": take.posted_post,
             "id": take.pk, "overall": take.overall, "exact": r.get("exact"), "scores": take.scores,
             "weakest": take.weakest, "difficulty": take.difficulty, "genre": take.genre,
             "style": take.style, "target": take.target, "range_class": take.range_class,
@@ -1704,6 +1705,7 @@ class TakePostView(APIView):
             body, code = err
             return Response(body, status=code)
         base = (getattr(settings, "FRONTEND_URL", "") or "https://musicconnectz.net").rstrip("/")
+        TakeScore.everything.filter(pk=take.pk).update(posted_post=post.pk)   # so the take can open and share its post later
         return Response({"post_id": post.pk, "url": f"/p/{post.pk}", "link": f"{base}/p/{post.pk}",
                          "included": {"score": inc_score, "feedback": inc_feedback, "card": carded and bool(post.score),
                                       "recording": recorded},

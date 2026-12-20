@@ -8104,6 +8104,9 @@ class TakeScore(models.Model):
     # The member answered "is this you?" for a take whose heard range was far from their usual: yes. Stops the question
     # being asked again for this take. It is their word, and changes nothing else about the take.
     range_ok = models.BooleanField(default=False)
+    # The post this take was written up as (a take is posted by TakePostView). A number, not a foreign key: a deleted post
+    # must leave the take alone, and the row only needs to find the post again to open or share it.
+    posted_post = models.PositiveIntegerField(null=True, blank=True)
 
     objects = _MyTakes()
     everything = models.Manager()
@@ -9988,3 +9991,17 @@ class OccGitHead(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "project"],
                                                name="occ_git_head_unique")]
+
+
+class MemberStep(models.Model):
+    """One thing a SIGNED-IN member did that the owner wants to see as a path: where they joined from (`join`), a tab they opened
+    (`tab`), an app file they pressed download on (`download`). Owner-only to read; the member's own deletion cascades it.
+    This is separate from the anonymous per-day tab counts (TabDay), which stay anonymous."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="steps")
+    kind = models.CharField(max_length=10, db_index=True)
+    key = models.CharField(max_length=24, blank=True, default="")
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ("-at",)
+        indexes = [models.Index(fields=["user", "-at"])]

@@ -3,6 +3,7 @@ from .owner_grant import OwnerGrantView
 from .spinaz_membership import SpinazMembershipView
 from .nexttake import NextTakeView
 from .tabopens import TabOpenSummaryView, TabOpenView
+from .memberpath import MemberPathView, MemberStepView
 from django.urls import path, re_path
 
 from .bodiez_ai_view import BodieZAIDetailView, BodieZAIFormView, BodieZAIReadView, BodieZAIView
@@ -882,6 +883,8 @@ urlpatterns = [
          name="economy-funnel-offer-redeem"),
     path("nexttake/", NextTakeView.as_view(), name="economy-nexttake"),
     path("tabopen/", TabOpenView.as_view(), name="economy-tabopen"),
+    path("memberstep/", MemberStepView.as_view(), name="economy-memberstep"),
+    path("owner/members/path/", MemberPathView.as_view(), name="economy-memberpath"),
     path("tabopen/summary/", TabOpenSummaryView.as_view(), name="economy-tabopen-summary"),
     path("offerz/catalog/", FunnelCatalogView.as_view(),
          name="economy-funnel-catalog"),

@@ -4941,3 +4941,12 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 - **A lock is not a request, it is checked.** `clean_locked` keeps only lines that are really in the member's lyrics (once each, `LOCK_MAX_LINES` 60). After the writer answers, `parse_revision` drops any change whose `before` is a locked line, PUTS BACK a locked line the writer altered when it kept the song's shape (same number of lines), and **refuses the run (502, not charged) when a locked line is missing and cannot be put back**. A change is also dropped when its `after` is not in the returned lyrics. The result carries `locked_lines` so the screen can say how many were held.
 - **Feedback is the member's direction** (`clean_feedback`, `FEEDBACK_MAX` 600): "darker, keep the chorus short, no slang". It is honoured as far as the rules allow, never above them. Stored on the work as `inputs.feedback`. A take's promo and the writer-from-a-take path do not take it (their brief is the server's own).
 - Served on GET: `feedback_max`, `lock_max`. Free: the price of a run does not change. `test_sentencez_locks`.
+
+## The owner sees where each signed-in member goes (`memberpath.py`, Dec 2026)
+
+`MemberStep` (migration 0314; also `TakeScore.posted_post`): one row per thing a SIGNED-IN member did: `join` (where they came from), `tab` (an app opened), `download` (apk, exe, exe-portable, aab). `POST memberstep/` is the member's own, and drops junk without an error; `GET owner/members/path/?days=&user=` is owner-only (`is_owner`, 403 otherwise) and serves every member with `joined_from`, last seen, tab counts, downloads, and one member's ordered trail.
+
+- **Separate from the anonymous counts on purpose** (`tabopens.py` stays anonymous). **Navigation only**: no content, message or search. The privacy policy (frontend) says so, and a member's deletion cascades the rows. Rows are capped 300 a member a day and deleted after 90 days (swept when the owner reads).
+- **`join` is written once and only for an account under 30 minutes old**, so nobody can rewrite where they came from and the client cannot invent a history for an old account. Accounts before this existed read "unknown", never a guess.
+- **A take remembers its post** (`TakeScore.posted_post`, a plain number so a deleted post cannot touch the take); `take_row` serves `post_url` so the take can open and share the post it became.
+- Logged-out downloads are not recorded (no member to name). `test_memberpath`.
