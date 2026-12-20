@@ -20,6 +20,7 @@ from .partcredit import PartCreditCrewView, PartCreditDetailView, PartCreditWork
 from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
 from .embedplays import EmbedPlayView
 from .promoz import PromoDeclineView, PromoOpenView, PromoteView
+from .budgetz_goals import BudgetGoalsView, BudgetGoalDetailView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
 from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
@@ -625,6 +626,8 @@ urlpatterns = [
     path("ratez/kinds/", RatingKindsView.as_view(), name="economy-ratez-kinds"),
     path("ratez/skills/", DeclaredSkillsView.as_view(), name="economy-ratez-skills"),
     path("ratez/queue/", RateQueueView.as_view(), name="economy-ratez-queue"),
+    path("budgetz/goals/", BudgetGoalsView.as_view(), name="economy-budgetz-goals"),
+    path("budgetz/goals/<int:pk>/", BudgetGoalDetailView.as_view(), name="economy-budgetz-goal"),
     path("budgetz/", BudgetView.as_view(), name="economy-budgetz"),
     path("budgetz/line/<int:pk>/", BudgetLineView.as_view(), name="economy-budgetz-line"),
     path("budgetz/compare/", BudgetCompareView.as_view(), name="economy-budgetz-compare"),

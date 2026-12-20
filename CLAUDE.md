@@ -4982,3 +4982,7 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 ## JournalZ wave 4: On this day
 
 `journalz_insight.JournalOnThisDayView`, `GET /api/economy/journalz/onthisday/[?day=YYYY-MM-DD][&journal=main|<id>]`, no migration. Entries the member wrote for this date in earlier years (month and day match, year earlier; 29 Feb only matches 29 Feb), newest year first, at most 50, each `{id, day, year, years_ago, title, snippet, starred, mood}`. Own entries only; empty list when none; junk day or journal is a 400. Free; nothing is scored or counted (`test_journalz_insight.OnThisDayTests`).
+
+## BudgetZ wave 4: savings goals (declared, free, on the rung)
+
+`budgetz_goals.py`, `BudgetGoal` (migration 0319), `GET/POST budgetz/goals/`, `PATCH/DELETE budgetz/goals/<id>/ {name?, target?, add?, take?}`. A name, a target and what the member SAYS they have put aside: both numbers are typed, nothing reads a bank, and putting money aside does not change In, Out or Left. Progress is two numbers and a share, never a score; `saved` never goes below 0. How many is `budget_goals` (Free 3 / Premium 6 / StatZ 12, LadderZ row): only a NEW goal is refused, every goal stays editable and deletable. Free. **No screen yet** (the API is ahead of its client, which is allowed).

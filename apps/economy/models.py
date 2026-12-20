@@ -9001,6 +9001,19 @@ class BudgetLine(models.Model):
         indexes = [models.Index(fields=["user", "on"])]
 
 
+class BudgetGoal(models.Model):
+    """BudgetZ wave 4: something a member is putting money aside for. Both numbers are the member's own declaration."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_goals")
+    name = models.CharField(max_length=40)
+    target_cents = models.PositiveIntegerField()
+    saved_cents = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
 class BudgetLimit(models.Model):
     """A member's monthly limit for one category."""
 
