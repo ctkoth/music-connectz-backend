@@ -610,7 +610,12 @@ class BudgetBankSessionView(APIView):
             # Say WHICH failure it was in the log. This used to swallow everything as "couldn't reach Stripe", so a
             # Stripe account without Financial Connections switched on looked identical to an outage.
             log.exception("budgetz bank session failed: %s", exc)
-            return Response({"detail": "Couldn't open the bank window. Nothing was linked — try again."},
+            # Stripe's own sentence ("…isn't enabled for Financial Connections", a key lacking permission) is account
+            # setup, not a secret, and without it nobody can tell a config problem from an outage. Other errors stay generic.
+            why = ""
+            if exc.__class__.__module__.startswith("stripe"):
+                why = " " + str(getattr(exc, "user_message", None) or exc)[:200]
+            return Response({"detail": "Couldn't open the bank window. Nothing was linked." + (f" Stripe said:{why}" if why else " Try again.")},
                             status=status.HTTP_502_BAD_GATEWAY)
         if not getattr(settings, "STRIPE_PUBLISHABLE_KEY", ""):
             log.error("budgetz bank session: STRIPE_PUBLISHABLE_KEY is not set")
