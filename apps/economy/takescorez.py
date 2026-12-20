@@ -579,10 +579,30 @@ def _score_text(take, label):
     return f"{label} take · {shown}/10" if shown is not None else f"{label} take"
 
 
-def _read_text(take, label):
+SCORE_NEEDS_RECORDING = ("A score is posted with the recording that earned it, so anyone who sees the number can "
+                         "play the take it came from. This take wasn't kept, so there is nothing to play — "
+                         "tick “Keep this take” before you send the next one to the coach. Nothing was posted.")
+
+
+def take_media(take, request=None):
+    """The recording that earned this take's score, as {url, type} — or None when it was not kept or was lost.
+
+    The one place a score post asks "what plays?": always the take's own upload, never a stand-in."""
+    from .logz_outcomes import file_of
+    f = file_of(take, request)
+    if not (f.get("kept") and f.get("url")):
+        return None
+    kind = "video" if str(f.get("content_type", "")).startswith("video") else "audio"
+    return {"url": f["url"], "type": kind}
+
+
+def _read_text(take, label, *, numbers=True):
     """The take as a draft another app can open: the score, the coach's one-line
     verdict, what worked and what to fix. Built here, once, so every destination
-    carries the same words and no screen composes a second version."""
+    carries the same words and no screen composes a second version.
+
+    `numbers=False` leaves out the HookZ / FeelZ figures, for a draft that has no recording to play
+    beside them."""
     r = take.read or {}
     # No title line here: PostZ, MessageZ and JournalZ each show the title
     # separately and join it to this, so repeating it would print it twice.
@@ -595,7 +615,7 @@ def _read_text(take, label):
         lines += ["", "What worked:"] + [f"· {x}" for x in r["strengths"]]
     if r.get("fixes"):
         lines += ["", "Fix this:"] + [f"· {x}" for x in r["fixes"]]
-    extras = extras_of(r)
+    extras = extras_of(r) if numbers else []
     if extras:
         lines += [""] + [f"{e['label']} {e['value']}/10" + (f" — {e['detail']}" if e["detail"] else "") for e in extras]
         for e in extras:
@@ -804,10 +824,21 @@ def exports_for(take, label, *, price=None):
     never audio, and nothing here pretends otherwise.
     """
     title, body = _score_text(take, label), _read_text(take, label)
+    # A draft that shows the number carries the recording that earned it, so the post can be played. A take that
+    # was not kept has no recording, so its draft leaves the number out rather than show a score nobody can hear.
+    media = take_media(take)
+    if media:
+        draft = {"title": title, "description": body, f"{media['type']}_url": media["url"]}
+        draft_note = ("The score and the coach's read as a draft, with the recording that was scored attached so it plays. "
+                      "PostZ states its price on the Post button; nothing is posted until you press it.")
+    else:
+        draft = {"title": f"{label} take", "description": _read_text(take, label, numbers=False)}
+        draft_note = ("The coach's read as a draft, without the score: this take wasn't kept, so there is no recording to "
+                      "play beside a number. Tick “Keep this take” next time to post the score. "
+                      "PostZ states its price on the Post button; nothing is posted until you press it.")
     out = [
         {"key": "postz", "label": "Draft a post", "tab": "postz", "target": "composer",
-         "carry": {"title": title, "description": body}, "cost": None,
-         "note": "The score and the coach's read as a draft. PostZ states its price on the Post button; nothing is posted until you press it."},
+         "carry": draft, "cost": None, "note": draft_note},
         {"key": "messagez", "label": "Message it", "tab": "messagez", "target": "messagez-compose",
          "carry": {"title": title, "description": body}, "cost": None,
          "note": "Opens a message with the read in it. Free to draft; a first message to someone costs Energy, stated in MessageZ before you send."},
@@ -1039,9 +1070,9 @@ def post_take_door(take):
     return {"key": "post_take", "label": "Post it — score & feedback", "kind": "post_take",
             "tab": "postz", "target": "", "id": take.pk, "carry": {}, "cost": None,
             "note": ("A PostZ post with the score and the coach's feedback" +
-                     (", and the recording — so anyone with the link can play it. " if kept else
-                      ". This take wasn't kept, so there is no recording to play; tick Keep this take "
-                      "before you record next time to make a take playable by link. ") +
+                     (", and the recording that was scored — so anyone with the link can play it. " if kept else
+                      " can't go up: a score is posted with the recording that earned it, and this take wasn't kept. "
+                      "Tick Keep this take before you send the next one to the coach. ") +
                      "Free. You choose what goes in, and it counts as one of today's submissions.")}
 
 
@@ -1679,6 +1710,15 @@ class TakePostView(APIView):
         vis = str(d.get("visibility") or "public").lower()
         if vis not in ("public", "restricted"):
             vis = "public"
+        # A score is never posted without the recording that earned it. The score and the coach's read both carry
+        # numbers, so either one sends the take's own media with it whatever the box said; refused (nothing
+        # posted, nothing counted) when there is none, rather than a number nobody can hear.
+        media = take_media(take, request)
+        if inc_score or inc_feedback:
+            if not media:
+                return Response({"detail": SCORE_NEEDS_RECORDING, "code": "recording_required"},
+                                status=status.HTTP_409_CONFLICT)
+            inc_recording = True
         payload = {"title": _score_text(take, label) if inc_score else f"{label} take",
                    "description": _read_text(take, label) if inc_feedback else
                    " · ".join(x for x in (take.genre, take.style) if x),
@@ -1693,13 +1733,10 @@ class TakePostView(APIView):
                 payload["coach_token"] = token
                 payload["score_visibility"] = "" if vis == "public" else "members"   # "" is the widest setting: public
         recorded = False
-        if inc_recording:
-            from .logz_outcomes import file_of
-            f = file_of(take, request)
-            if f.get("kept") and f.get("url"):
-                payload["media_url"] = f["url"]
-                payload["media_type"] = "video" if str(f.get("content_type", "")).startswith("video") else "audio"
-                recorded = True
+        if inc_recording and media:
+            payload["media_url"] = media["url"]
+            payload["media_type"] = media["type"]
+            recorded = True
         post, _info, err = create_post(request.user, payload)
         if err:
             body, code = err

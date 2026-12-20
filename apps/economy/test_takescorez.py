@@ -388,9 +388,24 @@ class ApiTests(TestCase):
         body = ex["postz"]["carry"]["description"]
         self.assertIn("Locked in on the beat.", body)
         self.assertIn("Land the last bar", body)
-        self.assertIn("6.2/10", ex["postz"]["carry"]["title"])        # the number they were shown
-        self.assertEqual(ex["messagez"]["carry"], ex["postz"]["carry"])  # one wording, every door
+        self.assertIn("6.2/10", ex["messagez"]["carry"]["title"])     # the number they were shown
+        self.assertEqual(ex["messagez"]["carry"], ex["journalz"]["carry"])  # one wording for private doors
+        # Not kept, so no recording to play beside the number: the PostZ draft leaves the score out.
+        self.assertNotIn("6.2", ex["postz"]["carry"]["title"])
+        self.assertNotIn("audio_url", ex["postz"]["carry"])
         self.assertEqual(row["exact"], 6.2)
+
+    def test_a_kept_take_drafts_a_post_with_the_score_and_the_recording_that_earned_it(self):
+        from django.core.files.base import ContentFile
+        from .models import Upload
+        t = TakeScore.objects.create(user=self.u, app_key="singz", overall=7, read={"exact": 7.1, "verdict": "Solid."})
+        up = Upload.objects.create(user=self.u, name="take.webm", size_bytes=10, content_type="audio/webm")
+        up.file.save("take.webm", ContentFile(b"x" * 10))
+        TakeScore.objects.filter(pk=t.pk).update(upload=up)
+        row = self.c.get("/api/singz/progress/").data["takes"][0]
+        carry = self._keys(row)["postz"]["carry"]
+        self.assertIn("7.1/10", carry["title"])
+        self.assertTrue(carry["audio_url"])                           # the take's own upload, not a stand-in
 
     def test_the_punchline_writer_is_offered_only_where_punchlines_are_low_and_says_its_price(self):
         TakeScore.objects.create(user=self.u, app_key="rapz", overall=6, scores={"punchlines": 4})
@@ -1433,16 +1448,28 @@ class PostATakeTests(TestCase):
         self.assertIsNone(d["cost"])
         self.assertIn("cap", d["submissions"])
 
-    def test_an_unkept_take_posts_score_and_feedback_without_media(self):
-        r = self.c.post(self.url, {"score": True, "feedback": True, "recording": True}, format="json")
-        self.assertEqual(r.status_code, 201, r.content)
-        d = r.json()
-        self.assertFalse(d["playable"])
+    def test_an_unkept_take_cannot_post_a_score_nobody_can_play(self):
         from .models import Post
-        p = Post.objects.get(pk=d["post_id"])
-        self.assertEqual(p.media_url, "")
-        self.assertIn("7/10", p.title)
-        self.assertIn("Solid.", p.description + str(p.score))
+        for body in ({"score": True, "feedback": True, "recording": True},
+                     {"score": True, "feedback": False, "recording": False},
+                     {"score": False, "feedback": True}):
+            r = self.c.post(self.url, body, format="json")
+            self.assertEqual(r.status_code, 409, r.content)
+            self.assertEqual(r.json()["code"], "recording_required")
+            self.assertIn("Nothing was posted", r.json()["detail"])
+        self.assertFalse(Post.objects.filter(author=self.u).exists())
+
+    def test_a_score_always_carries_its_recording_even_if_the_box_was_unticked(self):
+        self.keep()
+        d = self.c.post(self.url, {"score": True, "feedback": False, "recording": False}, format="json").json()
+        self.assertTrue(d["playable"])
+        from .models import Post
+        self.assertTrue(Post.objects.get(pk=d["post_id"]).media_url)
+
+    def test_a_take_with_neither_score_nor_feedback_can_still_post_its_title(self):
+        r = self.c.post(self.url, {"score": False, "feedback": False, "recording": False}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertFalse(r.json()["playable"])
 
     def test_a_kept_take_posts_a_playable_recording(self):
         self.keep()
@@ -1463,6 +1490,7 @@ class PostATakeTests(TestCase):
         self.assertFalse(p.score)
 
     def test_score_and_feedback_together_carry_the_coach_card_from_the_server(self):
+        self.keep()
         d = self.c.post(self.url, {"score": True, "feedback": True, "recording": False}, format="json").json()
         self.assertTrue(d["included"]["card"])
         from .models import Post
@@ -1477,6 +1505,7 @@ class PostATakeTests(TestCase):
 
     def test_the_post_counts_against_the_daily_submission_cap(self):
         from .models import submission_cap_for
+        self.keep()
         for _ in range(submission_cap_for(self.u)):
             self.c.post(self.url, {}, format="json")
         self.assertEqual(self.c.post(self.url, {}, format="json").status_code, 429)

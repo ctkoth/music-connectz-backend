@@ -84,7 +84,7 @@ class NotMineTests(TestCase):
         self.assertEqual(info.status_code, 200)
         self.assertTrue(info.data["not_mine"])
         self.assertIn("somebody else's track", info.data["not_mine_note"])
-        r = self.c.post(f"/api/singz/take/{self.friend.pk}/post/", {"recording": False}, format="json")
+        r = self.c.post(f"/api/singz/take/{self.friend.pk}/post/", {"score": False, "feedback": False, "recording": False}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         from .models import Post
         post = Post.objects.get(pk=r.data["post_id"])
@@ -172,5 +172,5 @@ class OtherWorkOpensAgainTests(TestCase):
 
     def test_it_can_be_downloaded_and_posted(self):
         self.assertEqual(self.c.get(f"/api/singz/take/{self.friend.pk}/download/").status_code, 200)
-        r = self.c.post(f"/api/singz/take/{self.friend.pk}/post/", {"recording": False}, format="json")
+        r = self.c.post(f"/api/singz/take/{self.friend.pk}/post/", {"score": False, "feedback": False, "recording": False}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
