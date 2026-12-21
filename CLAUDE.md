@@ -5034,3 +5034,12 @@ mouth on a page that carries their handle. The report itself is the existing `PO
 - **A lift note** is one private line of text per member per lift (500 characters): "seat at 4", "left knee, go lighter". A blank clears it; too long is a 400 with the number and the old note is kept; another member's custom lift is a 404. It is volume inside one lift, not a count of things a member makes, so it has no rung (like checklist lines in a Lilith task). It scores nothing and nothing reads it. The list is one query however many notes.
 - **The calendar** is, per day with a FINISHED session, how many sessions and working sets (a warm-up is not counted), plus the nearest other months that have any. A day with no mark is a day nothing was logged, not a missed one, and the note says so. A junk month is a 400. Days are the server's UTC date, said on the screen. `first_weekday` is the weekday of the 1st (Monday = 0) because the grid pads that many blanks.
 - Not built: progress photos (the owner's privacy decision, as before), per-set effort ratings, and calendar marks for planned future sessions.
+
+## JournalZ wave 6: where you wrote from, and who you wrote about (Day One's Map and People, as lists)
+
+`journalz_insight.JournalWhereView`, `GET journalz/where/[?journal=]`, and a `place` filter on the entry list (`?place=`, exact and case-insensitive; `?person=` already existed). No migration, free, own entries only.
+
+- **Counts of what the member typed**: every place name and every person tag with how many entries carry it and the last day, most entries first, capped at `WHERE_MAX` (100) each with the true total served. A place is matched case-insensitively and shown as typed on the newest entry; people are the stored lower-cased handles. No ranking of people or places, and the note says so.
+- **Coordinates are never served here** (a test asserts no `lat`): only the name the member typed. The list view's own redaction of coordinates for other readers is unchanged.
+- The shelf scope is the same `_scope` the calendar and stats use; a junk `journal` is a 400.
+- Not built: a map (nothing renders tiles without a third-party map provider), and merging two spellings of one place (the tag manager's rename is for tags only).

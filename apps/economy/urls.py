@@ -16,7 +16,7 @@ from .questz import QuestBoardView, QuestClaimView
 from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_remind import JournalReminderView
-from .journalz_insight import JournalOnThisDayView, JournalCalendarView, JournalStatsView, JournalTagsView
+from .journalz_insight import JournalOnThisDayView, JournalCalendarView, JournalStatsView, JournalTagsView, JournalWhereView
 from .partcredit import PartCreditCrewView, PartCreditDetailView, PartCreditWorkView, PartCreditsView
 from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
 from .embedplays import EmbedPlayView
@@ -710,6 +710,7 @@ urlpatterns = [
     path("journalz/reminder/", JournalReminderView.as_view(), name="economy-journalz-reminder"),
     path("journalz/onthisday/", JournalOnThisDayView.as_view(), name="economy-journalz-onthisday"),
     path("journalz/calendar/", JournalCalendarView.as_view(), name="economy-journalz-calendar"),
+    path("journalz/where/", JournalWhereView.as_view(), name="economy-journalz-where"),
     path("journalz/stats/", JournalStatsView.as_view(), name="economy-journalz-stats"),
     path("journalz/tags/", JournalTagsView.as_view(), name="economy-journalz-tags"),
     path("journalz/prompts/", JournalPromptsView.as_view(), name="economy-journalz-prompts"),

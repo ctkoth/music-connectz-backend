@@ -229,3 +229,35 @@ class OnThisDayTests(Base):
         self.assertEqual(self.c.get(self.URL, {"day": "2026-12-20"}).data["entries"], [])
         self.assertEqual(self.c.get(self.URL, {"day": "nope"}).status_code, 400)
         self.assertEqual(self.c.get(self.URL, {"journal": "x"}).status_code, 400)
+
+
+class WhereTests(TestCase):
+    def setUp(self):
+        self.u = User.objects.create_user("wh6", "wh6@mcz.test", "pw12345!")
+        self.o = User.objects.create_user("wh6o", "wh6o@mcz.test", "pw12345!")
+        self.c = APIClient(); self.c.force_authenticate(self.u)
+
+    def mk(self, day, place="", people=(), user=None):
+        return JournalEntry.objects.create(author=user or self.u, day=day, title="t", place_name=place, people=list(people))
+
+    def test_places_and_people_are_counted_case_insensitively_with_the_last_day(self):
+        self.mk(date(2026, 1, 5), "Bristol", ["sam", "Alex"])
+        self.mk(date(2026, 3, 9), "bristol", ["sam"])
+        self.mk(date(2026, 2, 1), "Home")
+        r = self.c.get("/api/economy/journalz/where/").data
+        self.assertEqual([(x["name"].lower(), x["count"], x["last"]) for x in r["places"]],
+                         [("bristol", 2, "2026-03-09"), ("home", 1, "2026-02-01")])
+        self.assertEqual(r["places"][0]["name"].lower(), "bristol")
+        self.assertEqual([(x["name"], x["count"]) for x in r["people"]], [("sam", 2), ("alex", 1)])
+        self.assertNotIn("lat", str(r))
+
+    def test_only_my_entries_and_the_shelf_scope_and_a_junk_shelf_is_a_400(self):
+        self.mk(date(2026, 1, 5), "Mine")
+        self.mk(date(2026, 1, 5), "Theirs", user=self.o)
+        self.assertEqual([x["name"] for x in self.c.get("/api/economy/journalz/where/").data["places"]], ["Mine"])
+        self.assertEqual(self.c.get("/api/economy/journalz/where/", {"journal": "nope"}).status_code, 400)
+
+    def test_the_list_filters_by_place_exactly_and_without_case(self):
+        a = self.mk(date(2026, 1, 5), "Bristol"); self.mk(date(2026, 1, 6), "Bath")
+        r = self.c.get("/api/economy/journalz/", {"place": "BRISTOL"})
+        self.assertEqual([e["id"] for e in r.data["entries"]], [a.id])

@@ -319,3 +319,45 @@ class JournalOnThisDayView(APIView):
 
 ON_THIS_DAY_NOTE = ("Entries you wrote for this date in earlier years — only yours, newest year first. "
                     "Free; nothing is scored or counted.")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# JournalZ wave 6: where you wrote from, and who you wrote about (Day One's Map and People, as lists).
+# ---------------------------------------------------------------------------------------------------------------------
+WHERE_NOTE = ("The places you typed on entries and the people you tagged, with how many entries each is on and the "
+              "last day. Counts of what you wrote, never a ranking of people or places. Only your own entries; "
+              "coordinates are never shown here, only the place name you typed.")
+WHERE_MAX = 100
+
+
+class JournalWhereView(APIView):
+    """GET journalz/where/[?journal=] — every place name and every person tag across the member's entries.
+
+    Places are matched case-insensitively and shown as typed on the newest entry that has them; people are the lower-cased
+    handles the entries store. Newest first within a count tie. Capped at `WHERE_MAX` each, with the true total.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        qs, bad = _scope(request, JournalEntry.objects.filter(author=request.user))
+        if bad:
+            return bad
+        places, people = {}, {}
+        for place, ppl, day in qs.values_list("place_name", "people", "day").order_by("-day"):
+            name = (place or "").strip()
+            if name:
+                g = places.setdefault(name.lower(), {"name": name, "count": 0, "last": day})
+                g["count"] += 1
+            for who in (ppl or []):
+                w = str(who).strip().lstrip("@").lower()
+                if w:
+                    g = people.setdefault(w, {"name": w, "count": 0, "last": day})
+                    g["count"] += 1
+
+        def table(d):
+            rows = sorted(d.values(), key=lambda r: (-r["count"], -r["last"].toordinal(), r["name"]))
+            return [{**r, "last": r["last"].isoformat()} for r in rows[:WHERE_MAX]], len(rows)
+        p, pn = table(places)
+        q, qn = table(people)
+        return Response({"places": p, "places_total": pn, "people": q, "people_total": qn, "note": WHERE_NOTE})
