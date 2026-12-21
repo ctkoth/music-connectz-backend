@@ -5017,3 +5017,12 @@ owner reads the words from the queue like any reported item; **Remove** deletes 
 a `ModerationAction` row and the writer told why. **Edit is refused with its reason (400):** a note is the member's own writing, the remedy is the takedown, and an owner edit would put words in somebody's
 mouth on a page that carries their handle. The report itself is the existing `POST report/` (one per member per item, signed in only, so a report from nobody is not possible). `ModerationAction.kind` is
 `varchar(10)`; "note" fits. Tested in `SharedNoteModerationTests`.
+
+## Lilith wave 13: This Evening — a flag on a Today task, and only while it is true (against Things)
+
+`lilith_evening.py`, `LilithTask.evening` (migration 0321, additive), `evening` on task PATCH, and `evening` on every task row. Free at every tier, and not a count of things a member makes, so no rung.
+
+- **A flag and nothing else**: pays nothing, ticks nothing, sends nothing, moves no task between lists (`test_it_pays_and_costs_nothing`).
+- **Only a task in Today can be for the evening.** Asking on another list is a 400 with the reason. A task that leaves Today (PATCH bucket or the move endpoint) stops being one, so coming back to Today later is not quietly "this evening". `bucket=today` and `evening=true` in one save works.
+- **Served only while true** (`shown`: evening, in Today, not done), so a path that forgot to clear it can never show a task outside Today as evening.
+- Not built: a reminder that fires in the evening (a reminder is its own, explicit setting), snooze, and a clock time on an undated task.

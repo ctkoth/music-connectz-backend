@@ -37,6 +37,7 @@ from django.utils import timezone
 # imports models.py.
 from . import lilith_when as _W  # noqa: E402
 from . import lilith_remind as _R  # noqa: E402
+from . import lilith_evening as _E  # noqa: E402
 from . import lilith_projects as _P  # noqa: E402
 from .models import (BUCKETS, KINDS, LilithPayout, LilithRoutine,  # noqa: E402
                      LilithSponsorship, LilithTask, SOURCES)
@@ -841,7 +842,7 @@ def _task_dict(t, progress=None):
         "due": t.due.isoformat() if t.due else None,
         "due_day": _due_day(t), "overdue": _overdue(t),
         "start": t.start.isoformat() if t.start else None, "waiting": _W.waiting(t),
-        "repeat": t.repeat, "from_repeat": t.from_repeat,
+        "repeat": t.repeat, "from_repeat": t.from_repeat, "evening": _E.shown(t),
         "repeat_after": t.repeat_after, "repeat_until": t.repeat_until.isoformat() if t.repeat_until else None,
         "repeat_times": t.repeat_times,
         "repeat_last": _W.ended(t) if not t.done_at else False,
@@ -1224,6 +1225,13 @@ class LilithTaskDetailView(APIView):
         if "budget_category" in d:
             t.budget_category = str(d["budget_category"] or "")[:40]
             fields.append("budget_category")
+        if _E.settle(t):
+            fields.append("evening")
+        bad_evening = _E.apply(t, d)
+        if bad_evening:
+            return Response({"detail": bad_evening}, status=400)
+        if "evening" in d:
+            fields.append("evening")
         if fields:
             t.save(update_fields=sorted(set(fields)))
         return Response({**_task_dict(t), **extra})
@@ -1541,7 +1549,8 @@ class LilithMoveView(APIView):
                 t.bucket = to
                 t.trashed_at = timezone.now() if to == "trash" else None
                 cleared = _W.clear_start_if_bounces(t, to)
-                t.save(update_fields=["bucket", "trashed_at", "start"] if cleared else ["bucket", "trashed_at"])
+                evening_off = _E.settle(t)
+                t.save(update_fields=["bucket", "trashed_at"] + (["start"] if cleared else []) + (["evening"] if evening_off else []))
                 out = {"moved": "trash" if to == "trash" else "bucket", "task": _task_dict(t)}
                 if cleared:
                     out["start_cleared"] = ("Its When date had already come, so Lilith cleared it: otherwise the "

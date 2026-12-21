@@ -7824,6 +7824,8 @@ class LilithTask(models.Model):
     reminded_for = models.DateField(null=True, blank=True)
     # True for a copy a repeat made. It pays no 🍥: a copy nobody typed is automation, and automation may not mint.
     from_repeat = models.BooleanField(default=False)
+    # Wave 13 (lilith_evening.py): a Today task marked for the evening. Cleared when it leaves Today.
+    evening = models.BooleanField(default=False)
     # Wave 4 (lilith_when.py): count the next one from the day it was ticked, and the last day a copy may land on.
     repeat_after = models.BooleanField(default=False)
     repeat_until = models.DateField(null=True, blank=True)
