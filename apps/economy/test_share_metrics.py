@@ -99,11 +99,16 @@ class AMetricRichPost(TestCase):
     def setUp(self):
         self.u = User.objects.create_user("po", "po@e.com", "pw12345!")
         self.take = make_take(self.u)
+        from django.core.files.base import ContentFile
+        from .models import TakeScore, Upload
+        up = Upload.objects.create(user=self.u, name="t.webm", size_bytes=3, content_type="audio/webm")
+        up.file.save("t.webm", ContentFile(b"abc"))
+        TakeScore.objects.filter(pk=self.take.pk).update(upload=up)     # a score is posted with its recording
         self.c = APIClient()
         self.c.force_authenticate(self.u)
 
     def test_posting_a_take_puts_hook_feelz_and_tips_on_the_read_card(self):
-        r = self.c.post(f"/api/rapz/take/{self.take.pk}/post/", {"score": True, "feedback": True, "recording": False},
+        r = self.c.post(f"/api/rapz/take/{self.take.pk}/post/", {"score": True, "feedback": True, "recording": True},
                         format="json")
         self.assertEqual(r.status_code, 201, r.content)
         pid = r.json()["post_id"]

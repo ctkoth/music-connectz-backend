@@ -636,6 +636,16 @@ def create_post(user, d, keep_skills=()):
     if coach_score:
         score = coach_score        # the server's copy of the read, never a body's
     items = clean_items(d.get("items"))
+    if coach_score:
+        # A read is shown with the recording that earned it: a post with no media gets that recording, and one
+        # carrying some other file is refused (nothing charged).
+        from .coachshare import media_for_read
+        media, merr = media_for_read(user, coach_score.get("share_token"),
+                                     [media_url, *[it.get("url") for it in items if isinstance(it, dict)]])
+        if merr:
+            return None, {}, ({"detail": merr, "code": "recording_required"}, status.HTTP_409_CONFLICT)
+        if media:
+            media_url, media_type = media["url"][:500], media["type"]
     # An album is asked for, never inferred from the count. Otherwise a track
     # posted with its cover art became "an album" of two.
     is_album = bool(d.get("is_album"))

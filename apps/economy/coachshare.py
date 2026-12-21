@@ -336,6 +336,46 @@ def read_from_share(row):
     return out
 
 
+RECORDING_LOST = ("That read was scored from a recording that isn't kept any more, so it can't go on a post: a score is "
+                  "shown with the recording that earned it, so anyone who sees the number can play it.")
+RECORDING_DIFFERS = ("That read was scored from a different recording than the one on this post. A score goes on the "
+                     "post that carries the recording that earned it — remove the media, or attach the read to its "
+                     "own post.")
+
+
+def _tail(url):
+    return str(url or "").split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+
+
+def media_for_read(user, token, current, post_id=None):
+    """(media, error) for putting a stored read on a post.
+
+    `media` is {url, type} to attach when the post has none (the recording that earned the score), `None` when
+    nothing needs adding; `error` is a sentence for a 409/400 when the post's media is not that recording or the
+    recording is gone. A read that cannot be tied to a take (an older share) is left as it was: it cannot be
+    checked, and refusing it would lock out reads that were fine when they were made.
+
+    `current` is the post's media addresses, `post_id` the post a read was scored FROM (that post's own media is
+    the recording, so it is always fine there)."""
+    from .models import TakeScore
+    from .takescorez import take_media
+    t = _tail(token)
+    take = TakeScore.everything.filter(share_token=t, user=user).first() if t else None
+    if take is None:
+        return None, ""
+    if post_id and take.source == "post" and take.ref == f"post:{post_id}":
+        return None, ""
+    m = take_media(take)
+    if not m:
+        return None, RECORDING_LOST
+    have = [_tail(u) for u in current if u]
+    if not have:
+        return m, ""
+    if _tail(m["url"]) in have:
+        return None, ""
+    return None, RECORDING_DIFFERS
+
+
 def _keep_occ(post):
     s = post.score if isinstance(post.score, dict) else {}
     return {"occ": s["occ"]} if "occ" in s else {}
@@ -412,8 +452,15 @@ class PostCoachView(APIView):
         row, err = share_for(request.user, d.get("share_token"))
         if err:
             return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+        current = [post.media_url, *[(it or {}).get("url") for it in (post.items or [])]]
+        media, merr = media_for_read(request.user, row.token, current, post_id=post.pk)
+        if merr:
+            return Response({"detail": merr, "code": "recording_required"}, status=status.HTTP_409_CONFLICT)
         post.score = {**_keep_occ(post), **read_from_share(row)}
         fields = ["score"]
+        if media:
+            post.media_url, post.media_type = media["url"][:500], media["type"]
+            fields += ["media_url", "media_type"]
         if vis is not None:
             post.score_visibility = vis
             fields.append("score_visibility")

@@ -82,11 +82,11 @@ INLINE_MAX_MB = 14
 # that decides what can be coached, and this is a judgement about what one take
 # IS rather than what the wire can carry.
 #
-# 200MB is roughly three hours of 128kbps audio, or a long video take. A Boss
+# 300MB is roughly five hours of 128kbps audio, or a long video take. A Boss
 # Take is one take; anything past this is a session, and scoring a session as a
 # take produces a number about the wrong thing. Env-overridable because that
 # judgement may want moving without a deploy.
-MAX_MB = int(os.environ.get("COACH_MAX_MB", "200"))
+MAX_MB = int(os.environ.get("COACH_MAX_MB", "300"))
 
 # Gemini's default sampling temperature (roughly 1.0) is tuned for creative
 # variety, and a coaching score is a judgement, not a creative task — two
@@ -165,7 +165,7 @@ def cap_for(user):
     While MAX_MB was 14 the coach's was always the smaller, so the app could
     say "this isn't your tier's limit" and be right for everybody — which is
     why `max_mb_is_tier_limit` has been a hardcoded False. At 200MB that stops
-    being true: a Free member can only upload 100MB, so THEIR ceiling is their
+    being true: a Free member can only upload 300MB, so THEIR ceiling is their
     tier's, and telling them otherwise would be the app stating a size it can't
     honour with a sentence explicitly denying whose limit it is.
 

@@ -169,8 +169,12 @@ class DestinationListTests(TestCase):
         or worse, leave it open on a take their own tier will refuse."""
         from apps.economy.catalog import limits_for
         from apps.economy.models import TIER_FREE, TIER_STATZ
-        from apps.economy.vocalcoach import MAX_MB
+        from unittest import mock
 
+        MAX_MB = 600                             # the coach's ceiling moved above Free's cap for this case
+        patcher = mock.patch("apps.economy.vocalcoach.MAX_MB", MAX_MB)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         free_cap = limits_for(TIER_FREE)["upload_mb"]
         p = self.stored(free_cap + 10)          # over Free, under the coach's own
         sizes = take_bytes_for([(p, media_slots(p))])

@@ -105,6 +105,11 @@ class NotMineTests(TestCase):
         self.assertEqual(r.status_code, 400)           # somebody else's detached card is not theirs to attach
 
     def test_posting_with_the_detached_read_card_works_for_the_member(self):
+        from django.core.files.base import ContentFile
+        from .models import Upload
+        up = Upload.objects.create(user=self.u, name="friend.webm", size_bytes=3, content_type="audio/webm")
+        up.file.save("friend.webm", ContentFile(b"abc"))
+        TakeScore.objects.filter(pk=self.friend.pk).update(upload=up)       # a score is posted with its recording
         token = T.share_take(self.friend)
         self.c.post(self.url(self.friend.pk), {"mine": False}, format="json")
         r = self.c.post("/api/economy/postz/", {"title": "A read", "coach_token": token, "score_visibility": ""}, format="json")

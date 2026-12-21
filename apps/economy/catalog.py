@@ -54,7 +54,7 @@ SPECZ_VALUE_MAX = 200
 # than printing this number.
 UNLIMITED_CHARS = 10 ** 9
 
-# Per-tier limits. Single-file uploads in MB (Free 100MB / Premium 1GB /
+# Per-tier limits. Single-file uploads in MB (Free 300MB / Premium 1GB /
 # StatZ 10GB), total vault storage in MB (Free 500MB / Premium 5GB /
 # StatZ 100GB), char limits for messages/posts/comments/AI prompts.
 #
@@ -209,7 +209,7 @@ UNLIMITED_CHARS = 10 ** 9
 # Free 3, Premium 6, StatZ 12. The finder is open on every plan; the tier says how OFTEN. A scan counts once it has
 # finished (a cancelled or failed one costs nothing), and `cleandupes.py` serves the number before the button is pressed.
 TIER_LIMITS = {
-    TIER_FREE: {"char_limit": 400, "upload_mb": 100, "storage_mb": 500, "embeds_per_post": 3,
+    TIER_FREE: {"char_limit": 400, "upload_mb": 300, "storage_mb": 500, "embeds_per_post": 3,
                 "widgets_open": 3, "custom_groups": 3, "soundcloud_import": 10, "profile_links": 25,
                 "imagez_layers": 3, "imagez_fonts": 3, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 3, "glow_colors": 3, "split_opens": 3, "album_songs": 8, "bodiez_float": 3, "bodiez_autotrim": 3, "clean_modes": 1, "clean_dupe_runs": 3, "daw_pro_runs": 3, "daw_pitch_tenths": 3, "daw_pitch_runs": 3, "daw_undo_steps": 3, "coach_opus_monthly": 0, "parcel_templates": 3, "parcel_groups": 3, "journals": 3, "journal_templates": 3, "dock_apps": 3, "note_versions": 3, "note_folders": 3, "note_links": 3, "budget_goals": 3},
     TIER_PREMIUM: {"char_limit": 1500, "upload_mb": 1024, "storage_mb": 5120, "embeds_per_post": 6,
@@ -275,7 +275,7 @@ def tier_ladder():
     would buy.
 
     `TierUpgradePrompt.jsx` carried its own copy of this
-    (`upload_mb: {free: 100, premium: 1024, statz: 10240}`), which is the same
+    (`upload_mb: {free: 300, premium: 1024, statz: 10240}`), which is the same
     table typed twice — and the copy in the client is the one nobody updates
     when the ladder moves, so a member would be sold a number the server does
     not honour.

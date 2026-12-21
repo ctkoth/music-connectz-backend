@@ -4144,7 +4144,7 @@ SIGNIFICANT_AT = 3
 # same lift for free" — so 8 stopped being a transport limit a while ago and
 # has just been a stale number since.
 #
-# It is 100 now because that is the FREE tier's own `upload_mb`. The trial is
+# It is 300 now because that is the FREE tier's own `upload_mb`. The trial is
 # supposed to be the product, and a door that refuses a take the free account
 # it is advertising would have accepted is a lie about the product — somebody
 # gets told their 47MB verse is too big, signs up, and finds out it never was.
@@ -4152,7 +4152,7 @@ SIGNIFICANT_AT = 3
 # The real abuse control is TRIAL_PER_IP_HOURS below, which caps the COUNT;
 # size only decides how big one already-rate-limited take may be. Env-tunable
 # so it can be dialled down in a hurry without a deploy.
-TRIAL_MAX_MB = int(os.environ.get("TRIAL_MAX_MB", "100"))
+TRIAL_MAX_MB = int(os.environ.get("TRIAL_MAX_MB", "300"))
 TRIAL_PER_IP_HOURS = 24          # the window both ceilings below are measured over
 TRIAL_CLAIM_DAYS = 30            # a token stays claimable this long
 

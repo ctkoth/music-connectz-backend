@@ -68,7 +68,7 @@ class TierUploadLimitsTests(TestCase):
 
     def test_the_table(self):
         from apps.economy.catalog import limits_for
-        self.assertEqual(limits_for(TIER_FREE)["upload_mb"], 100)
+        self.assertEqual(limits_for(TIER_FREE)["upload_mb"], 300)
         self.assertEqual(limits_for(TIER_PREMIUM)["upload_mb"], 1024)       # 1GB
         self.assertEqual(limits_for(TIER_STATZ)["upload_mb"], 10240)        # 10GB
         self.assertEqual(limits_for(TIER_FREE)["storage_mb"], 500)
@@ -135,10 +135,23 @@ class TierUploadLimitsTests(TestCase):
         u = User.objects.create_user(username="freebie", password="hunter2hunter2")
         m = membership_for(u); m.tier = TIER_FREE; m.save()
         c = APIClient(); c.force_authenticate(u)
-        d = c.get("/api/singz/coach/").data
+        # Free now uploads as much as the coach takes, so the tier is only the binding limit when the coach's own
+        # ceiling is moved above it (COACH_MAX_MB is env-tunable); that is the case this pins.
+        from unittest import mock
+        with mock.patch("apps.economy.vocalcoach.MAX_MB", 600):
+            d = c.get("/api/singz/coach/").data
         self.assertTrue(d["max_mb_is_tier_limit"])
         # ...and what a tier up would buy is on the same screen.
         self.assertGreater(d["coach_max_mb"], d["max_mb"])
+
+    def test_a_free_member_gets_the_coachs_full_ceiling(self):
+        from apps.economy.vocalcoach import MAX_MB
+        u = User.objects.create_user(username="freebie2", password="hunter2hunter2")
+        m = membership_for(u); m.tier = TIER_FREE; m.save()
+        c = APIClient(); c.force_authenticate(u)
+        d = c.get("/api/singz/coach/").data
+        self.assertEqual(d["max_mb"], MAX_MB)          # the biggest take the coach scores, on a free account
+        self.assertFalse(d["max_mb_is_tier_limit"])
 
     def test_a_statz_member_gets_the_coachs_own_ceiling(self):
         from apps.economy.vocalcoach import MAX_MB

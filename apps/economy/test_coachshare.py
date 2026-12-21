@@ -13,6 +13,7 @@ for nobody. These tests hold the two things that make that safe:
   verdict or a whole payload is ignored.
 """
 import io
+import os
 
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -763,3 +764,58 @@ class FeedCostTests(Base):
         with CaptureQueriesContext(connection) as six:
             self.ac.get(POSTZ)
         self.assertEqual(len(six) - len(one), 0)
+
+
+class ReadCarriesItsRecordingTests(Base):
+    """A read that came from a kept take is shown with THAT take's recording, never none and never another."""
+
+    def kept_share(self, kept=True):
+        from django.core.files.base import ContentFile
+        from apps.economy.models import TakeScore, Upload
+        tok = self.share()
+        up = None
+        if kept:
+            up = Upload.objects.create(user=self.author, name="take.webm", size_bytes=3, content_type="audio/webm")
+            up.file.save("take.webm", ContentFile(b"abc"))
+        TakeScore.objects.create(user=self.author, app_key="singz", overall=9, share_token=tok, upload=up)
+        self.name = os.path.basename(up.file.name) if up else ""
+        return tok
+
+    def make(self, **body):
+        return self.ac.post(POSTZ, {"title": "Night Drive", "visibility": "public", **body}, format="json")
+
+    def test_a_new_post_with_no_media_gets_the_recording_that_earned_the_read(self):
+        r = self.make(coach_token=self.kept_share())
+        self.assertEqual(r.status_code, 201, r.data)
+        p = Post.objects.get(pk=r.data["id"])
+        self.assertTrue(p.media_url.endswith(self.name))
+        self.assertEqual(p.media_type, "audio")
+
+    def test_a_post_carrying_some_other_file_is_refused_and_nothing_is_posted(self):
+        r = self.make(coach_token=self.kept_share(), media_url="/api/economy/media/9/other.mp3", media_type="audio")
+        self.assertEqual(r.status_code, 409, r.data)
+        self.assertEqual(r.data["code"], "recording_required")
+        self.assertFalse(Post.objects.filter(author=self.author).exists())
+
+    def test_the_takes_own_recording_is_accepted(self):
+        tok = self.kept_share()
+        r = self.make(coach_token=tok, media_url=f"http://x/api/economy/media/1/{self.name}?sig=1", media_type="audio")
+        self.assertEqual(r.status_code, 201, r.data)
+
+    def test_a_read_whose_take_was_not_kept_cannot_go_on_a_post(self):
+        r = self.make(coach_token=self.kept_share(kept=False))
+        self.assertEqual(r.status_code, 409, r.data)
+
+    def test_attaching_to_an_existing_post_adds_the_recording_or_refuses_a_different_one(self):
+        bare = Post.objects.create(author=self.author, title="Bare", visibility="public")
+        r = self.ac.post(f"{POSTZ}{bare.id}/coach/", {"share_token": self.kept_share()}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        bare.refresh_from_db()
+        self.assertTrue(bare.media_url.endswith(self.name))
+        other = Post.objects.create(author=self.author, title="Other", visibility="public",
+                                    media_url="/api/economy/media/9/else.mp3", media_type="audio")
+        tok = self.kept_share()
+        r = self.ac.post(f"{POSTZ}{other.id}/coach/", {"share_token": tok}, format="json")
+        self.assertEqual(r.status_code, 409, r.data)
+        other.refresh_from_db()
+        self.assertEqual(other.score, {})
