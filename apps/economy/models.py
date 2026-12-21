@@ -7426,6 +7426,17 @@ class BodieZWeightLog(models.Model):
         return f"{self.user} — {self.weight_kg}kg"
 
 
+class BodieZLiftNote(models.Model):
+    """A note that stays with a lift for one member (bodiez_notes.py). One per member per lift; blank deletes it."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bodiez_lift_notes")
+    exercise = models.ForeignKey(BodieZExercise, on_delete=models.CASCADE, related_name="+")
+    text = models.CharField(max_length=500)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = (("user", "exercise"),)
+
+
 class BodieZMeasurement(models.Model):
     """One tape measurement (bodiez_lifts.py): which part, in centimetres, when. Private to the member, never rated, never
     compared with anybody, and never turned into a body-fat figure — it is a number a member checks against their own

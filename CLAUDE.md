@@ -5026,3 +5026,11 @@ mouth on a page that carries their handle. The report itself is the existing `PO
 - **Only a task in Today can be for the evening.** Asking on another list is a 400 with the reason. A task that leaves Today (PATCH bucket or the move endpoint) stops being one, so coming back to Today later is not quietly "this evening". `bucket=today` and `evening=true` in one save works.
 - **Served only while true** (`shown`: evening, in Today, not done), so a path that forgot to clear it can never show a task outside Today as evening.
 - Not built: a reminder that fires in the evening (a reminder is its own, explicit setting), snooze, and a clock time on an undated task.
+
+## BodieZ wave: a note that stays with a lift, and a calendar of the days you trained (Jefit / Strong)
+
+`bodiez_notes.py`, `BodieZLiftNote` (migration 0322, additive), `GET bodiez/lift-notes/`, `PUT bodiez/exercises/<id>/note/ {text}`, `GET bodiez/calendar/?month=YYYY-MM`. Free at every tier, spends nothing.
+
+- **A lift note** is one private line of text per member per lift (500 characters): "seat at 4", "left knee, go lighter". A blank clears it; too long is a 400 with the number and the old note is kept; another member's custom lift is a 404. It is volume inside one lift, not a count of things a member makes, so it has no rung (like checklist lines in a Lilith task). It scores nothing and nothing reads it. The list is one query however many notes.
+- **The calendar** is, per day with a FINISHED session, how many sessions and working sets (a warm-up is not counted), plus the nearest other months that have any. A day with no mark is a day nothing was logged, not a missed one, and the note says so. A junk month is a 400. Days are the server's UTC date, said on the screen. `first_weekday` is the weekday of the 1st (Monday = 0) because the grid pads that many blanks.
+- Not built: progress photos (the owner's privacy decision, as before), per-set effort ratings, and calendar marks for planned future sessions.

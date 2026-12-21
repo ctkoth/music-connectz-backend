@@ -265,6 +265,7 @@ from .views import (
 )
 from .habits import HabitCompleteView, HabitCreateView, HabitListView, HabitScheduleView
 from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
+from .bodiez_notes import BodieZCalendarView, BodieZLiftNotesView, BodieZLiftNoteView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .calendarz import CalendarView
 from .inferno import InfernoDeckView, InfernoMatchesView, InfernoStateView, InfernoSwipeView
@@ -868,6 +869,9 @@ urlpatterns = [
          name="economy-bodiez-set-order"),
     path("bodiez/lb-fix/", BodieZLbFixView.as_view(), name="economy-bodiez-lb-fix"),
     path("bodiez/progress/", BodieZProgressView.as_view(), name="economy-bodiez-progress"),
+    path("bodiez/lift-notes/", BodieZLiftNotesView.as_view(), name="economy-bodiez-lift-notes"),
+    path("bodiez/exercises/<int:exercise_id>/note/", BodieZLiftNoteView.as_view(), name="economy-bodiez-lift-note"),
+    path("bodiez/calendar/", BodieZCalendarView.as_view(), name="economy-bodiez-calendar"),
     path("bodiez/lifts/", BodieZLiftsView.as_view(), name="economy-bodiez-lifts"),
     path("bodiez/exercises/<int:exercise_id>/progress/", BodieZLiftProgressView.as_view(), name="economy-bodiez-lift-progress"),
     path("bodiez/routines/shared/", BodieZSharedRoutinesView.as_view(), name="economy-bodiez-shared-routines"),
