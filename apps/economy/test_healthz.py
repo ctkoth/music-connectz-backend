@@ -88,6 +88,11 @@ class Private(TestCase):
         a.delete()
         self.assertEqual(SleepLog.objects.count(), 0); self.assertEqual(HealthCondition.objects.count(), 0)
 
+    # welcome_nudges asks one question of the condition table: does this member have ANY condition, so the
+    # profile checklist can tick HealthZ. That is an existence check, not a read of what they recorded, and it
+    # is the only permitted reader. Anything else in that module that names the table fails the test below.
+    EXISTENCE_ONLY = {"welcome_nudges.py": "HealthCondition"}
+
     def test_no_other_module_reads_these_tables(self):
         # A condition or a night's sleep must never reach a rating, price, search or recommendation.
         here = pathlib.Path(__file__).parent
@@ -96,6 +101,11 @@ class Private(TestCase):
                 continue
             src = f.read_text()
             self.assertNotIn("SleepLog", src, f.name)
+            if f.name in self.EXISTENCE_ONLY:
+                for line in src.splitlines():
+                    if "HealthCondition" in line and "import" not in line:
+                        self.assertIn(".exists()", line, f"{f.name} reads more than existence: {line.strip()}")
+                continue
             self.assertNotIn("HealthCondition", src, f.name)
 
 

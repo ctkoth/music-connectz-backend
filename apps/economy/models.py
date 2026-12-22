@@ -8702,6 +8702,12 @@ class SondayCard(models.Model):
     color = models.CharField(max_length=20, null=True, blank=True)  # e.g., "red", "blue"
     start_date = models.DateField(null=True, blank=True)  # the timeline's left end; never after due_date
     due_date = models.DateField(null=True, blank=True)
+    # The plan as it was agreed, kept apart from the live dates above. Set only by an
+    # explicit "baseline" press, never by an edit, so a slip shows as a slip rather than
+    # quietly becoming the new plan. Null until someone baselines the card.
+    baseline_start = models.DateField(null=True, blank=True)
+    baseline_due = models.DateField(null=True, blank=True)
+    baseline_set_at = models.DateTimeField(null=True, blank=True)
     # The board's custom fields: {"<SondayField id>": value}. A person is stored as a user id.
     field_values = models.JSONField(default=dict, blank=True)
 

@@ -1079,4 +1079,5 @@ urlpatterns = [
     path("sonday/cards/", SondayCardViewSet.as_view({"get": "list", "post": "create"}), name="economy-sonday-cards"),
     path("sonday/cards/<int:id>/", SondayCardViewSet.as_view({"get": "retrieve", "patch": "partial_update", "put": "update", "delete": "destroy"}), name="economy-sonday-card"),
     path("sonday/cards/<int:id>/move/", SondayCardViewSet.as_view({"post": "move"}), name="economy-sonday-card-move"),
+    path("sonday/cards/<int:id>/baseline/", SondayCardViewSet.as_view({"post": "baseline"}), name="economy-sonday-card-baseline"),
 ]

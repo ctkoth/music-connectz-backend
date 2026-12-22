@@ -66,10 +66,16 @@ class HandoffTests(TestCase):
         self.assertIn("Midnight", note.text)
         self.assertIn("@fan", note.text)
 
-    def test_starting_a_collab_on_your_own_post_does_not_notify_you(self):
+    def test_starting_a_collab_on_your_own_post_tells_you_only_your_own_start(self):
+        # You are told the deal is started (your own action, from 3998bb8), but never told
+        # that someone else wants in: the "@you started a collab with you" line goes to the
+        # named members, and the author's own post is not notified as if it were a request.
         self.client.force_authenticate(self.author)
         self.start(participants=[{"username": "fan", "worth_cents": 0}])
-        self.assertFalse(Notification.objects.filter(user=self.author).exists())
+        texts = list(Notification.objects.filter(user=self.author).values_list("text", flat=True))
+        self.assertEqual(len(texts), 1, texts)
+        self.assertIn("Your collab is started", texts[0])
+        self.assertFalse(any("started a collab with you" in t or "started a CollabZ deal" in t for t in texts))
 
     def test_you_cannot_start_one_from_a_post_you_cannot_view(self):
         self.post.visibility = "private"
