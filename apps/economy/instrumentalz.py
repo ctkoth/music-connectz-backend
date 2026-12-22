@@ -27,7 +27,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import refinput
+from . import instrument_catalog, refinput
 from .priorities import clause as priorities_clause
 from .catalog import ai_cost, over_char_limit
 from .deadline import Deadline, Expired
@@ -52,7 +52,7 @@ BUDGET_SECONDS = 60
 TPB = 480  # ticks per beat
 
 # General MIDI programs. Drums ride channel 10 (index 9) and take no program.
-INSTRUMENTS = {
+_CORE = {
     "piano": {"label": "Piano", "program": 0},
     "epiano": {"label": "Electric piano", "program": 4},
     "organ": {"label": "Organ", "program": 16},
@@ -67,6 +67,11 @@ INSTRUMENTS = {
     "pad": {"label": "Synth pad", "program": 88},
     "drums": {"label": "Drums", "program": None},
 }
+# Every part, with what the picker groups it by. The core parts are European/Western and are not approximations of
+# anything, so they say so; the catalogue (instrument_catalog.py) says the same for each of its own entries.
+_CORE_META = {k: {**v, "family": "Core", "origin": "Western", "region": "European", "approx": False}
+              for k, v in _CORE.items()}
+INSTRUMENTS = {**_CORE_META, **instrument_catalog.entries()}
 
 # Each key's mood, in K-Oth's personal register: values-first, transparent,
 # thinking about what lasts. Tags feed the mood search.
@@ -307,7 +312,9 @@ class InstrumentalView(APIView):
         free = daily_left > 0 and daily_prompt_covers(cost)
         return Response({
             "configured": bool(_key()),
-            "instruments": [{"id": k, "label": v["label"]} for k, v in INSTRUMENTS.items()],
+            "instruments": [{"id": k, "label": v["label"], "family": v["family"], "region": v["region"],
+                             "approx": v["approx"], "program": v["program"]} for k, v in INSTRUMENTS.items()],
+            "regions": list(instrument_catalog.REGION_ORDER),
             "keys": key_list(),
             "bpm": [BPM_MIN, BPM_MAX], "bars": list(BARS), "max_tracks": MAX_TRACKS,
             "presets": __import__("apps.economy.instrumental_presets", fromlist=["presets_payload"]).presets_payload(),

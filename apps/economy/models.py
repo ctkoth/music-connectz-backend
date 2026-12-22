@@ -7446,6 +7446,11 @@ class CalendarEvent(models.Model):
     end_time = models.TimeField(null=True, blank=True)
     note = models.CharField(max_length=300, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
+    # CalendarZ wave 2: a repeating event is ONE row plus a rule. Occurrences are worked out when the calendar is read,
+    # never stored, so there is nothing to drift. `skips` are the ISO days the member took out of the series.
+    repeat = models.CharField(max_length=7, blank=True, default="")          # "" | daily | weekly | monthly | yearly
+    repeat_until = models.DateField(null=True, blank=True)
+    skips = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["day", "start_time", "id"]

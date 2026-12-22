@@ -22,6 +22,7 @@ from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, Jou
 from .embedplays import EmbedPlayView
 from .promoz import PromoDeclineView, PromoOpenView, PromoteView
 from .budgetz_goals import BudgetGoalsView, BudgetGoalDetailView
+from .budgetz_split import BudgetSplitView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
 from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
@@ -268,7 +269,7 @@ from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, Bodie
 from .bodiez_notes import BodieZCalendarView, BodieZLiftNotesView, BodieZLiftNoteView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .calendarz import CalendarView
-from .calendarz_mine import CalendarEventsView, CalendarEventView, CalendarExportView
+from .calendarz_mine import CalendarEventsView, CalendarEventView, CalendarEventSkipView, CalendarExportView
 from .inferno import InfernoDeckView, InfernoMatchesView, InfernoStateView, InfernoSwipeView
 from .boardz import BoardListView, BoardPostDeleteView, BoardThreadView, BoardView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
@@ -585,6 +586,7 @@ urlpatterns = [
     path("calendarz/", CalendarView.as_view(), name="economy-calendarz"),
     path("calendarz/events/", CalendarEventsView.as_view(), name="economy-calendarz-events"),
     path("calendarz/events/<int:pk>/", CalendarEventView.as_view(), name="economy-calendarz-event"),
+    path("calendarz/events/<int:pk>/skip/", CalendarEventSkipView.as_view(), name="economy-calendarz-event-skip"),
     path("calendarz/export/", CalendarExportView.as_view(), name="economy-calendarz-export"),
     path("inferno/", InfernoStateView.as_view(), name="economy-inferno"),
     path("inferno/deck/", InfernoDeckView.as_view(), name="economy-inferno-deck"),
@@ -637,6 +639,7 @@ urlpatterns = [
     path("budgetz/goals/<int:pk>/", BudgetGoalDetailView.as_view(), name="economy-budgetz-goal"),
     path("budgetz/", BudgetView.as_view(), name="economy-budgetz"),
     path("budgetz/line/<int:pk>/", BudgetLineView.as_view(), name="economy-budgetz-line"),
+    path("budgetz/line/<int:pk>/split/", BudgetSplitView.as_view(), name="economy-budgetz-split"),
     path("budgetz/compare/", BudgetCompareView.as_view(), name="economy-budgetz-compare"),
     path("budgetz/trends/", BudgetTrendsView.as_view(), name="economy-budgetz-trends"),
     path("budgetz/export/", BudgetExportView.as_view(), name="economy-budgetz-export"),
