@@ -67,7 +67,10 @@ def on_rating(rater, item_id):
         if not str(item_id).startswith("post:"):
             return 0
         from .models import Post
-        post = Post.everything.select_related("author").get(pk=int(str(item_id).split(":")[1]))
+        # The default manager, not `everything`: an anonymous post has no author this can
+        # pay, and reading one here would be a second reach into anonymous posts. Rating
+        # it earns the welcomer nothing; the DoesNotExist is the quiet refusal.
+        post = Post.objects.select_related("author").get(pk=int(str(item_id).split(":")[1]))
         return _pay(rater, post.author, "you rated their post")
     except Exception:
         return 0

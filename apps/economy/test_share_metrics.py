@@ -102,7 +102,25 @@ class AMetricRichPost(TestCase):
         self.c = APIClient()
         self.c.force_authenticate(self.u)
 
+    def _keep_the_recording(self):
+        # A score is only posted with the recording that earned it (7ced132), so the take
+        # must have one kept before a score can go out.
+        from django.core.files.base import ContentFile
+        from .models import TakeScore, Upload
+        up = Upload.objects.create(user=self.u, name="take.webm", size_bytes=10, content_type="audio/webm")
+        up.file.save("take.webm", ContentFile(b"x" * 10))
+        TakeScore.objects.filter(pk=self.take.pk).update(upload=up)
+
+    def test_a_score_without_its_recording_is_refused_and_posts_nothing(self):
+        from .models import Post
+        before = Post.objects.count()
+        r = self.c.post(f"/api/rapz/take/{self.take.pk}/post/", {"score": True}, format="json")
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json()["code"], "recording_required")
+        self.assertEqual(Post.objects.count(), before)
+
     def test_posting_a_take_puts_hook_feelz_and_tips_on_the_read_card(self):
+        self._keep_the_recording()
         r = self.c.post(f"/api/rapz/take/{self.take.pk}/post/", {"score": True, "feedback": True, "recording": False},
                         format="json")
         self.assertEqual(r.status_code, 201, r.content)
