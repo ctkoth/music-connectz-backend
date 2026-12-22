@@ -269,7 +269,7 @@ from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, Bodie
 from .bodiez_notes import BodieZCalendarView, BodieZLiftNotesView, BodieZLiftNoteView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .calendarz import CalendarView
-from .calendarz_mine import CalendarEventsView, CalendarEventView, CalendarExportView
+from .calendarz_mine import CalendarEventsView, CalendarEventView, CalendarEventSkipView, CalendarExportView
 from .inferno import InfernoDeckView, InfernoMatchesView, InfernoStateView, InfernoSwipeView
 from .boardz import BoardListView, BoardPostDeleteView, BoardThreadView, BoardView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
@@ -586,6 +586,7 @@ urlpatterns = [
     path("calendarz/", CalendarView.as_view(), name="economy-calendarz"),
     path("calendarz/events/", CalendarEventsView.as_view(), name="economy-calendarz-events"),
     path("calendarz/events/<int:pk>/", CalendarEventView.as_view(), name="economy-calendarz-event"),
+    path("calendarz/events/<int:pk>/skip/", CalendarEventSkipView.as_view(), name="economy-calendarz-event-skip"),
     path("calendarz/export/", CalendarExportView.as_view(), name="economy-calendarz-export"),
     path("inferno/", InfernoStateView.as_view(), name="economy-inferno"),
     path("inferno/deck/", InfernoDeckView.as_view(), name="economy-inferno-deck"),
