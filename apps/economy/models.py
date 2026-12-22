@@ -7437,6 +7437,21 @@ class BodieZLiftNote(models.Model):
         unique_together = (("user", "exercise"),)
 
 
+class CalendarEvent(models.Model):
+    """A member's own calendar event (calendarz_mine.py): private, names nobody, invites nobody. Deleted with the account."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_events")
+    title = models.CharField(max_length=120)
+    day = models.DateField()
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["day", "start_time", "id"]
+        indexes = [models.Index(fields=["user", "day"])]
+
+
 class BodieZMeasurement(models.Model):
     """One tape measurement (bodiez_lifts.py): which part, in centimetres, when. Private to the member, never rated, never
     compared with anybody, and never turned into a body-fat figure — it is a number a member checks against their own

@@ -5043,3 +5043,13 @@ mouth on a page that carries their handle. The report itself is the existing `PO
 - **Coordinates are never served here** (a test asserts no `lat`): only the name the member typed. The list view's own redaction of coordinates for other readers is unchanged.
 - The shelf scope is the same `_scope` the calendar and stats use; a junk `journal` is a 400.
 - Not built: a map (nothing renders tiles without a third-party map provider), and merging two spellings of one place (the tag manager's rename is for tags only).
+
+## CalendarZ wave 1: a member's own events, and the calendar as a .ics file (against Google Calendar)
+
+`calendarz_mine.py`, `CalendarEvent` (migration 0323, additive), `GET/POST calendarz/events/`, `PATCH/DELETE calendarz/events/<id>/`, `GET calendarz/export/?file=ics`. A new source `mine` ("My events") joins the calendar read.
+
+- **Private and solo.** An event is a title, a day, optional start and end times and a note, and names no other member, so there is no invite, no notification and no age-wall question. Another member's id is a 404. Deleted with the account.
+- **The count is the engine's, not a rung**: `MAX_EVENTS_PER_MEMBER` (500) is volume, like checklist lines in a task. It only refuses a NEW event (402, "every one of them stays") and never removes one.
+- **An edit changes only what it names**, and an end time needs a start and must be after it, checked against the stored start too.
+- **The file is the screen's own list.** The export runs `CalendarView` for the same window and filters, so a hidden birthday stays out and nobody else's events can appear. Text is escaped and long lines folded to 75 octets (RFC 5545). The parameter is `file`, never `format`.
+- Not built: reminders (nothing here sends a notification on a schedule for a calendar event), repeating events, invites and time zones per event (times are the server's local time, as the rest of the calendar is).
