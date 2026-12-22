@@ -102,12 +102,66 @@ KEYS = [
     ("D minor", "The saddest key, and it knows it. Mourning that respects what was lost.", "sad mournful somber emotional"),
 ]
 KEY_NAMES = [k for k, _, _ in KEYS]
+
+# One emoji per key, for the picker. Chosen from each key's mood. ⚡ is left out: it is the Energy mark.
+KEY_EMOJI = {
+    "C major": "✨", "G major": "🌄", "D major": "🎉", "A major": "🌅", "E major": "🔆", "B major": "🌟",
+    "F# major": "🔥", "Db major": "🌹", "Ab major": "🌙", "Eb major": "🛡️", "Bb major": "👑", "F major": "🌿",
+    "A minor": "🌧️", "E minor": "🥀", "B minor": "🖤", "F# minor": "🌑", "C# minor": "⛈️", "G# minor": "🌫️",
+    "Eb minor": "💧", "Bb minor": "🔮", "F minor": "🌋", "C minor": "⚔️", "G minor": "🍂", "D minor": "🎭",
+}
+
+# The common moods for each key, from the moods CSV. Where the CSV names a key twice under an enharmonic
+# spelling (C# and Db major, Ab and G# minor, D# and Eb minor, Gb and F# major) its moods are merged into the
+# one key the picker offers. These feed the mood search as well as the picker.
+KEY_CSV_MOODS = {
+    "C major": "Happy, bright, pure, innocent, simple",
+    "G major": "Pastoral, rustic, joyful, peaceful",
+    "D major": "Triumphant, brilliant, festive, confident",
+    "A major": "Cheerful, confident, warm, radiant",
+    "E major": "Bright, joyful, energetic, sparkling",
+    "B major": "Brilliant, energetic, heroic, radiant",
+    "F# major": "Bright, piercing, ecstatic, triumphant, Bright, warm, radiant",
+    "Db major": "Lyrical, warm, expressive, rich, Ecstatic, radiant, brilliant, intense",
+    "Ab major": "Soft, dreamy, lyrical, gentle",
+    "Eb major": "Heroic, majestic, noble, warm",
+    "Bb major": "Noble, heroic, warm, majestic",
+    "F major": "Calm, pastoral, gentle, warm, peaceful",
+    "A minor": "Melancholy, sad, natural, reflective",
+    "E minor": "Plaintive, melancholic, serious, somber",
+    "B minor": "Passionate, tragic, intense, dark",
+    "F# minor": "Dark, passionate, mournful, intense",
+    "C# minor": "Intense, dramatic, tragic, powerful",
+    "G# minor": "Passionate, mournful, dramatic, Dark, intense, passionate",
+    "Eb minor": "Melancholy, somber, dark, Dark, intense, somber",
+    "Bb minor": "Dark, mysterious, somber, heavy",
+    "F minor": "Dark, passionate, mournful, intense",
+    "C minor": "Dramatic, tragic, heroic, intense",
+    "G minor": "Melancholy, tragic, restless, dark",
+    "D minor": "Serious, melancholic, dramatic, tragic",
+}
+
+
+def _csv_moods(key):
+    """The key's common moods as the CSV spells them, duplicates dropped, in order."""
+    seen, out = set(), []
+    for w in KEY_CSV_MOODS.get(key, "").split(","):
+        w = w.strip()
+        if w and w.lower() not in seen:
+            seen.add(w.lower())
+            out.append(w)
+    return out
 _KEY_ROOT = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6, "Gb": 6,
              "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11}
 
 
 def key_list():
-    return [{"key": k, "mood": m, "tags": t.split()} for k, m, t in KEYS]
+    return [{"key": k, "emoji": KEY_EMOJI.get(k, ""), "mood": m, "tags": _tags(k, t), "moods": _csv_moods(k)}
+            for k, m, t in KEYS]
+
+
+def _tags(key, t):
+    return t.split() + [w.lower() for w in _csv_moods(key)]
 
 
 def search_keys(query):
@@ -116,10 +170,12 @@ def search_keys(query):
         return []
     scored = []
     for k, m, t in KEYS:
-        hay = f"{m.lower()} {t}"
-        score = sum(2 if w in t.split() else 1 for w in words if w in hay)
+        tags = _tags(k, t)
+        hay = f"{m.lower()} {' '.join(tags)}"
+        score = sum(2 if w in tags else 1 for w in words if w in hay)
         if score:
-            scored.append((score, {"key": k, "mood": m, "tags": t.split()}))
+            scored.append((score, {"key": k, "emoji": KEY_EMOJI.get(k, ""), "mood": m, "tags": tags,
+                                   "moods": _csv_moods(k)}))
     return [x for _, x in sorted(scored, key=lambda s: -s[0])]
 
 
