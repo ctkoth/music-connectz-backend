@@ -27,13 +27,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import instrument_catalog, refinput
+from . import instrument_catalog, instrumental_song as song, refinput
 from .priorities import clause as priorities_clause
-from .catalog import ai_cost, over_char_limit
+from .catalog import ai_cost, limits_for, over_char_limit
 from .deadline import Deadline, Expired
 from .gemini import _bill, _key, generate_content
-from .models import (InstrumentalWork, membership_for, can_afford_ai, daily_prompt_covers,
-                     daily_prompt_state)
+from .models import (InstrumentalWork, ai_energy_cost, membership_for, can_afford_ai, daily_prompt_covers,
+                     daily_prompt_state, wallet_for)
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +62,19 @@ _CORE = {
     "synth_bass": {"label": "Synth bass", "program": 38},
     "strings": {"label": "Strings", "program": 48},
     "choir": {"label": "Choir pad", "program": 52},
+    # No General MIDI voice is any of these four choirs, so each is marked as the nearest one. `hint` is what
+    # makes the PART different: it rides in the composer's prompt beside the name.
+    "children_choir": {"label": "Children's choir", "program": 53, "approx": True,
+                       "hint": "high, bright, innocent voices around MIDI 60-84: simple singable lines, unison or thirds"},
+    "ghost_choir": {"label": "Ghost choir", "program": 91, "approx": True,
+                    "hint": "distant, eerie voices: long held notes, slow entrances, suspended or close clashing "
+                            "intervals inside the key, lots of silence"},
+    "angel_choir": {"label": "Angel choir", "program": 94, "approx": True,
+                    "hint": "radiant, soaring voices around MIDI 64-88: wide open major and suspended harmonies, long "
+                            "rising lines that swell"},
+    "demon_choir": {"label": "Demon choir", "program": 101, "approx": True,
+                    "hint": "deep, menacing voices around MIDI 33-55: slow chant-like unisons and open fifths, "
+                            "half-step tension where the key allows, heavy accents"},
     "brass": {"label": "Brass", "program": 61},
     "lead": {"label": "Synth lead", "program": 80},
     "pad": {"label": "Synth pad", "program": 88},
@@ -69,7 +82,7 @@ _CORE = {
 }
 # Every part, with what the picker groups it by. The core parts are European/Western and are not approximations of
 # anything, so they say so; the catalogue (instrument_catalog.py) says the same for each of its own entries.
-_CORE_META = {k: {**v, "family": "Core", "origin": "Western", "region": "European", "approx": False}
+_CORE_META = {k: {"approx": False, **v, "family": "Core", "origin": "Western", "region": "European"}
               for k, v in _CORE.items()}
 INSTRUMENTS = {**_CORE_META, **instrument_catalog.entries()}
 
@@ -203,7 +216,8 @@ def key_signature(key):
 
 def prompt_for(genre, instruments, bpm, key, bars, brief="", priorities=None):
     mood = dict((k, m) for k, m, _ in KEYS)[key]
-    parts = ", ".join(f'"{i}" ({INSTRUMENTS[i]["label"]})' for i in instruments)
+    parts = ", ".join(f'"{i}" ({INSTRUMENTS[i]["label"]}' + (f': {INSTRUMENTS[i]["hint"]}' if INSTRUMENTS[i].get("hint") else "") + ")"
+                      for i in instruments)
     return (
         f"Compose an original {bars}-bar instrumental loop in 4/4 at {bpm} BPM, key of {key}, "
         f"genre: {genre or 'any'}. Mood of the key: {mood}\n"
@@ -293,7 +307,7 @@ def _track(events):
     return _chunk(b"MTrk", data + b"\x00\xff\x2f\x00")
 
 
-def midi_bytes(tracks, bpm, key, title="", mix=None):
+def midi_bytes(tracks, bpm, key, title="", mix=None, sections=None):
     """A format-1 Standard MIDI File: a tempo track, then one track per part."""
     sf, mi = key_signature(key)
     tempo = int(60_000_000 / bpm)
@@ -303,6 +317,9 @@ def midi_bytes(tracks, bpm, key, title="", mix=None):
     if title:
         name = title.encode("utf-8")[:120]
         meta.append((0, b"\xff\x03" + _vlq(len(name)) + name))
+    for sec in sections or []:          # section markers, which a DAW shows on its timeline
+        name = str(sec["name"]).encode("utf-8")[:60]
+        meta.append((int(sec["start"]) * 4 * TPB, b"\xff\x06" + _vlq(len(name)) + name))
     chunks = [_track(meta)]
     ch = 0
     for t in tracks:
@@ -341,7 +358,7 @@ def missing_parts(asked, tracks):
 
 def _work_dict(w):
     return {"id": w.id, "genre": w.genre, "instruments": w.instruments, "bpm": w.bpm, "key": w.key,
-            "bars": w.bars, "brief": w.brief, "tracks": w.tracks, "created_at": w.created_at.isoformat(),
+            "bars": w.bars, "sections": w.sections, "brief": w.brief, "tracks": w.tracks, "created_at": w.created_at.isoformat(),
             # A loop short of a requested part is billed in full (one model run
             # was made either way), so the screen must say WHICH parts are not
             # in the file rather than leave a member to count tracks.
@@ -357,6 +374,54 @@ def _text_of(resp):
     return "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
 
 
+def bars_cap(tier):
+    """The longest piece the plan writes, in bars; None is up to a complete song."""
+    return limits_for(tier).get("instrumental_bars")
+
+
+def plan_for(bars):
+    """The first plan that writes a piece this long."""
+    return next((t for t in ("free", "premium", "statz") if bars_cap(t) is None or bars <= bars_cap(t)), "statz")
+
+
+def too_long(tier, bars):
+    """Why this plan can't write that many bars, or "" when it can."""
+    cap = bars_cap(tier)
+    if cap is None or bars <= cap:
+        return ""
+    says = "StatZ writes 16 bars and up, to a complete song."
+    if plan_for(bars) == "premium":
+        says = f"Premium writes up to {bars_cap('premium')} bars. " + says
+    return f"Your plan writes up to {cap} bars. {says} Nothing was charged."
+
+
+def lengths_for(user):
+    """Every length with its whole price, before anything is pressed: 🏷️ (then money), ⚡, and how long it takes."""
+    configured = bool(_key())
+    _, _, daily_left = daily_prompt_state(user)
+    tier = membership_for(user).tier
+    per = ai_energy_cost(user, tier=tier)
+    rows = []
+    for key, label, bars, cost, runs, form in (
+            [(str(b), f"{b} bars", b, ai_cost("standard"), 1, None) for b in BARS]
+            + [(k, v[0], song.bars_of(k), song.cost_of(k), len(song.written(k)), k) for k, v in song.FORMS.items()]):
+        allowed = not too_long(tier, bars)
+        free = not form and daily_left > 0 and daily_prompt_covers(cost)
+        rows.append({"key": key, "label": label, "bars": bars, "cost_cents": cost, "energy_cost": per * runs,
+                     "free_today": free, "allowed": allowed, "plan": plan_for(bars),
+                     "can_run": configured and allowed and (free or can_afford_ai(user, cost)),
+                     "written": runs if form else None, "sections": song.sections_of(form) if form else [],
+                     "budget_seconds": song.SONG_BUDGET_SECONDS if form else BUDGET_SECONDS})
+    return rows
+
+
+LENGTH_NOTE = ("Longer pieces are written in 8-bar sections and arranged into one track. A complete song "
+               "builds: verse 2 develops verse 1, the bridge changes chords and the final hook is the biggest part. Where a "
+               "section plays twice, it repeats the same notes. They are paid: a free daily PromptZ covers a loop only. "
+               "PromptZ go first, then your balance; ⚡ is taken up to what you hold. If any section can't be written, "
+               "nothing is charged.")
+
+
 class InstrumentalView(APIView):
     """GET: instruments, keys and moods, price, your pieces. POST: compose one."""
 
@@ -365,6 +430,8 @@ class InstrumentalView(APIView):
     def get(self, request):
         cost = ai_cost("standard")
         allowance, _, daily_left = daily_prompt_state(request.user)
+        wallet = wallet_for(request.user)
+        lengths = lengths_for(request.user)
         free = daily_left > 0 and daily_prompt_covers(cost)
         return Response({
             "configured": bool(_key()),
@@ -372,7 +439,9 @@ class InstrumentalView(APIView):
                              "approx": v["approx"], "program": v["program"]} for k, v in INSTRUMENTS.items()],
             "regions": list(instrument_catalog.REGION_ORDER),
             "keys": key_list(),
-            "bpm": [BPM_MIN, BPM_MAX], "bars": list(BARS), "max_tracks": MAX_TRACKS,
+            "bpm": [BPM_MIN, BPM_MAX], "bars": [b for b in BARS if not too_long(membership_for(request.user).tier, b)],
+            "lengths": lengths, "length_note": LENGTH_NOTE,
+            "promptz": wallet.promptz or 0, "money_cents": wallet.money_cents or 0, "max_tracks": MAX_TRACKS,
             "presets": __import__("apps.economy.instrumental_presets", fromlist=["presets_payload"]).presets_payload(),
             "budget_seconds": BUDGET_SECONDS,
             "cost_cents": cost, "free_today": free, "daily_remaining": daily_left,
@@ -387,8 +456,11 @@ class InstrumentalView(APIView):
         })
 
     def post(self, request):
-        deadline = Deadline(BUDGET_SECONDS)
         d = request.data or {}
+        form = str(d.get("length") or "")
+        if form and form not in song.FORMS:
+            return Response({"detail": "Pick a length from the list."}, status=status.HTTP_400_BAD_REQUEST)
+        deadline = Deadline(song.SONG_BUDGET_SECONDS if form else BUDGET_SECONDS)
         genre = str(d.get("genre", "")).strip()[:60]
         brief = str(d.get("brief", "")).strip()
         cap = over_char_limit(brief, membership_for(request.user).tier)
@@ -407,8 +479,13 @@ class InstrumentalView(APIView):
             return Response({"detail": "Pick a key."}, status=status.HTTP_400_BAD_REQUEST)
         if not BPM_MIN <= bpm <= BPM_MAX:
             return Response({"detail": f"BPM between {BPM_MIN} and {BPM_MAX}."}, status=status.HTTP_400_BAD_REQUEST)
-        if bars not in BARS:
+        if form:
+            bars = song.bars_of(form)
+        elif bars not in BARS:
             return Response({"detail": "4 or 8 bars."}, status=status.HTTP_400_BAD_REQUEST)
+        long = too_long(membership_for(request.user).tier, bars)
+        if long:
+            return Response({"detail": long, "plan": plan_for(bars)}, status=status.HTTP_403_FORBIDDEN)
         # A sound or picture to start from: validated before anything is priced.
         ref, ref_problem = refinput.parse(d.get("reference"))
         if ref_problem:
@@ -418,21 +495,38 @@ class InstrumentalView(APIView):
         if not api_key:
             return Response({"detail": "Instrumental ConnectZ isn't switched on — the backend is missing GEMINI_API_KEY."},
                             status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        cost = ai_cost("standard")
+        cost = song.cost_of(form) if form else ai_cost("standard")
         _, _, daily_left = daily_prompt_state(request.user)
-        free = daily_left > 0 and daily_prompt_covers(cost)
+        free = not form and daily_left > 0 and daily_prompt_covers(cost)
         if cost and not free and not can_afford_ai(request.user, cost):
             return Response({"detail": "Not enough PromptZ or balance for this one.", "cost_cents": cost},
                             status=status.HTTP_402_PAYMENT_REQUIRED)
 
-        body = {"contents": [{"parts": [{"text": prompt_for(genre, instruments, bpm, key, bars, brief, d.get("priorities"))
-                                         + refinput.guard(ref)},
-                                        *([refinput.part(ref)] if ref else [])]}],
-                "generationConfig": {"temperature": 0.9, "responseMimeType": "application/json"}}
+        def ask(section, seed, timeout):
+            """One composer call -> cleaned tracks, [] when the answer wasn't usable."""
+            n = song.SECTION_BARS if section else bars
+            text = prompt_for(genre, instruments, bpm, key, n, brief, d.get("priorities"))
+            if section:
+                text = song.section_prompt(text, section, seed)
+            use_ref = ref if seed is None else None       # later sections follow the verse, which already heard it
+            body = {"contents": [{"parts": [{"text": text + refinput.guard(use_ref)},
+                                            *([refinput.part(use_ref)] if use_ref else [])]}],
+                    "generationConfig": {"temperature": 0.9, "responseMimeType": "application/json"}}
+            resp, tried = generate_content("text", body, key=api_key, timeout=timeout, label="Instrumental ConnectZ")
+            ok = resp is not None and resp.status_code == 200
+            got = clean_tracks(_first_json(_text_of(resp)) if ok else None, instruments, n)
+            if not got:
+                logger.error("Instrumental ConnectZ: unusable answer %s model=%s — %s",
+                             getattr(resp, "status_code", 0), ", ".join(tried), getattr(resp, "text", "")[:300])
+            return got
+
         try:
             deadline.check("the request was still being prepared when the time ran out")
-            resp, tried = generate_content("text", body, key=api_key, timeout=deadline.remaining(cap=90),
-                                           label="Instrumental ConnectZ")
+            if form:
+                parts = song.write_sections(form, ask, deadline)
+                tracks = song.arrange(form, parts, instruments) if parts else []
+            else:
+                tracks = ask(None, None, deadline.remaining(cap=90))
             # `generate_content` walks a chain of models with ONE timeout each,
             # so a call can overrun the budget by more than it was given. An
             # answer that lands after the member's wait is over is not billed:
@@ -448,20 +542,19 @@ class InstrumentalView(APIView):
             logger.exception("Instrumental ConnectZ: could not reach Gemini")
             return Response({"detail": "Couldn't reach the composer. Nothing was charged — try again."},
                             status=status.HTTP_502_BAD_GATEWAY)
-        ok = resp is not None and resp.status_code == 200
-        tracks = clean_tracks(_first_json(_text_of(resp)) if ok else None, instruments, bars)
         if not tracks:
-            logger.error("Instrumental ConnectZ: unusable answer %s model=%s — %s",
-                         getattr(resp, "status_code", 0), ", ".join(tried), getattr(resp, "text", "")[:300])
-            return Response({"detail": "The composer's answer wasn't a usable loop. Nothing was charged — try again."},
+            what = "didn't finish every section of that" if form else "answer wasn't a usable loop"
+            return Response({"detail": f"The composer{'' if form else chr(39) + 's'} {what}. Nothing was charged — try again."},
                             status=status.HTTP_502_BAD_GATEWAY)
 
-        charged = _bill(request.user, f"Instrumental ConnectZ — {key}, {bpm} BPM", count_daily=True)
+        charged = _bill(request.user, f"Instrumental ConnectZ — {key}, {bpm} BPM" + (f", {song.FORMS[form][0].lower()}" if form else ""),
+                        count_daily=not form, cost=cost, runs=len(song.written(form)) if form else 1)
         if charged is None:
             return Response({"detail": "Not enough PromptZ or balance for this one.", "cost_cents": cost},
                             status=status.HTTP_402_PAYMENT_REQUIRED)
         work = InstrumentalWork.objects.create(user=request.user, genre=genre, instruments=instruments,
-                                               bpm=bpm, key=key, bars=bars, brief=brief, tracks=tracks)
+                                               bpm=bpm, key=key, bars=bars, brief=brief, tracks=tracks,
+                                               sections=song.sections_of(form) if form else [])
         return Response({**with_mix(_work_dict(work), request.user), "charged_cents": charged}, status=status.HTTP_201_CREATED)
 
 
@@ -498,7 +591,7 @@ class InstrumentalMidiView(APIView):
                 version = mixmod.clean_mix(json.loads(raw), [t["instrument"] for t in w.tracks])
             except ValueError:
                 version = None
-        resp = HttpResponse(midi_bytes(w.tracks, w.bpm, w.key, title, version), content_type="audio/midi")
+        resp = HttpResponse(midi_bytes(w.tracks, w.bpm, w.key, title, version, w.sections), content_type="audio/midi")
         # "#" would be dropped as punctuation and F# minor would download as
         # "f-minor", the name of a different key. Spell the sharp out first.
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower().replace("#", " sharp ")).strip("-")[:60] or "instrumental"

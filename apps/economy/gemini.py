@@ -228,7 +228,7 @@ def _auth(key):
     return {"x-goog-api-key": key}
 
 
-def _bill(user, note, count_daily=False, engine=None, cost=None, included=False):
+def _bill(user, note, count_daily=False, engine=None, cost=None, included=False, runs=1):
     """Charge the AI minimum (PromptZ→cash) and route it to the owner.
 
     Returns what the member was ACTUALLY charged, which is 0 when a free daily
@@ -266,7 +266,7 @@ def _bill(user, note, count_daily=False, engine=None, cost=None, included=False)
     if count_daily:
         _, _, daily_left = daily_prompt_state(user)
         covered_free = daily_prompt_covers(cost, engine) and daily_left > 0
-    remaining = charge_ai_usage(user, cost, note=note, count_daily=count_daily, engine=engine)
+    remaining = charge_ai_usage(user, cost, note=note, count_daily=count_daily, engine=engine, runs=runs)
     if remaining is None:
         return None
     if covered_free:

@@ -158,7 +158,7 @@ LOGICZ_TABS = [
          _app("OCC", "👁️", "Chat with Claude about what you're building — code, plans, copy.",
               True, tab="occ"),
          _app("Instrumental ConnectZ", "🎹",
-              "AI-composed MIDI loops by genre, instruments, BPM and key.",
+              "AI-composed MIDI loops and complete songs by genre, instruments, BPM and key.",
               True, tab="instrumentalconnectz"),
          # Runs entirely on the member's device, so it is free at every tier;
          # the tier buys how heavy the compression may go, never whether.

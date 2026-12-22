@@ -942,20 +942,21 @@ def ai_energy_cost(user, engine=None, tier=None):
     return max(1, math.ceil(base * per * (100 - off) / 100))
 
 
-def _take_ai_energy(user, engine, note):
+def _take_ai_energy(user, engine, note, runs=1):
     from .occ_run import _spend_energy_up_to
-    taken = _spend_energy_up_to(user, ai_energy_cost(user, engine))
+    taken = _spend_energy_up_to(user, ai_energy_cost(user, engine) * max(1, int(runs)))
     if taken:
         log_resource(user, Transaction.RES_ENERGY, -taken, (note + " · ⚡ for the run")[:200])
     return taken
 
 
-def charge_ai_usage(user, cost_cents, note="AI usage", count_daily=False, engine=None):
+def charge_ai_usage(user, cost_cents, note="AI usage", count_daily=False, engine=None, runs=1):
     """Debit the *minimum* cost to cover an AI model run — pure pass-through, no
     developer tax. When `count_daily` is set (a genuine prompt run) and the run is
     inside DAILY_PROMPT_MAX_CENTS, the day's free allowance is spent first and
     the run is free; otherwise spends prepaid PromptZ (1 PromptZ = 1¢), then cash. Returns remaining money_cents, or None
-    if the member can't afford it even with PromptZ (caller returns 402)."""
+    if the member can't afford it even with PromptZ (caller returns 402). `runs` is how many model runs the price
+    covers (a song is several), and only multiplies the ⚡."""
     cost_cents = int(cost_cents or 0)
     w = wallet_for(user)
     if cost_cents <= 0:
@@ -992,7 +993,7 @@ def charge_ai_usage(user, cost_cents, note="AI usage", count_daily=False, engine
         user=user, kind=Transaction.KIND_SPEND, amount_cents=-from_cash,
         dev_tax_cents=0, note=(note + tag)[:200],
     )
-    _take_ai_energy(user, engine, note)
+    _take_ai_energy(user, engine, note, runs)
     return w.money_cents
 
 
@@ -8996,7 +8997,7 @@ class IntelligenceUse(models.Model):
 
 
 class InstrumentalWork(models.Model):
-    """One loop Instrumental ConnectZ composed: validated notes per part.
+    """One piece Instrumental ConnectZ composed (a loop, or a whole song): validated notes per part.
 
     The notes are stored, not a file — the .mid is rendered on download, so
     a fix to the writer reaches every piece already made.
@@ -9010,6 +9011,8 @@ class InstrumentalWork(models.Model):
     bars = models.PositiveSmallIntegerField(default=4)
     brief = models.TextField(blank=True, default="")
     tracks = models.JSONField(default=list)
+    # A longer piece: [{"name": "Verse", "start": 8, "bars": 16}] in bars. [] for a loop.
+    sections = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

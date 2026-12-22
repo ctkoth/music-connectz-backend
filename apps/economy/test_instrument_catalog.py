@@ -18,7 +18,8 @@ class CatalogTests(SimpleTestCase):
         ids = [row[0] for row in cat.CATALOG]
         self.assertEqual(len(ids), len(set(ids)))
         core = {"piano", "epiano", "organ", "acoustic_guitar", "electric_guitar", "bass", "synth_bass", "strings",
-                "choir", "brass", "lead", "pad", "drums"}
+                "choir", "children_choir", "ghost_choir", "angel_choir", "demon_choir",
+                "brass", "lead", "pad", "drums"}
         self.assertFalse(core & set(ids))
 
     def test_every_origin_lands_in_a_named_region(self):
@@ -44,6 +45,16 @@ class CatalogTests(SimpleTestCase):
         self.assertTrue(INSTRUMENTS["balalaika"]["approx"])
         self.assertFalse(INSTRUMENTS["koto"]["approx"])
         self.assertFalse(INSTRUMENTS["piano"]["approx"])
+
+    def test_the_extra_choirs_are_their_own_parts(self):
+        from apps.economy.instrumentalz import prompt_for
+        kinds = ("choir", "children_choir", "ghost_choir", "angel_choir", "demon_choir")
+        self.assertEqual(len({INSTRUMENTS[k]["program"] for k in kinds}), 5)
+        self.assertTrue(all(INSTRUMENTS[k]["approx"] and INSTRUMENTS[k]["hint"] for k in kinds[1:]))
+        text = prompt_for("", ["children_choir", "ghost_choir", "piano"], 90, "A minor", 4)
+        self.assertIn("innocent voices", text)
+        self.assertIn("eerie voices", text)
+        self.assertIn('"piano" (Piano)', text)
 
     def test_the_boundary_is_written_down(self):
         self.assertEqual(set(cat.NOT_OFFERED), {"unpitched percussion", "solo voices", "duplicates"})

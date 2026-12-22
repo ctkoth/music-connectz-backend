@@ -5075,3 +5075,15 @@ mouth on a page that carries their handle. The report itself is the existing `PO
 - **One read never fills more than `MAX_OCCURRENCES` (400) days of one event.** A daily event over a hundred-year window cannot make the response unbounded (a test pins it).
 - **An occurrence says where its series starts** (`series_day`, `repeat_until` on the calendar event), because the screen edits the SERIES: opened on the pressed day, saving would have moved the whole series to one Tuesday.
 - Not built: a reminder before an event (it needs the hourly cron and the member's own time zone, like Lilith's), editing one day alone (a day is taken out or the series is edited), "every second Tuesday", and a per-event time zone.
+
+## Instrumental ConnectZ: 16 bars, 32 bars and a complete song, priced per section written (Corey, Dec 2026)
+
+`instrumental_song.py`, `InstrumentalWork.sections` (migration 0325, additive), `lengths` and `length_note` on `GET instrumentalz/`, `length` on the POST (`16` / `32` / `song`; blank is the old `bars` loop, unchanged).
+
+- **Sections, not a bigger number.** One composer answer holds about 8 bars, so a long piece is written in 8-bar sections: the verse first, then the rest in parallel with the verse in front of them, inside ONE deadline (`SONG_BUDGET_SECONDS` 110, under the 120 ceiling). `arrange` lays them out. A complete song is 88 bars from seven written sections and it progresses: verse 2 develops verse 1, the bridge changes chords, the final hook is its own.
+- **`SECTION_PROMPTZ` (3 🏷️) per section WRITTEN, and the run's ⚡ once per section**: 6 / 9 / 21 🏷️ and, on StatZ, 8 / 12 / 28 ⚡. PromptZ first, then money; ⚡ is taken up to what is held and never refuses. A free daily prompt never covers one. A recommendation, Corey's to move (`INSTRUMENTAL_SECTION_PROMPTZ` too).
+- **All or nothing.** Each section gets one retry; a section still missing means a 502, no piece and no charge, though the platform paid Google for the others.
+- **The plan sets the longest piece** (`TIER_LIMITS["instrumental_bars"]`, a LadderZ row, Corey's numbers): Free 4 bars, Premium 8, StatZ 16 and up to the complete song. Longer is a 403 naming the plan that has it, before anything is priced or run. This took 8 bars away from Free; pieces already made keep their length. On StatZ the long ones still cost PromptZ and ⚡.
+- **`charge_ai_usage` / `_bill` take `runs`**, which multiplies only the ⚡. The .mid carries section markers; a loop's file is byte-for-byte as before.
+- **Children's, ghost, angel and demon choirs** are core parts beside Choir pad. General MIDI has none of them, so each is marked approximate; a `hint` in `_CORE` tells the composer how the part is written (register, lines), which is what makes them differ in the .mid. Each has its own synth patch in the preview and the DAWs.
+- Never run against Google (CI has no key): how good the songs sound and how long seven sections really take are unverified.

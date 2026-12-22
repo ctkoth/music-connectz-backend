@@ -37,6 +37,10 @@ ROLE = {
     "organ": (0.60, -0.35, 0.30, 0.20, 0.0, 0.0, -0.5),
     "strings": (0.60, 0.00, 0.50, 0.20, 0.0, 0.0, 0.5),
     "choir": (0.50, 0.00, 0.60, 0.20, 0.0, 0.0, 0.5),
+    "children_choir": (0.60, 0.00, 0.50, 0.25, -1.0, 0.5, 1.0),
+    "angel_choir": (0.55, 0.00, 0.75, 0.15, -1.5, 0.0, 1.5),
+    "demon_choir": (0.65, 0.00, 0.55, 0.40, 1.5, 0.5, -1.5),
+    "ghost_choir": (0.40, 0.00, 0.90, 0.10, -1.5, -0.5, 0.0),
     "pad": (0.50, 0.00, 0.60, 0.10, -0.5, -0.5, 0.0),
 }
 _ORDER = ("gain", "pan", "space", "compress", "low", "mid", "high")
@@ -129,7 +133,8 @@ def _comp_words(amount, inst):
         attack, release = "30 ms", "100 ms"
     elif inst == "drums":
         attack, release = "10 ms", "60 ms"
-    elif inst in ("pad", "strings", "choir"):
+    elif inst in ("pad", "strings", "choir", "children_choir", "ghost_choir", "angel_choir",
+                  "demon_choir"):
         attack, release = "40 ms", "200 ms"
     else:
         attack, release = "20 ms", "120 ms"
@@ -146,7 +151,8 @@ def _eq_words(mix, inst):
             parts.append(f"{name} {v:+.1f} dB at {hz}")
     if inst in ("bass", "synth_bass"):
         parts.append("leave the low end alone; check 200-300 Hz for mud")
-    elif inst in ("piano", "epiano", "organ", "acoustic_guitar", "electric_guitar", "pad", "strings", "choir", "brass", "lead"):
+    elif inst in ("piano", "epiano", "organ", "acoustic_guitar", "electric_guitar", "pad", "strings", "choir", "children_choir",
+                  "ghost_choir", "angel_choir", "demon_choir", "brass", "lead"):
         parts.append("high-pass around 80-120 Hz so the low end stays with the bass and kick")
     return "; ".join(parts) or "flat"
 

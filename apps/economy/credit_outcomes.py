@@ -133,10 +133,10 @@ CREDIT_OUTCOMES = {
                      "tab": "sentenceconnectz"}},
     "instrumentalz": {
         "resource": "promptz", "label": "Instrumental ConnectZ",
-        "buys": "A backing track as a MIDI you keep and can release.",
+        "buys": "A backing track, a loop or a complete song, as a MIDI you keep and can release.",
         "outcomes": ["tangible", "lucrative", "shareable"],
         "lands_in": ["distributez", "collabz", "battlez"],
-        "free_way": {"label": "A daily free prompt covers a run.", "tab": "instrumentalconnectz"}},
+        "free_way": {"label": "A daily free prompt covers a 4 or 8 bar loop; longer pieces are paid.", "tab": "instrumentalconnectz"}},
     "gemini": {
         "resource": "promptz", "label": "Image ConnectZ",
         "buys": "A generated image you keep and can post.",
