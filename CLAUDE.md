@@ -5053,3 +5053,13 @@ mouth on a page that carries their handle. The report itself is the existing `PO
 - **An edit changes only what it names**, and an end time needs a start and must be after it, checked against the stored start too.
 - **The file is the screen's own list.** The export runs `CalendarView` for the same window and filters, so a hidden birthday stays out and nobody else's events can appear. Text is escaped and long lines folded to 75 octets (RFC 5545). The parameter is `file`, never `format`.
 - Not built: reminders (nothing here sends a notification on a schedule for a calendar event), repeating events, invites and time zones per event (times are the server's local time, as the rest of the calendar is).
+
+## BudgetZ wave 5: split a line across categories — the parts add to the line exactly, and part one IS the original row
+
+`budgetz_split.py`, no migration (a part is an ordinary `BudgetLine`, source `split`), `GET/POST budgetz/line/<id>/split/ {parts: [{category, amount?, note?}]}`. YNAB's and Monarch's split transaction: a $120 receipt that is $80 of gear and $40 of food.
+
+- **The sum is the whole rule.** Two to eight parts (`MAX_PARTS`, the screen's bound, not a tier's), amounts in cents adding to the line exactly, so In, Out and Left for the month are the same after as before (a test pins it). The last part may leave its amount blank and takes the rest, which must be above zero. A short or over split is refused with how far it is ("$10.00 short") and nothing is written.
+- **Part one IS the original row** (same id, date, kind and `ext_id`), so a bank sync or a re-imported CSV still recognises the payment and never brings the whole amount back beside its parts. The others are new rows with no `ext_id`. A rule's line keeps its `rule:<id>:<date>` id in part one for the same reason.
+- **After a split the parts are the member's own lines.** `BudgetLineView` treats source `split` like `manual` and `rule` (editable in full). That is the one way an arrived line's amount can change, and it can only change by being divided: the sum is checked once, here. Editing a part afterwards is the member's call and the month shows what they chose.
+- Parts count toward `MAX_LINES_PER_MONTH` and a split that would pass it is refused whole (the row and the new ones are written in one transaction, the line locked). Only the line's owner can split it (another member's id is a 404). Free, spends and earns nothing (a test fails if the module names a spend primitive).
+- **Not built, and why:** merging the parts back (nothing links them: a group id would be a migration, and "delete the parts and add the original" is one line of explanation), splitting across months or dates, and percentage splits.

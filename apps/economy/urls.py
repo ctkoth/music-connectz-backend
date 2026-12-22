@@ -22,6 +22,7 @@ from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, Jou
 from .embedplays import EmbedPlayView
 from .promoz import PromoDeclineView, PromoOpenView, PromoteView
 from .budgetz_goals import BudgetGoalsView, BudgetGoalDetailView
+from .budgetz_split import BudgetSplitView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
 from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
@@ -637,6 +638,7 @@ urlpatterns = [
     path("budgetz/goals/<int:pk>/", BudgetGoalDetailView.as_view(), name="economy-budgetz-goal"),
     path("budgetz/", BudgetView.as_view(), name="economy-budgetz"),
     path("budgetz/line/<int:pk>/", BudgetLineView.as_view(), name="economy-budgetz-line"),
+    path("budgetz/line/<int:pk>/split/", BudgetSplitView.as_view(), name="economy-budgetz-split"),
     path("budgetz/compare/", BudgetCompareView.as_view(), name="economy-budgetz-compare"),
     path("budgetz/trends/", BudgetTrendsView.as_view(), name="economy-budgetz-trends"),
     path("budgetz/export/", BudgetExportView.as_view(), name="economy-budgetz-export"),

@@ -457,7 +457,7 @@ class BudgetLineView(APIView):
         if not line:
             return Response(status=status.HTTP_404_NOT_FOUND)
         d = request.data or {}
-        arrived = line.source not in ("manual", "rule")  # a rule's line is the member's own to correct
+        arrived = line.source not in ("manual", "rule", "split")  # a rule line, or a part of a split, is the member's own to correct
         if "category" in d:
             line.category = _cat(d.get("category"))
         if "note" in d:
