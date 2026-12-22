@@ -150,6 +150,13 @@ def open_in(card):
     return None
 
 
+def _slip(live, planned):
+    """Days the live date sits after the agreed one (negative = early). None without both."""
+    if live is None or planned is None:
+        return None
+    return (live - planned).days
+
+
 def card_dict(card, activities=None, ctx=None, comments_n=None):
     from . import sonday_fields as sf
     acts = activities if activities is not None else list(card.activities.all()[:ACTIVITY_SHOWN])
@@ -163,6 +170,13 @@ def card_dict(card, activities=None, ctx=None, comments_n=None):
         "position": card.position, "color": card.color or "",
         "start_date": card.start_date.isoformat() if card.start_date else None,
         "due_date": card.due_date.isoformat() if card.due_date else None,
+        # The agreed plan, and how far the live dates have moved from it. A slip is
+        # arithmetic on two dates the member typed, never a judgement of the work.
+        "baseline_start": card.baseline_start.isoformat() if card.baseline_start else None,
+        "baseline_due": card.baseline_due.isoformat() if card.baseline_due else None,
+        "baseline_set_at": card.baseline_set_at,
+        "start_slip_days": _slip(card.start_date, card.baseline_start),
+        "due_slip_days": _slip(card.due_date, card.baseline_due),
         "linked_app_key": card.linked_app_key, "linked_target": card.linked_target,
         "open_in": open_in(card),
         "created_by_display": card.created_by.username if card.created_by_id else None,
@@ -578,6 +592,33 @@ class SondayCardViewSet(ViewSet):
         _log(card, request.user, SondayActivity.ACTION_DELETED,
              frm=card.column.key if card.column else None)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def baseline(self, request, id=None):
+        """Agree the plan: copy the card's current start and due into the baseline.
+
+        Deliberate, never automatic — an edit can't re-baseline a card, so a slip stays
+        visible until somebody decides the new dates ARE the plan. `{"clear": true}` removes
+        it. Free: it spends nothing and earns nothing. Needs a date to baseline.
+        """
+        card, role = _card(id, request.user)
+        if not role:
+            return _deny("Card not found")
+        if not can_edit(role):
+            return _deny("No write access", status.HTTP_403_FORBIDDEN)
+        if request.data.get("clear") is True:
+            card.baseline_start = card.baseline_due = card.baseline_set_at = None
+            card.save(update_fields=["baseline_start", "baseline_due", "baseline_set_at", "updated_at"])
+            _log(card, request.user, SondayActivity.ACTION_UPDATED, details={"baseline": "cleared"})
+            return Response(card_dict(card))
+        if not (card.start_date or card.due_date):
+            return Response({"detail": "Give the card a start or a due date before agreeing its plan."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        card.baseline_start = card.start_date
+        card.baseline_due = card.due_date
+        card.baseline_set_at = timezone.now()
+        card.save(update_fields=["baseline_start", "baseline_due", "baseline_set_at", "updated_at"])
+        _log(card, request.user, SondayActivity.ACTION_UPDATED, details={"baseline": "set"})
+        return Response(card_dict(card))
 
     def move(self, request, id=None):
         card, role = _card(id, request.user)
