@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("economy", "0323_calendar_events"),
+        ("economy", "0324_calendar_event_repeat"),
     ]
 
     operations = [
