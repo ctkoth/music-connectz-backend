@@ -48,6 +48,18 @@ class MemberPathTests(TestCase):
         self.assertEqual(r["downloads"]["apk"], ["alice"])
         self.assertEqual([s["kind"] for s in r["trail"]], ["tab", "download"])
 
+    def test_the_owners_own_opens_are_left_out(self):
+        U.objects.filter(pk=self.owner.pk).update(is_staff=True)
+        self.owner.refresh_from_db()
+        self.step(self.owner, "tab", "funnelz"); self.step(self.owner, "download", "apk")
+        self.step(self.a, "tab", "singz"); self.step(self.a, "tab", "postz")
+        self.c.force_authenticate(self.owner)
+        r = self.c.get("/api/economy/owner/members/path/?user=corey").json()
+        self.assertEqual([m["username"] for m in r["members"]], ["alice"])
+        self.assertEqual([(s["username"], s["key"]) for s in r["log"]], [("alice", "postz"), ("alice", "singz")])
+        self.assertEqual(r["downloads"], {})
+        self.assertIsNone(r["trail"])
+
     def test_deleting_the_member_deletes_their_steps(self):
         self.step(self.a, "tab", "singz")
         self.a.delete()
