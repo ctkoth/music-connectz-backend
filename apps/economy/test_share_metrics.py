@@ -5,12 +5,13 @@ suggestions, and the rest of the read (where they are, what they aim at, the son
 An audit found a share made from the HISTORY thinner than one made from the live result, so the two
 are pinned to the same fields here."""
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from . import scoreshare
 from . import takescorez as T
-from .models import Post, ScoreShare, TakeScore
+from .models import Post, ScoreShare, TakeScore, Upload
 
 User = get_user_model()
 
@@ -103,6 +104,9 @@ class AMetricRichPost(TestCase):
         self.c.force_authenticate(self.u)
 
     def test_posting_a_take_puts_hook_feelz_and_tips_on_the_read_card(self):
+        up = Upload.objects.create(user=self.u, name="take.webm", size_bytes=10, content_type="audio/webm")
+        up.file.save("take.webm", ContentFile(b"x" * 10))
+        TakeScore.objects.filter(pk=self.take.pk).update(upload=up)
         r = self.c.post(f"/api/rapz/take/{self.take.pk}/post/", {"score": True, "feedback": True, "recording": False},
                         format="json")
         self.assertEqual(r.status_code, 201, r.content)

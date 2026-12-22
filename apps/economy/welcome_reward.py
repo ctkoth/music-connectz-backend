@@ -67,7 +67,8 @@ def on_rating(rater, item_id):
         if not str(item_id).startswith("post:"):
             return 0
         from .models import Post
-        post = Post.everything.select_related("author").get(pk=int(str(item_id).split(":")[1]))
+        # `objects`, never `everything`: the payment names the author, which would unmask an anonymous post.
+        post = Post.objects.select_related("author").get(pk=int(str(item_id).split(":")[1]))
         return _pay(rater, post.author, "you rated their post")
     except Exception:
         return 0

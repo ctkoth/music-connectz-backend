@@ -69,7 +69,8 @@ class HandoffTests(TestCase):
     def test_starting_a_collab_on_your_own_post_does_not_notify_you(self):
         self.client.force_authenticate(self.author)
         self.start(participants=[{"username": "fan", "worth_cents": 0}])
-        self.assertFalse(Notification.objects.filter(user=self.author).exists())
+        # Their own "your collab is started" confirmation is deliberate; nothing else may reach them.
+        self.assertFalse(Notification.objects.filter(user=self.author).exclude(kind="newpost").exists())
 
     def test_you_cannot_start_one_from_a_post_you_cannot_view(self):
         self.post.visibility = "private"

@@ -53,3 +53,11 @@ class WelcomeRewardTests(TestCase):
             wr.on_reply(u, self.a)
         from .models import Transaction
         self.assertEqual(Transaction.objects.filter(user=self.a, app_key="welcome").count(), wr.WEEKLY_MAX)
+
+    def test_rating_an_anonymous_post_pays_nothing_and_names_nobody(self):
+        from .models import Post, Transaction
+        hidden = Post.objects.create(author=self.n, title="x", anonymous=True)
+        self.assertEqual(wr.on_rating(self.a, f"post:{hidden.pk}"), 0)
+        self.assertFalse(Transaction.objects.filter(user=self.a, app_key="welcome").exists())
+        shown = Post.objects.create(author=self.n, title="y")
+        self.assertEqual(wr.on_rating(self.a, f"post:{shown.pk}"), wr.REWARD)

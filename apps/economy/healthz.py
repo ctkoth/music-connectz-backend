@@ -130,6 +130,11 @@ def board(user):
     }
 
 
+def has_conditions(user):
+    """Whether this member has added any condition, for their OWN profile checklist. A yes or no, never which."""
+    return HealthCondition.objects.filter(user=user).exists()
+
+
 class HealthZView(APIView):
     permission_classes = [IsAuthenticated]
 
