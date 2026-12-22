@@ -88,7 +88,37 @@ RANGE_PRESETS = [
     for key, label, emoji, tonic, bpm, insts, brief in _RANGES
 ]
 
-PRESETS = RAP_STYLE_PRESETS + RANGE_PRESETS
+# Regional combos: a set of instruments from one part of the world, with a groove that suits it. The instruments come
+# from the catalogue (instrument_catalog.py) and the tests hold each one to it. A combo is a starting point, not a
+# claim that the music is authentic: the parts are the nearest voices the .mid can carry, and the brief says so.
+_REGIONS = [
+    ("indian", "Indian", "🪕", "D minor", 96,
+     ["sitar", "bansuri", "harmonium", "bass", "drums"],
+     "A steady tabla-style pulse with the sitar leading and the bansuri answering in the gaps; keep the harmonium as a low drone under them."),
+    ("russian", "Russian", "🪗", "A minor", 112,
+     ["balalaika", "accordion", "domra", "bass", "drums"],
+     "A bright, driving pulse: the balalaika plays the tune, the accordion holds the chords, and the domra doubles the melody an octave up."),
+    ("asian", "Asian", "🎎", "D minor", 88,
+     ["koto", "shamisen", "shakuhachi", "bass", "drums"],
+     "Sparse and spacious: the koto plucks short phrases, the shamisen answers with a sharp pluck and the shakuhachi breathes between them."),
+    ("chinese", "Chinese", "🏮", "D minor", 84,
+     ["pipa", "erhu", "dizi", "bass", "drums"],
+     "The pipa carries the rhythm, the erhu sings the long line over it, and the dizi answers in the gaps with a bright, open tone."),
+    ("european", "European", "🎻", "C major", 100,
+     ["harpsichord", "violin", "cello", "recorder", "pad"],
+     "A chamber texture: the harpsichord carries the rhythm, the violin and cello share the line, the recorder answers, and the pad keeps the room warm."),
+    ("american", "American", "🪕", "G major", 108,
+     ["banjo", "sax_tenor", "trumpet", "bass", "drums"],
+     "A front-porch groove: the banjo drives the rhythm, the tenor sax and trumpet trade the melody, with a plain bass and drums underneath."),
+]
+REGION_PRESETS = [
+    _preset("By region", key, label, emoji, genre, insts, bpm, tonic, 8, brief,
+            f"A {label} combination. The parts are the nearest voices a MIDI file carries, so each one is an approximation of the instrument.")
+    for key, label, emoji, tonic, bpm, insts, brief in _REGIONS
+    for genre in [f"{label} fusion"]
+]
+
+PRESETS = RAP_STYLE_PRESETS + RANGE_PRESETS + REGION_PRESETS
 
 
 def presets_payload():
