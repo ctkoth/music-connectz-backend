@@ -225,11 +225,11 @@ class ThePriceAndTheGainAreStatedFirstTests(Base):
     def test_cost_carries_the_tier_room_from_the_server_not_the_client(self):
         d = self.c.get(COST).data
         self.assertEqual(d["limits"]["people"], 3)           # free tier
-        self.assertEqual(d["limits"]["char_limit"], 400)
+        self.assertEqual(d["limits"]["char_limit"], 1000)
         self.premium()
         d = self.c.get(COST).data
         self.assertEqual(d["limits"]["people"], 6)
-        self.assertEqual(d["limits"]["char_limit"], 1500)
+        self.assertEqual(d["limits"]["char_limit"], 3000)
 
     def test_an_entry_is_never_a_dead_end(self):
         d = self.write()
@@ -265,9 +265,9 @@ class TheRoomATierBuysTests(Base):
         self.assertEqual(d["dropped"]["people"][0]["name"], "nobody-here")
 
     def test_the_body_answers_to_the_tier_char_limit_not_a_column_width(self):
-        r = self.c.post(LIST, {"title": "long", "body": "x" * 401}, format="json")
+        r = self.c.post(LIST, {"title": "long", "body": "x" * 1001}, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.data["char_limit"], 400)
+        self.assertEqual(r.data["char_limit"], 1000)
         self.premium()
         self.assertEqual(self.c.post(LIST, {"title": "long", "body": "x" * 401},
                                      format="json").status_code, 201)

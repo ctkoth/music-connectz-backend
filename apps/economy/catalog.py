@@ -211,10 +211,10 @@ UNLIMITED_CHARS = 10 ** 9
 TIER_LIMITS = {
     TIER_FREE: {"char_limit": 1000, "upload_mb": 300, "storage_mb": 2048, "embeds_per_post": 5,
                 "widgets_open": 5, "custom_groups": 5, "soundcloud_import": 25, "profile_links": 25,
-                "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 5, "glow_colors": 5, "split_opens": 6, "album_songs": 12, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 1, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 3, "daw_pitch_runs": 6, "daw_undo_steps": 20, "coach_opus_monthly": 0, "parcel_templates": 5, "parcel_groups": 5, "journals": 5, "journal_templates": 5, "dock_apps": 5, "note_versions": 5, "note_folders": 5, "note_links": 5, "budget_goals": 5},
+                "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 5, "glow_colors": 5, "split_opens": 6, "album_songs": 12, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 1, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 3, "daw_pitch_runs": 6, "daw_undo_steps": 20, "coach_opus_monthly": 0, "parcel_templates": 5, "parcel_groups": 5, "journals": 3, "journal_templates": 3, "dock_apps": 5, "note_versions": 5, "note_folders": 5, "note_links": 5, "budget_goals": 3},
     TIER_PREMIUM: {"char_limit": 3000, "upload_mb": 1024, "storage_mb": 10240, "embeds_per_post": 10,
                    "widgets_open": 10, "custom_groups": 10, "soundcloud_import": 50, "profile_links": 100,
-                   "imagez_layers": 12, "imagez_fonts": 12, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 10, "glow_colors": 8, "split_opens": 12, "album_songs": 16, "bodiez_float": 12, "bodiez_autotrim": 12, "clean_modes": 2, "clean_dupe_runs": 12, "daw_pro_runs": 12, "daw_pitch_tenths": 6, "daw_pitch_runs": 12, "daw_undo_steps": 50, "coach_opus_monthly": 5, "parcel_templates": 10, "parcel_groups": 10, "journals": 10, "journal_templates": 10, "dock_apps": 10, "note_versions": 10, "note_folders": 10, "note_links": 10, "budget_goals": 10},
+                   "imagez_layers": 12, "imagez_fonts": 12, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 10, "glow_colors": 8, "split_opens": 12, "album_songs": 16, "bodiez_float": 12, "bodiez_autotrim": 12, "clean_modes": 2, "clean_dupe_runs": 12, "daw_pro_runs": 12, "daw_pitch_tenths": 6, "daw_pitch_runs": 12, "daw_undo_steps": 50, "coach_opus_monthly": 5, "parcel_templates": 10, "parcel_groups": 10, "journals": 6, "journal_templates": 6, "dock_apps": 10, "note_versions": 10, "note_folders": 10, "note_links": 10, "budget_goals": 6},
     # StatZ writes without a character cap (Corey's call). It was 5,000 for a
     # day; nothing was lost either way, since the cap is applied on write.
     #
@@ -235,7 +235,7 @@ TIER_LIMITS = {
     #   glow_colors None       the palette has 12 colours; a fixed 12 would lock a 13th colour added later.
     TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 20,
                  "widgets_open": 20, "custom_groups": 20, "soundcloud_import": None, "profile_links": None,
-                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": 12, "parcel_templates": 20, "parcel_groups": 20, "journals": 20, "journal_templates": 20, "dock_apps": 20, "note_versions": 20, "note_folders": 20, "note_links": 20, "budget_goals": 20},
+                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": 12, "parcel_templates": 20, "parcel_groups": 20, "journals": 12, "journal_templates": 12, "dock_apps": 20, "note_versions": 20, "note_folders": 20, "note_links": 20, "budget_goals": 12},
     # Owner god-mode: effectively unlimited.
     TIER_DEBUG: {"char_limit": UNLIMITED_CHARS, "upload_mb": 1048576, "storage_mb": 10485760, "embeds_per_post": 999,
                  "widgets_open": 999, "custom_groups": 999, "soundcloud_import": None, "profile_links": 999,
@@ -583,9 +583,9 @@ JOURNAL_LIMITS = {
     # number only ever refuses a NEW tag, person, attachment or entry.
     # Raised (Dec 2026, while the platform is small and comfort matters more than scarcity): 5 / 10 / 20. A number only
     # ever refuses a NEW tag, person, attachment or entry, so nothing a member holds is touched.
-    TIER_FREE: {"attachments": 5, "tags": 5, "people": 5, "per_day": 5},
-    TIER_PREMIUM: {"attachments": 10, "tags": 10, "people": 10, "per_day": 10},
-    TIER_STATZ: {"attachments": 20, "tags": 20, "people": 20, "per_day": 20},
+    TIER_FREE: {"attachments": 3, "tags": 3, "people": 3, "per_day": 3},
+    TIER_PREMIUM: {"attachments": 6, "tags": 6, "people": 6, "per_day": 6},
+    TIER_STATZ: {"attachments": 12, "tags": 12, "people": 12, "per_day": 12},
     # The owner keeps the old generous numbers where they were above 12; attachments follow the engine's bound.
     TIER_DEBUG: {"attachments": 12, "tags": 60, "people": 30, "per_day": 500},
 }

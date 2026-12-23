@@ -127,9 +127,9 @@ class TemplateTests(Base):
         self.assertEqual(self.c.post(TEMPLATES, {"name": "", "body": "x"}, format="json").status_code, 400)
 
     def test_the_body_answers_to_the_tiers_character_limit(self):
-        r = self.make("Long", body="x" * 401)
+        r = self.make("Long", body="x" * 1001)
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.data["char_limit"], 400)
+        self.assertEqual(r.data["char_limit"], 1000)
         self.tier(TIER_STATZ)
         self.assertEqual(self.make("Long", body="x" * 5000).status_code, 201)
 
