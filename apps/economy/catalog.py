@@ -209,12 +209,12 @@ UNLIMITED_CHARS = 10 ** 9
 # Free 3, Premium 6, StatZ 12. The finder is open on every plan; the tier says how OFTEN. A scan counts once it has
 # finished (a cancelled or failed one costs nothing), and `cleandupes.py` serves the number before the button is pressed.
 TIER_LIMITS = {
-    TIER_FREE: {"char_limit": 1000, "upload_mb": 300, "storage_mb": 2048, "embeds_per_post": 5,
-                "widgets_open": 5, "custom_groups": 5, "soundcloud_import": 25, "profile_links": 25,
-                "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 5, "glow_colors": 5, "split_opens": 6, "album_songs": 12, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 1, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 3, "daw_pitch_runs": 6, "daw_undo_steps": 20, "coach_opus_monthly": 0, "parcel_templates": 5, "parcel_groups": 5, "journals": 3, "journal_templates": 3, "dock_apps": 5, "note_versions": 5, "note_folders": 5, "note_links": 5, "budget_goals": 3},
-    TIER_PREMIUM: {"char_limit": 3000, "upload_mb": 1024, "storage_mb": 10240, "embeds_per_post": 10,
-                   "widgets_open": 10, "custom_groups": 10, "soundcloud_import": 50, "profile_links": 100,
-                   "imagez_layers": 12, "imagez_fonts": 12, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 10, "glow_colors": 8, "split_opens": 12, "album_songs": 16, "bodiez_float": 12, "bodiez_autotrim": 12, "clean_modes": 2, "clean_dupe_runs": 12, "daw_pro_runs": 12, "daw_pitch_tenths": 6, "daw_pitch_runs": 12, "daw_undo_steps": 50, "coach_opus_monthly": 5, "parcel_templates": 10, "parcel_groups": 10, "journals": 6, "journal_templates": 6, "dock_apps": 10, "note_versions": 10, "note_folders": 10, "note_links": 10, "budget_goals": 6},
+    TIER_FREE: {"char_limit": 1000, "upload_mb": 300, "storage_mb": 2048, "embeds_per_post": 3,
+                "widgets_open": 3, "custom_groups": 3, "soundcloud_import": 10, "profile_links": 25,
+                "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 5, "glow_colors": 5, "split_opens": 6, "album_songs": 12, "bodiez_float": 3, "bodiez_autotrim": 3, "clean_modes": 1, "clean_dupe_runs": 3, "daw_pro_runs": 3, "daw_pitch_tenths": 3, "daw_pitch_runs": 3, "daw_undo_steps": 20, "coach_opus_monthly": 0, "parcel_templates": 3, "parcel_groups": 3, "journals": 3, "journal_templates": 3, "dock_apps": 5, "note_versions": 3, "note_folders": 3, "note_links": 3, "budget_goals": 3},
+    TIER_PREMIUM: {"char_limit": 3000, "upload_mb": 1024, "storage_mb": 10240, "embeds_per_post": 6,
+                   "widgets_open": 6, "custom_groups": 6, "soundcloud_import": 25, "profile_links": 100,
+                   "imagez_layers": 12, "imagez_fonts": 12, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 10, "glow_colors": 8, "split_opens": 12, "album_songs": 16, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 2, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 6, "daw_pitch_runs": 6, "daw_undo_steps": 50, "coach_opus_monthly": 5, "parcel_templates": 6, "parcel_groups": 6, "journals": 6, "journal_templates": 6, "dock_apps": 10, "note_versions": 6, "note_folders": 6, "note_links": 6, "budget_goals": 6},
     # StatZ writes without a character cap (Corey's call). It was 5,000 for a
     # day; nothing was lost either way, since the cap is applied on write.
     #
@@ -233,9 +233,9 @@ TIER_LIMITS = {
     #   anime_shots None       a MovieZ scene is about sixty shots; twelve would be 96 seconds.
     #   clean_modes None       there are three ways to choose; 12 would be a false number.
     #   glow_colors None       the palette has 12 colours; a fixed 12 would lock a 13th colour added later.
-    TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 20,
-                 "widgets_open": 20, "custom_groups": 20, "soundcloud_import": None, "profile_links": None,
-                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": 12, "parcel_templates": 20, "parcel_groups": 20, "journals": 12, "journal_templates": 12, "dock_apps": 20, "note_versions": 20, "note_folders": 20, "note_links": 20, "budget_goals": 12},
+    TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 12,
+                 "widgets_open": 12, "custom_groups": 12, "soundcloud_import": None, "profile_links": None,
+                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": 12, "parcel_templates": 12, "parcel_groups": 12, "journals": 12, "journal_templates": 12, "dock_apps": 20, "note_versions": 12, "note_folders": 12, "note_links": 12, "budget_goals": 12},
     # Owner god-mode: effectively unlimited.
     TIER_DEBUG: {"char_limit": UNLIMITED_CHARS, "upload_mb": 1048576, "storage_mb": 10485760, "embeds_per_post": 999,
                  "widgets_open": 999, "custom_groups": 999, "soundcloud_import": None, "profile_links": 999,

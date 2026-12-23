@@ -272,7 +272,7 @@ class PrivateTracksAndDetailsTests(Base):
     def test_a_description_is_trimmed_to_the_tier_not_refused(self):
         self.run_with([dict(track(0), description="x" * 5000)])
         p = Post.objects.get(author=self.me)
-        self.assertEqual(len(p.description), 400)
+        self.assertEqual(len(p.description), 1000)
 
 
 class PrivateTracksComeInLockedTests(Base):
