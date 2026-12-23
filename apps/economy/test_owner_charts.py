@@ -64,6 +64,7 @@ class SharedChartsTests(TestCase):
         self.assertIsNone(self.read()["apps"][0]["tiers"])
 
     def test_only_the_owner_is_offered_the_setting(self):
-        from .visibility import settings_for
-        has = lambda u: "platform_charts" in {r["field"] for r in settings_for(profile_for(u))}
+        def has(u):
+            c = APIClient(); c.force_authenticate(u)
+            return "platform_charts" in {r["field"] for r in c.get("/api/auth/me/").data["visibility"]}
         self.assertTrue(has(self.owner)); self.assertFalse(has(self.who[0]))

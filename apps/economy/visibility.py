@@ -257,15 +257,17 @@ def can_see(p, field, viewer, audience=None):
     return False
 
 
-def settings_for(p):
+def settings_for(p, owner=False):
     """Every field with its current level — for the screen that sets them.
 
     All of them, always, including the ones left at their default: a member can
     only check what they are exposing by seeing the whole list, which is the
     same reason the ZodiacZ panel publishes all twenty-four bonuses.
+
+    `owner` adds the platform owner's own field. The caller says so, because it already holds the user and this must not query.
     """
     return [{"field": f, "level": level_for(p, f), "default": [DEFAULTS[f]]}
-            for f in sorted(DEFAULTS) if f != "platform_charts" or p.user.is_staff or p.user.is_superuser]
+            for f in sorted(DEFAULTS) if owner or f != "platform_charts"]
 
 
 # Card keys that are DERIVED from a field rather than being it. `sign_cn` is

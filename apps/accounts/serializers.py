@@ -149,7 +149,7 @@ class PublicUserSerializer(serializers.ModelSerializer):
     def get_visibility(self, obj):
         from apps.economy.visibility import settings_for
 
-        return settings_for(self._economy(obj, "profile"))
+        return settings_for(self._economy(obj, "profile"), owner=obj.is_staff or obj.is_superuser)
 
 
 class RegisterSerializer(serializers.Serializer):
