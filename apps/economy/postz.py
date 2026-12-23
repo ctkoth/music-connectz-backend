@@ -701,6 +701,11 @@ def create_post(user, d, keep_skills=()):
     )
     if is_submission:
         record_submission(user)
+    # Followers who switched new posts on hear about it. Public and not anonymous only:
+    # a private or restricted post, or an anonymous one, is never announced.
+    if vis == "public" and not anonymous:
+        from .follow_notify import fan_out
+        fan_out(user, "newpost", f"@{user.username} posted '{title[:60]}'", item_id=f"post:{p.id}")
 
     # ZodiacZ. Four signs are nudged at something a post can be, so they are
     # decided here where the post's shape is already known rather than by four

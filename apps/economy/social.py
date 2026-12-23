@@ -1191,6 +1191,8 @@ class SocialView(APIView):
                 Reaction.objects.update_or_create(user=request.user, item_id=item, defaults={"value": value})
                 if value == 1:
                     self._notify_target(item, "like", f"@{request.user.username} liked your post 👍", request.user)
+                    from .follow_notify import fan_out
+                    fan_out(request.user, "like", f"@{request.user.username} liked a post 👍", item_id=item)
         elif action == "comment":
             # Was hardcoded [:500], which silently cut a Premium member's 1,500
             # characters and refused a StatZ member the unlimited they paid for.
@@ -1242,6 +1244,8 @@ class SocialView(APIView):
             got = promoz.on_action_result(request.user, item, "comment", client_ip(request) or "", len(body), body, made.pk)
             promo_paid, promo_held, promo_why = got["paid"], got["held"], got["why"]
             self._notify_target(item, "comment", f"@{request.user.username} commented on your post 💬", request.user)
+            from .follow_notify import fan_out
+            fan_out(request.user, "comment", f"@{request.user.username} commented 💬", item_id=item)
         elif action == "rate":
             try:
                 score = int((request.data or {}).get("score", 0))
@@ -1259,6 +1263,8 @@ class SocialView(APIView):
                 existing = ItemRating.objects.filter(user=request.user, item_id=item).first()
                 if existing is None:
                     ItemRating.objects.create(user=request.user, item_id=item, score=score, reason=reason)
+                    from .follow_notify import fan_out
+                    fan_out(request.user, "rate", f"@{request.user.username} rated {score}/10", item_id=item)
                     try:
                         from .welcome_reward import on_rating
                         on_rating(request.user, item)
@@ -1579,7 +1585,7 @@ class FollowView(APIView):
             return Response({"detail": "unknown user"}, status=status.HTTP_404_NOT_FOUND)
         return Response({"username": target.username, **follow_counts(target),
                          "relationship": relationship(request.user, target),
-                         **self._follow_quote(request.user, target)})
+                         **self._follow_quote(request.user, target), **_hear_about(request.user, target)})
 
     def post(self, request):
         username = str((request.data or {}).get("username", "")).strip()
@@ -1591,6 +1597,14 @@ class FollowView(APIView):
             return Response({"detail": "can't follow yourself"}, status=status.HTTP_400_BAD_REQUEST)
         if action == "unfollow":
             Follow.objects.filter(follower=request.user, following=target).delete()
+        elif action == "notify":
+            # What this follower hears about this person. Only a current follow carries it.
+            from .follow_notify import clean_kinds
+            updated = Follow.objects.filter(follower=request.user, following=target).update(
+                notify_kinds=clean_kinds((request.data or {}).get("kinds")))
+            if not updated:
+                return Response({"detail": "Follow them first, then choose what you hear about them."},
+                                status=status.HTTP_400_BAD_REQUEST)
         else:
             if target.id in blocked_user_ids(request.user):
                 return Response({"detail": "You've blocked this user (or they blocked you)."}, status=status.HTTP_403_FORBIDDEN)
@@ -1610,7 +1624,15 @@ class FollowView(APIView):
                 notify(target, "follow",
                        f"@{request.user.username} {'is now your friend 🤝' if mutual else 'followed you'}",
                        actor=request.user, item_id=f"profile:{request.user.username}")
-        return Response({"username": target.username, **follow_counts(target), "relationship": relationship(request.user, target)})
+        return Response({"username": target.username, **follow_counts(target), "relationship": relationship(request.user, target),
+                         **_hear_about(request.user, target)})
+
+
+def _hear_about(me, target):
+    """What `me` hears about `target`, and the switches on offer. Empty kinds when not following."""
+    from .follow_notify import options
+    f = Follow.objects.filter(follower=me, following=target).first()
+    return {"notify_kinds": list(f.notify_kinds) if f else [], "notify_options": options()}
 
 
 # Coordinates are kept to two decimals: about a kilometre. Distance is the only thing anyone
