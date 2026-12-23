@@ -98,6 +98,9 @@ DEFAULTS = {
     # shopping list for a burglar, and the inventory itself is already public.
     "inventory_value": MEMBER,
 
+    # The platform owner's usage charts (owner_charts.py): app opens, downloads and purchases as totals. Offered to the owner only.
+    "platform_charts": PRIVATE,
+
     # Served to nobody but the member today. `birthday` is the date itself —
     # `age` above is the band, and they are separate fields on purpose, because
     # "people may know roughly how old I am" and "people may know the day I was
@@ -254,15 +257,17 @@ def can_see(p, field, viewer, audience=None):
     return False
 
 
-def settings_for(p):
+def settings_for(p, owner=False):
     """Every field with its current level — for the screen that sets them.
 
     All of them, always, including the ones left at their default: a member can
     only check what they are exposing by seeing the whole list, which is the
     same reason the ZodiacZ panel publishes all twenty-four bonuses.
+
+    `owner` adds the platform owner's own field. The caller says so, because it already holds the user and this must not query.
     """
     return [{"field": f, "level": level_for(p, f), "default": [DEFAULTS[f]]}
-            for f in sorted(DEFAULTS)]
+            for f in sorted(DEFAULTS) if owner or f != "platform_charts"]
 
 
 # Card keys that are DERIVED from a field rather than being it. `sign_cn` is
@@ -274,6 +279,7 @@ _DERIVED = {
     "sign_cn": "sign",
     "personality_axes": "personality",
     "real_name": "first_name",
+    "song_credits": "coach_best",
 }
 
 

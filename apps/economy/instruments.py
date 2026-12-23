@@ -53,6 +53,12 @@ _BOWED = {"intonation": "Intonation 🎯", "tone": "Tone 🌈", "bowing": "Bowin
 # (not the opt-in MIX_SCORE block every other coach offers, which would score it twice).
 _PRODUCE = {"groove": "Groove 🕺", "sounds": "Sounds 🎛️", "arrangement": "Arrangement 🏗️",
             "harmony": "Harmony & Melody 🎼", "mix": "Mix 🎚️"}
+# SongZ: a finished song, heard the way somebody who has never heard of the artist would hear it. Each of
+# these is something a listener does with a song, and none can be raised by filling in a form. The hook is not
+# one of them because HookZ already counts in every coach's overall and would be scored twice, and Mainstream
+# Appeal is not one because a niche song that wins its own crowd over is marketable.
+_SONG = {"opening": "Opening ⏩", "replay": "Replay 🔁", "identity": "Identity 🪪",
+         "clip": "Clip Moment 🎬", "finish": "Release Ready 📀"}
 # Winds and brass. Breath is a dimension here because it is what the instrument IS:
 # unlike a drummer, a flute player's air is the thing being played. That also makes
 # the recovery-first rule (takescorez.STRAIN_DIMENSIONS) apply to them, and BreathZ
@@ -86,6 +92,12 @@ _PRODUCE_CAVEAT = ("Groove, sounds, arrangement, harmony and mix are what one be
                    "judged on what can be heard, never on how many tracks or plugins it took. "
                    + _HISTORY_CAVEAT + " Song 🎶 scores the SONG itself — the hook, whether it holds you, as a listener "
                    "hears it — as its own separate number; neither may move the other.")
+
+_SONG_CAVEAT = ("Opening, replay, identity, clip moment and release ready are what one finished song can show — "
+                "how ready it is to win over the listeners it is made for. It is the coach's read as a listener, "
+                "not a prediction of streams or virality: nobody can score those from a file. "
+                + _HISTORY_CAVEAT + " Song 🎶 scores the SONG itself, how much it connects, as its own separate number; "
+                "neither may move the other.")
 
 INSTRUMENTS = {
     "singz": {
@@ -147,6 +159,15 @@ INSTRUMENTS = {
         "production": True,
         "scores": _PRODUCE, "range_label": None, "ranges": [], "style_label": None, "styles": [],
         "caveat": _PRODUCE_CAVEAT,
+    },
+    # SongZ: the marketability coach. The member sends one finished song and it is heard as a release.
+    # `whole_song: True` is read by prompt_for (the recording is part of the work), by rates_mix (Release
+    # Ready already judges it) and by scorecard.build (the What if).
+    "songz": {
+        "label": "SongZ", "performer": "artist", "coach": "marketability coach",
+        "whole_song": True, "lyrics": True,
+        "scores": _SONG, "range_label": None, "ranges": [], "style_label": None, "styles": [],
+        "caveat": _SONG_CAVEAT,
     },
     **{key: {
         "label": label, "performer": performer, "coach": f"{noun} coach",
@@ -325,7 +346,8 @@ def rates_mix(app_key):
     cannot be listened to as a recording. It exists so the caller reads the
     same shape for both toggles.
     """
-    return not profile_for_app(app_key).get("production")
+    p = profile_for_app(app_key)
+    return not (p.get("production") or p.get("whole_song"))
 
 
 def profile_for_app(app_key):
@@ -354,7 +376,7 @@ def scores_for(app_key, *, lyrics=False, mix=False, extras=()):
 
 
 def prompt_for(app_key, genre, target, difficulty, style=None, lyrics=False, mix=False,
-               listeners=None, extras=()):
+               listeners=None, extras=(), artists=()):
     """The coaching prompt, in this instrument's own terms."""
     p = profile_for_app(app_key)
     lyrics = bool(lyrics) and rates_lyrics(app_key)
@@ -537,9 +559,38 @@ Cents_off: negative = flat, positive = sharp. If pitch is 70+, return []."""
         if listeners else "")
 
     produces = bool(p.get("production"))
-    what_heard = ("one finished beat or instrumental from a member training in " + p["label"]
+    whole_song = bool(p.get("whole_song"))
+    what_heard = ("one finished song from a member who wants to know how ready it is to reach listeners"
+                  if whole_song else "one finished beat or instrumental from a member training in " + p["label"]
                   if produces else f"one recorded take from a member training in {p['label']}")
     perf_rule = (
+        """Score the SONG AS A RELEASE: how ready it is to win over the listeners it is made \
+for. Wherever this prompt says take or performance, read it as this song. Listen like \
+somebody who has never heard of this artist and can skip at any second.
+- "opening": the first 10-15 seconds. Is there a reason to stay, and does the song show \
+what it is quickly? A slow intro that earns its time is not a fault; an empty one is.
+- "replay": would you play it again? Judge how the song develops and pays off, and name \
+the moment attention drops if there is one. Not the hook itself: that is "hook_score".
+- "identity": what makes this recognisably THIS artist - a voice, a sound, a point of \
+view, a line. A competent song that could be by anybody scores low here.
+- "clip": the single best 10-20 seconds to post as a short video. Give its start time in \
+its "score_notes" why. Would it make sense and land on somebody with no context?
+- "finish": would the recording sit beside released songs in its own lane without \
+sounding unfinished? Judge what you hear, never the gear or the budget, and never mark \
+down a raw sound that is right for the style.
+
+MARKETABLE IS NOT MAINSTREAM. Judge the song against the audience for ITS genre. A niche \
+or experimental song that would grip its own crowd scores high, and a generic song in a \
+popular genre does not get credit for the genre's size. Never score the artist's looks, \
+age, following, accent, language, opinions or subject matter, and never guess who they are.
+
+NEVER PREDICT. Do not say it will or won't go viral, chart, get streams, get playlisted \
+or make money, and give no odds. You cannot hear those. Say what a listener would do \
+and why.
+
+Name the strengths as reasons a listener stays. Make each fix one change to THIS song \
+that could be made before release: a cut, a move, a rewrite, a re-record or a mix move."""
+        if whole_song else
         """Score the PRODUCTION as a record. For a producer the recording IS the work: \
 the groove, the sound choices, the arrangement, the harmony and the mix are all theirs, \
 so judge them. What may NOT pull a score down is the member's gear, the format of the \
@@ -553,6 +604,12 @@ mixing, a backing track that is too loud — none of that is their singing, \
 playing or writing, and none of it may pull a score down. If the recording \
 genuinely gets in the way of hearing something, say so in the fixes and don't \
 score that dimension harshly for it.""" + mix_caveat)
+    lineup_ask = lineup_field = ""
+    if whole_song:
+        from .songparts import json_field, prompt_block
+        from . import songmarket
+        lineup_ask = prompt_block(artists) + "\n\n" + songmarket.ASK + "\n\n"
+        lineup_field = json_field() + songmarket.json_field()
     return f"""You are the Music ConnectZ {p['coach']}. You are listening to {what_heard}.
 
 Their context:
@@ -697,9 +754,9 @@ Delivery is the biggest lever on FEELZ, so when you give tips lead with delivery
 
 "practice" is up to three exercises, one for each of your fixes, worst first: what to do, why it fixes THAT problem in THIS take, and how to run it. Specific to what you heard - never generic advice. Every drill must be physically possible for one person in one session and must not contradict itself: never "full volume" with "whisper", never "voice off" with "rap" or "sing", never two tempos or two settings for the same step. Rate each drill's "sense" 0-100 - how clearly a member could follow it exactly as written and how directly it targets the problem - and leave out any you would rate under 90.
 
-Return ONLY valid JSON, no markdown fence, in exactly this shape:
+{lineup_ask}Return ONLY valid JSON, no markdown fence, in exactly this shape:
 {{
-  "unscorable": <null, or a short sentence: what you heard, and what to send instead>,
+  "unscorable": <null, or a short sentence: what you heard, and what to send instead>,{lineup_field}
   "score": <overall 1-10 integer, or null if unscorable>,
   "scores": {{{shape}}},
   "score_notes": {{"<every key you scored above>": {{"why": "<what in THIS take earned that number, naming the moment if you can>", "tip": "<one concrete change that would raise it on the next take>"}}}},

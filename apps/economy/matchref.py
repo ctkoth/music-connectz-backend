@@ -308,6 +308,15 @@ WRITING_BY_APP["producez"] = {
     "structure": {"label": "Structure 🏗️", "what": "sections and bar counts: intro, verse, hook, drop, outro"},
     "transitions": {"label": "Transitions ➡️", "what": "risers, fills, drops and mutes that carry one section into the next"},
 }
+# SongZ: how the song is built to be remembered and carried on. Its opening, replay and identity are scored as
+# its own dimensions, so they are not repeated here.
+WRITING_BY_APP["songz"] = {
+    "hook": {"label": "Hook 🪝", "what": "the line or melody somebody would sing back after one listen"},
+    "melody": {"label": "Melody 🎶", "what": "contour, repetition and how singable the topline is"},
+    "structure": {"label": "Structure 🏗️", "what": "how soon the hook arrives, section lengths, and what earns the last minute"},
+    "contrast": {"label": "Contrast 🌗", "what": "the lift between sections: energy, density, register"},
+    "concept": {"label": "Concept 💡", "what": "the one idea the song is about, and whether a stranger could say it back"},
+}
 # Winds and brass play a lead line, so their writing is the line itself: what it plays against the chords,
 # when it answers or lays out, and the breath between phrases. One set for the four, worded for a horn.
 _WINDS_WRITING = {

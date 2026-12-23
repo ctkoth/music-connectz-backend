@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from . import opusincluded
+from .catalog import limits_for
 from .models import DawProUse, Membership, TakeScore, membership_for
 
 U = get_user_model()
@@ -37,7 +38,7 @@ class PlanMonthTests(TestCase):
         self.assertEqual(d["takes"]["recap_ready"], ["singz"])         # three takes make a month; one does not
         self.assertEqual((d["pro_tools"]["edits"], d["pro_tools"]["pitch"]), (1, 1))
         self.assertEqual((d["opus"]["used"], d["opus"]["limit"]), (1, 5))
-        self.assertEqual(d["storage"]["limit_mb"], 5120)
+        self.assertEqual(d["storage"]["limit_mb"], limits_for("premium")["storage_mb"])
 
     def test_it_is_the_members_own_and_needs_a_login(self):
         c, u = member(); take(u)

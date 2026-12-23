@@ -27,13 +27,15 @@ from .models import PartCredit, blocked_user_ids, may_contact, notify
 User = get_user_model()
 
 APPS = {"dawz": "DAW session", "videoz": "Video project", "imagez": "Picture", "mangaz": "Manga page", "post": "Post",
-        "collabz": "Collab", "battlez": "Battle entry", "other": "Other work"}
-ROLES = {"made": "made it", "played": "played it", "wrote": "wrote it", "produced": "produced it", "mixed": "mixed it", "sang": "sang it"}
+        "collabz": "Collab", "battlez": "Battle entry", "songz": "SongZ song", "other": "Other work"}
+ROLES = {"made": "made it", "played": "played it", "wrote": "wrote it", "produced": "produced it", "mixed": "mixed it", "sang": "sang it",
+         "rapped": "rapped it"}
 MAX_PER_PART = 8
 MAX_WAITING = 40          # credits one member has out that nobody has answered
 MAX_PER_DAY = 40
 NOTE = ("Naming somebody says who made a part; it is their answer that confirms it. A credit changes no rating, royalty or price. "
         "Collabs and battles use only the confirmed ones.")
+SONG_NOTE = " Confirm it and that part's score shows on your ProfileZ."
 CANT = "That member can't be credited on this part."
 
 
@@ -60,52 +62,66 @@ class PartCreditsView(APIView):
 
     def get(self, request):
         base = PartCredit.objects.filter(credited=request.user).select_related("owner", "credited")
+        from .songcredits import with_scores
         return Response({
-            "waiting": [credit_dict(c, request.user) for c in base.filter(status="pending")[:50]],
-            "accepted": [credit_dict(c, request.user) for c in base.filter(status="accepted")[:50]],
+            "waiting": with_scores(credit_dict(c, request.user) for c in base.filter(status="pending")[:50]),
+            "accepted": with_scores(credit_dict(c, request.user) for c in base.filter(status="accepted")[:50]),
             "roles": ROLES, "apps": APPS, "note": NOTE, "max_per_part": MAX_PER_PART,
         })
 
     def post(self, request):
-        d = request.data
-        app = str(d.get("app") or "dawz")
-        work, part = _clean(d.get("work") or d.get("session"), 60), _clean(d.get("part"), 60)
-        role = str(d.get("role") or "made")
-        who = _clean(d.get("username"), 150).lstrip("@")
-        if app not in APPS:
-            return Response({"detail": "That kind of work can't carry credits."}, status=status.HTTP_400_BAD_REQUEST)
-        if not work or not part:
-            return Response({"detail": "Say which work and part."}, status=status.HTTP_400_BAD_REQUEST)
-        if role not in ROLES:
-            return Response({"detail": "Pick what they did from the list."}, status=status.HTTP_400_BAD_REQUEST)
-        target = User.objects.filter(username__iexact=who).first() if who else None
-        if not target:
-            return Response({"detail": "No member has that username."}, status=status.HTTP_404_NOT_FOUND)
-        if target.id == request.user.id:
-            return Response({"detail": "You made it, so there is nothing to confirm. Label it with somebody else's name."}, status=status.HTTP_400_BAD_REQUEST)
-        if target.id in blocked_user_ids(request.user) or not may_contact(request.user, target):
-            return Response({"detail": CANT}, status=status.HTTP_403_FORBIDDEN)
-        with transaction.atomic():
-            mine = PartCredit.objects.filter(owner=request.user)
-            existing = mine.filter(app=app, work=work, part=part, credited=target).first()
-            if existing:
-                if existing.role != role or existing.part_name != _clean(d.get("part_name"), 80):
-                    existing.role, existing.part_name = role, _clean(d.get("part_name"), 80) or existing.part_name
-                    existing.save(update_fields=["role", "part_name"])
-                return Response({"credit": credit_dict(existing, request.user), "created": False})
-            if mine.filter(app=app, work=work, part=part).count() >= MAX_PER_PART:
-                return Response({"detail": f"A part can name at most {MAX_PER_PART} members."}, status=status.HTTP_400_BAD_REQUEST)
-            if mine.filter(status="pending").count() >= MAX_WAITING:
-                return Response({"detail": f"{MAX_WAITING} credits are still waiting on an answer. Remove some, or wait for them."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-            if mine.filter(created_at__gte=timezone.now() - timedelta(hours=24)).count() >= MAX_PER_DAY:
-                return Response({"detail": "That's the most credits to send in a day. It opens up again tomorrow."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-            c = PartCredit.objects.create(owner=request.user, credited=target, app=app, work=work, part=part, part_name=_clean(d.get("part_name"), 80), role=role)
-        try:
-            label = c.part_name or "a part"
-            notify(target, "system", f"@{request.user.username} says you {ROLES[role].replace(' it', '')} \"{label}\" ({APPS[app].lower()}). Confirm or decline it in Music ConnectZ.", actor=request.user)
-        except Exception:
-            pass     # a notification must never undo a credit
-        return Response({"credit": credit_dict(c, request.user), "created": True}, status=status.HTTP_201_CREATED)
+        return make_credit(request.user, request.data)
+
+
+def make_credit(owner, d):
+    """Name a member on a part of the owner's work. Returns the Response, so a screen and the song report say the same things."""
+    app = str(d.get("app") or "dawz")
+    work, part = _clean(d.get("work") or d.get("session"), 60), _clean(d.get("part"), 60)
+    role = str(d.get("role") or "made")
+    who = _clean(d.get("username"), 150).lstrip("@")
+    if app not in APPS:
+        return Response({"detail": "That kind of work can't carry credits."}, status=status.HTTP_400_BAD_REQUEST)
+    if not work or not part:
+        return Response({"detail": "Say which work and part."}, status=status.HTTP_400_BAD_REQUEST)
+    if app == "songz":
+        # A song's parts are ours, not the client's string, and a confirmed one shows a score: it must be a real part of the owner's own song.
+        from .songcredits import ROLE, name_me, part_of
+        found = part_of(owner, work, part)
+        if found is None:
+            return Response({"detail": "That part isn't on one of your songs."}, status=status.HTTP_404_NOT_FOUND)
+        role, d = ROLE.get(found[1]["app_key"], "played"), {**d, "part_name": found[1]["job"]}
+        if who.lower() == owner.username.lower():
+            return Response({"credit": None, "me": name_me(owner, *found)})      # your own part needs nobody's answer
+    if role not in ROLES:
+        return Response({"detail": "Pick what they did from the list."}, status=status.HTTP_400_BAD_REQUEST)
+    target = User.objects.filter(username__iexact=who).first() if who else None
+    if not target:
+        return Response({"detail": "No member has that username."}, status=status.HTTP_404_NOT_FOUND)
+    if target.id == owner.id:
+        return Response({"detail": "You made it, so there is nothing to confirm. Label it with somebody else's name."}, status=status.HTTP_400_BAD_REQUEST)
+    if target.id in blocked_user_ids(owner) or not may_contact(owner, target):
+        return Response({"detail": CANT}, status=status.HTTP_403_FORBIDDEN)
+    with transaction.atomic():
+        mine = PartCredit.objects.filter(owner=owner)
+        existing = mine.filter(app=app, work=work, part=part, credited=target).first()
+        if existing:
+            if existing.role != role or existing.part_name != _clean(d.get("part_name"), 80):
+                existing.role, existing.part_name = role, _clean(d.get("part_name"), 80) or existing.part_name
+                existing.save(update_fields=["role", "part_name"])
+            return Response({"credit": credit_dict(existing, owner), "created": False})
+        if mine.filter(app=app, work=work, part=part).count() >= MAX_PER_PART:
+            return Response({"detail": f"A part can name at most {MAX_PER_PART} members."}, status=status.HTTP_400_BAD_REQUEST)
+        if mine.filter(status="pending").count() >= MAX_WAITING:
+            return Response({"detail": f"{MAX_WAITING} credits are still waiting on an answer. Remove some, or wait for them."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        if mine.filter(created_at__gte=timezone.now() - timedelta(hours=24)).count() >= MAX_PER_DAY:
+            return Response({"detail": "That's the most credits to send in a day. It opens up again tomorrow."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        c = PartCredit.objects.create(owner=owner, credited=target, app=app, work=work, part=part, part_name=_clean(d.get("part_name"), 80), role=role)
+    try:
+        label = c.part_name or "a part"
+        notify(target, "system", f"@{owner.username} says you {ROLES[role].replace(' it', '')} \"{label}\" ({APPS[app].lower()}). Confirm or decline it in Music ConnectZ.{SONG_NOTE if app == 'songz' else ''}", actor=owner)
+    except Exception:
+        pass     # a notification must never undo a credit
+    return Response({"credit": credit_dict(c, owner), "created": True}, status=status.HTTP_201_CREATED)
 
 
 class PartCreditWorkView(APIView):

@@ -98,6 +98,8 @@ class Membership(models.Model):
     # A tier bought with 🍥 runs to a date and is not billed again. Null means "not a 🍥 period": a card
     # subscription, a lifetime seat, or Free. `membership_for` puts the member back on Free once it passes.
     tier_until = models.DateTimeField(null=True, blank=True, db_index=True)
+    # When this member's one song-report offer ends (songoffer.py). Null means it never started; it starts once, ever.
+    report_offer_ends = models.DateTimeField(null=True, blank=True)
 
     @property
     def dev_tax_rate(self):
@@ -452,6 +454,9 @@ class StripeSubscription(models.Model):
     stripe_subscription_id = models.CharField(max_length=255, unique=True)
     stripe_customer_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
     kind = models.CharField(max_length=24, blank=True, default="")
+    # What the first payment was and for how long, off the checkout itself. Null on rows from before Dec 2026: not known, not free.
+    amount_cents = models.PositiveIntegerField(null=True, blank=True)
+    plan = models.CharField(max_length=8, blank=True, default="")      # month | year
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -2057,8 +2062,7 @@ BATTLE_RATING_THRESHOLD = 5
 # and what the author pays for must never change what counts as good enough.
 COLLAB_RATING_THRESHOLD = 7.0
 
-# Scored or creator submissions a day: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026: the tier numbers, everywhere;
-# it was 5 / 15 / 50). It refuses NEW submissions only, and DailySubmission rows are kept as they are.
+# Scored or creator submissions a day. It refuses NEW submissions only, and DailySubmission rows are kept as they are.
 SUBMISSION_DAILY_CAP = {"free": 10, "premium": 30, "statz": 100}
 # (Dec 2026, raised again from 3 / 6 / 12 while the platform is small: a member who has a good afternoon of takes should not
 # hit a wall. A scored take still costs a prompt, which has its own allowance; this cap is only how many may be SUBMITTED.)
@@ -2552,7 +2556,7 @@ class Notification(models.Model):
         ("comment", "Comment"), ("join", "Restricted join"), ("pay", "Payment"),
         ("message", "Message"), ("system", "System"), ("habit_reminder", "Habit reminder"),
         ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
-        ("welcome", "New-member reminder"), ("newpost", "New post"),
+        ("welcome", "New-member reminder"), ("newpost", "New post"), ("event_reminder", "Calendar event reminder"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -7453,6 +7457,9 @@ class CalendarEvent(models.Model):
     repeat = models.CharField(max_length=7, blank=True, default="")          # "" | daily | weekly | monthly | yearly
     repeat_until = models.DateField(null=True, blank=True)
     skips = models.JSONField(default=list, blank=True)
+    # CalendarZ wave 3 (calendarz_remind.py): ONE reminder per event. `reminded_for` is the occurrence day already told.
+    remind = models.CharField(max_length=7, blank=True, default="")          # "" | morning | hour | hours3 | day
+    reminded_for = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["day", "start_time", "id"]
@@ -8108,6 +8115,11 @@ class TakeScore(models.Model):
     # Prose and numbers the coach produced — never the lyrics it transcribed, which
     # are the member's words and were only ever used to score.
     read = models.JSONField(default=dict, blank=True)
+    # SongZ: every voice and instrument on the song, scored part by part. Its own column because `read` and
+    # `upgrades` are served whole and half of this is Premium's: only songparts.view / public may show it.
+    lineup = models.JSONField(default=list, blank=True)
+    # The full report was opened on a paid plan, so it stays open after the plan ends. A refund takes it back.
+    report_kept = models.BooleanField(default=False)
     # The public share link's token, once one exists. Kept ON the take so sharing
     # a past session returns the same link every time instead of minting a new
     # card per press, and so the history can show which takes are already out there.
@@ -9354,7 +9366,7 @@ def _share_payload(payload):
         return {}
     if not isinstance(data, dict):
         return {}
-    for k in ("share_url", "cost_cents", "claim_token", "claim_hint", "remind", "trial"):
+    for k in ("lineup", "marketing", "share_url", "cost_cents", "claim_token", "claim_hint", "remind", "trial"):
         data.pop(k, None)   # per-request plumbing, not part of the read
     return data if len(json.dumps(data)) <= 40_000 else {}
 
@@ -10065,11 +10077,11 @@ class OccGitHead(models.Model):
 
 class MemberStep(models.Model):
     """One thing a SIGNED-IN member did that the owner wants to see as a path: where they joined from (`join`), a tab they opened
-    (`tab`), an app file they pressed download on (`download`). Owner-only to read; the member's own deletion cascades it.
+    (`tab`), what they pressed download on (`download`: an installer, or "<app>.<type>"). Owner-only to read by name; the member's own deletion cascades it.
     This is separate from the anonymous per-day tab counts (TabDay), which stay anonymous."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="steps")
     kind = models.CharField(max_length=10, db_index=True)
-    key = models.CharField(max_length=24, blank=True, default="")
+    key = models.CharField(max_length=40, blank=True, default="")
     at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

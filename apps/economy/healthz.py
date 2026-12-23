@@ -29,6 +29,11 @@ from rest_framework.views import APIView
 
 from .models import HealthCondition, SleepLog
 
+
+def has_condition(user):
+    """Whether this member has listed anything here, for their own profile checklist. Never which, and never for anybody else."""
+    return HealthCondition.objects.filter(user=user).exists()
+
 SLEEP_KEPT = 90          # nights returned
 MAX_CONDITIONS = 100
 

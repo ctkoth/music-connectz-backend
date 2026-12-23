@@ -13,7 +13,7 @@ import re
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -25,12 +25,17 @@ from .models import MemberStep
 SLUG = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,23}$")
 KINDS = ("join", "tab", "download")
 DOWNLOADS = ("apk", "exe", "exe-portable", "aab")
+# Anything else a member downloads is kept as "<app>.<file type>" ("songz.png"): never the file's name or what is in it.
+TYPES = ("wav", "mp3", "m4a", "ogg", "flac", "webm", "mp4", "mov", "png", "jpg", "jpeg", "webp", "gif", "svg", "pdf", "txt", "md",
+         "csv", "json", "mid", "zip", "docx", "imagez", "file")
+MADE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,28}\.(%s)$" % "|".join(TYPES))
+OWN_LOG_ROWS = 50        # the owner's own opens are in the log too, but never enough of them to push the members out
 JOIN_WINDOW_MIN = 30
 PER_DAY = 300
 KEEP_DAYS = 90
 LOG_ROWS = 200
-NOTE = ("Members only: your own owner and staff accounts are left out. Only you see this. It is which screens a signed-in member opened, where they joined from and which app file they pressed "
-        "download on: navigation only, never what they wrote, said or searched. The privacy policy says so, and a member's "
+NOTE = ("Your own account is here too, in purple. Names are for you only. It is which screens a signed-in member opened, where they joined from and what they pressed "
+        "download on (the app and the type of file): never a file's name, or what they wrote, said or searched. Downloads other than the app itself are recorded from Dec 2026. The privacy policy says so, and a member's "
         "deletion removes their rows.")
 
 
@@ -40,10 +45,10 @@ class MemberStepView(APIView):
 
     def post(self, request):
         d = request.data if hasattr(request.data, "get") else {}
-        kind, key = d.get("kind"), str(d.get("key") or "").strip().lower()[:24]
-        if kind not in KINDS or (key and not SLUG.match(key)):
+        kind, key = d.get("kind"), str(d.get("key") or "").strip().lower()[:40]
+        if kind not in KINDS or (key and not (MADE if kind == "download" and "." in key else SLUG).match(key)):
             return Response(status=status.HTTP_204_NO_CONTENT)
-        if kind == "download" and key not in DOWNLOADS:
+        if kind == "download" and "." not in key and key not in DOWNLOADS:
             return Response(status=status.HTTP_204_NO_CONTENT)
         u = request.user
         if kind == "join":
@@ -59,8 +64,55 @@ class MemberStepView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def tier_of(user):
+    """owner / free / premium / statz as it is now. The owner's charts are coloured by it (Corey: purple, gray, blue, green)."""
+    if user.is_staff or user.is_superuser:
+        return "owner"
+    t = getattr(getattr(user, "membership", None), "tier", "") or "free"
+    return t if t in ("premium", "statz") else "free"
+
+
 def _clock(dt):
     return dt.isoformat() if dt else None
+
+
+def by_key(members, field, name):
+    """The same rows turned round: per app (or per file), how many times and by whom, most used first."""
+    out = {}
+    for m in members:
+        for x in m[field]:
+            row = out.setdefault(x[name], {"key": x[name], "total": 0, "people": []})
+            n = x.get("opens", x.get("times", 0))
+            row["total"] += n
+            row["people"].append({"username": m["username"], "tier": m["tier"], "n": n})
+    for row in out.values():
+        row["people"].sort(key=lambda p: (-p["n"], p["username"].lower()))
+    return sorted(out.values(), key=lambda r: (-r["total"], r["key"]))
+
+
+def member_rows(since):
+    """Every member (the owner first, so the cap can never drop them) with every app they opened and every file they downloaded."""
+    joins = {s.user_id: s for s in MemberStep.objects.filter(kind="join")}
+    tabs, downs = {}, {}
+    steps = MemberStep.objects.filter(at__gte=since).values("user_id", "key").annotate(n=Count("id"), last=Max("at")).order_by("-n", "key")
+    for r in steps.filter(kind="tab"):
+        tabs.setdefault(r["user_id"], []).append({"app": r["key"], "opens": r["n"], "last": _clock(r["last"])})
+    for r in steps.filter(kind="download"):
+        downs.setdefault(r["user_id"], []).append({"file": r["key"], "times": r["n"], "last": _clock(r["last"])})
+    members = []
+    for u in (get_user_model().objects.select_related("membership")
+              .order_by("-is_superuser", "-is_staff", "-date_joined")[:500]):
+        j = joins.get(u.pk)
+        t = tabs.get(u.pk, [])
+        members.append({
+            "username": u.username, "tier": tier_of(u), "joined": _clock(u.date_joined),
+            "joined_from": (j.key or "direct") if j else "unknown",      # "unknown": joined before this was recorded
+            "recorded": bool(j),
+            "last_seen": _clock(getattr(getattr(u, "membership", None), "last_seen", None)),
+            "tabs": t, "tabs_total": sum(x["opens"] for x in t),
+            "downloads": downs.get(u.pk, []),
+        })
+    return members
 
 
 class MemberPathView(APIView):
@@ -80,38 +132,19 @@ class MemberPathView(APIView):
         now = timezone.now()
         MemberStep.objects.filter(at__lt=now - timedelta(days=KEEP_DAYS)).delete()
         since = now - timedelta(days=days)
-        User = get_user_model()
-        # The owner reads this to see what MEMBERS do, so their own (and staff) accounts are not in it. Same rule as `is_owner`.
-        others = User.objects.filter(is_staff=False, is_superuser=False)
-        joins = {s.user_id: s for s in MemberStep.objects.filter(kind="join")}
-        tabs, downs = {}, {}
-        for r in (MemberStep.objects.filter(at__gte=since, kind="tab").values("user_id", "key")
-                  .annotate(n=Count("id"), last=Max("at")).order_by("-n")):
-            tabs.setdefault(r["user_id"], []).append({"app": r["key"], "opens": r["n"], "last": _clock(r["last"])})
-        for r in (MemberStep.objects.filter(kind="download").values("user_id", "key").annotate(n=Count("id"), last=Max("at"))):
-            downs.setdefault(r["user_id"], []).append({"file": r["key"], "times": r["n"], "last": _clock(r["last"])})
-        members = []
-        for u in others.order_by("-date_joined")[:500]:
-            j = joins.get(u.pk)
-            t = tabs.get(u.pk, [])
-            members.append({
-                "username": u.username, "joined": _clock(u.date_joined),
-                "joined_from": (j.key or "direct") if j else "unknown",      # "unknown": joined before this was recorded
-                "recorded": bool(j),
-                "last_seen": _clock(getattr(getattr(u, "membership", None), "last_seen", None)),
-                "tabs": t[:12], "tabs_total": sum(x["opens"] for x in t),
-                "downloads": downs.get(u.pk, []),
-            })
+        members = member_rows(since)
         who = request.query_params.get("user")
         trail = None
         if who:
-            tu = others.filter(username__iexact=who).first()
+            tu = get_user_model().objects.filter(username__iexact=who).first()
             if tu:
                 trail = [{"kind": s.kind, "key": s.key or "direct", "at": _clock(s.at)}
                          for s in MemberStep.objects.filter(user=tu, at__gte=since).order_by("at")[:300]]
-        log = [{"username": s.user.username, "kind": s.kind, "key": s.key or "direct", "at": _clock(s.at)}
-               for s in MemberStep.objects.filter(at__gte=since, user__is_staff=False, user__is_superuser=False)
-               .select_related("user").order_by("-at", "-id")[:LOG_ROWS]]
+        rows = MemberStep.objects.filter(at__gte=since).select_related("user", "user__membership").order_by("-at", "-id")
+        mine = Q(user__is_staff=True) | Q(user__is_superuser=True)
+        log = sorted([*rows.exclude(mine)[:LOG_ROWS], *rows.filter(mine)[:OWN_LOG_ROWS]], key=lambda s: (s.at, s.pk), reverse=True)
+        log = [{"username": s.user.username, "tier": tier_of(s.user), "kind": s.kind, "key": s.key or "direct", "at": _clock(s.at)} for s in log]
         got = {k: sorted({m["username"] for m in members if any(d["file"] == k for d in m["downloads"])}) for k in DOWNLOADS}
         return Response({"days": days, "members": members, "downloads": {k: v for k, v in got.items() if v},
+                         "apps": by_key(members, "tabs", "app"), "files": by_key(members, "downloads", "file"),
                          "log": log, "trail": trail, "trail_user": who or "", "note": NOTE})

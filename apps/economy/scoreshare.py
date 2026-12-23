@@ -126,6 +126,11 @@ def card_facts(payload, app_key, score):
             "ladder": c["ladder"], "feedback": c["feedback"], "drill": c["drill"]}
 
 
+def clean_song_parts(raw):
+    return [{k: x.get(k) for k in ("app_key", "label", "job", "icon", "exact")}
+            for x in (raw if isinstance(raw, list) else []) if isinstance(x, dict)][:8]
+
+
 def share_dict(row):
     progress = (row.payload or {}).get("progress") or None
     payload = row.payload or {}
@@ -164,6 +169,8 @@ def share_dict(row):
         "image_story": f"/api/economy/scores/{row.token}/card.png?format=story",
         # The radar's real numbers, the rung, the feedback line and the drill: what the picture draws, as data.
         "card": card_facts(payload, row.app_key, row.score),
+        # SongZ: each coach's own number for its part of the song. No names: they are other people's.
+        "song_parts": clean_song_parts(payload.get("song_parts")),
     }
 
 

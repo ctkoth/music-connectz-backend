@@ -5075,3 +5075,62 @@ mouth on a page that carries their handle. The report itself is the existing `PO
 - **One read never fills more than `MAX_OCCURRENCES` (400) days of one event.** A daily event over a hundred-year window cannot make the response unbounded (a test pins it).
 - **An occurrence says where its series starts** (`series_day`, `repeat_until` on the calendar event), because the screen edits the SERIES: opened on the pressed day, saving would have moved the whole series to one Tuesday.
 - Not built: a reminder before an event (it needs the hourly cron and the member's own time zone, like Lilith's), editing one day alone (a day is taken out or the series is edited), "every second Tuesday", and a per-event time zone.
+
+## CalendarZ wave 3: a reminder on your own event — it only tells, on the hour, in your own time, and never once it has begun
+
+`calendarz_remind.py`, `CalendarEvent.remind` / `.reminded_for` (migration 0326, additive; it also adds the `event_reminder` Notification kind, which is 14 characters because the column is 16), `remind` on event create and PATCH,
+`reminds`, `remind_note`, `reminding` and `remind_limit` on `GET calendarz/events/`, and the hourly `manage.py send_calendar_reminders` (appended to the cron's `startCommand` in `render.yaml`). The same hourly cron and notification path as Lilith's task reminders.
+
+- **Four choices, each one an hourly check can keep**: the morning of the day (9:00 local), 1 hour before, 3 hours before, 1 day before. **There is no "10 minutes before" on purpose**: the check runs once an hour, so a ten-minute promise would be
+  kept by luck. The note says "within the hour" rather than claiming a minute it cannot hit. Adding a choice means asking first whether an hourly sweep can honestly keep it.
+- **It only TELLS.** An in-app notice, and a push for anybody who allowed them (`push.KINDS["event_reminder"]`, default on, its own `EVENT_DAILY_CAP` of 6 so a busy calendar cannot eat a message). Pays nothing, moves nothing, invites nobody; the event stays private.
+- **Once per occurrence, and never late.** `reminded_for` is the occurrence day already told, claimed by one conditional update BEFORE the notification is made, so two cron runs send one (the cost, as everywhere here: a failed send is lost, not repeated). A reminder
+  goes from its moment until the event BEGINS (until the end of the day for an all-day one), so a missed hourly run is caught up inside that window and nothing is ever sent for something already underway. A repeating event is told once per day it falls on, and a member
+  who was away is told only for the LATEST due occurrence, never once per missed day. Skipped days and ended series are not told (`occurrences` is the one rule).
+- **It needs a time to count back from, and an edit cannot leave one that can never fire.** "1 / 3 hours before" is refused for an all-day event; "morning of" is refused for an event that starts at or before 9:00 (the morning would come after it began). The check
+  (`combo_problem`) runs against the WHOLE merged event, so removing a start time from an event that has "1 hour before" is refused rather than saved and silently dead.
+- **Local time from the member's own clock** (`push.tz_of`, else US Eastern). The times typed on the event are the member's wall clock, so a reminder compares them with their local time. **Cost, said plainly:** the calendar list itself still reads times in the server's zone
+  (existing behaviour), so a member whose browser zone differs from the server's sees the calendar and the reminder disagree by the offset. Not changed here.
+- **How many events carry a reminder at once is the rung** (Free 3, Premium 6, StatZ 12, the owner unlimited; LadderZ row `calendar_reminders`). Only a NEW reminder is refused (402, `at_limit`, "every one you have keeps firing"); every one already set keeps firing and can
+  change. A past one-off and a series that has ended do not use a place. Events themselves stay volume, capped by the engine (`MAX_EVENTS_PER_MEMBER`), not the rung.
+- **Changing when it fires can fire again; a retitle never does.** A save that changes `remind`, `day`, `start_time` or `repeat` clears `reminded_for`.
+- **The .ics file carries it**: each event with a reminder gets a `VALARM` whose trigger is relative to its start (`-PT1H`, `-P1D`, `PT9H` for the morning of an all-day event). Cost: a member who imports the file gets the reminder from their calendar app as well as from here.
+- **Found on the way, and not mine:** `apps.accounts.tests.AuthFlowTests.test_me_refuses_a_bio_over_the_tier_limit` fails on a clean `origin/main` (`e53cb05`): the char-limit raise in that commit left the test's bio under Free's new limit. It is Corey's number, so the test or the number moves with him.
+- Not built: a reminder at a clock time, several reminders on one event, snooze, minutes-before (needs a faster cron), and a per-member default reminder for new events.
+
+## SongZ: one finished song, scored whole and then part by part
+
+The marketability coach. A member sends one finished song; it is scored on Opening, Replay, Identity, Clip Moment and
+Release Ready, and the same listen scores every voice and instrument it can hear apart (`songparts.py`).
+
+- **It judges a song against its own genre's audience and never predicts.** No streams, no odds, no virality: nobody can
+  hear those in a file. Never the artist's looks, age or following.
+- **A part is scored on its own coach's dimensions with the one formula** (`strength_weighted_exact`). The model gives
+  dimensions, never a part's overall. Two voices are two parts. Under three dimensions heard, the part is left out.
+- **Every tier sees every part's number and what is working. Premium opens the detail** (each dimension, why, tip, drill,
+  What if). The part's own coach stays open to everybody, so the tier says how much and never whether.
+- **`songparts.view` is the only door for the detail and `public` the only one for a share card.** The line-up is popped off
+  the payload before anything serves, shares or stores it, and lives in `TakeScore.lineup`, because `read` and `upgrades` are
+  served whole. A new reader of `lineup` goes through `view`. A song scored on Free opens in full after an upgrade.
+- **Artist names never go to the model or onto a public card.** The prompt gets "A1: rapper, on Verse 1".
+- **What if is arithmetic on the song's own scores**, on the server for the song and mirrored in the frontend's
+  `songReport.js` for a part's sliders (pinned to numbers this server made). Change the formula and both move.
+- Not run against live Gemini when it was written: how well it tells parts apart in a dense mix is unmeasured.
+- **A report opened on a paid plan is kept** (`TakeScore.report_kept`): it stays open after the plan ends. A refund clears it.
+  The StatZ sample hour does not open one. Free downloads a preview picture; the client draws it from what the server served.
+- **The offer is 30% off the first StatZ payment, for 8 hours, once per member** (`songoffer.py`, Corey's numbers). It starts
+  when a Free member first meets a locked report, the end is one stored time, and the checkout refuses it afterwards (409).
+  It is a Stripe coupon with `duration="once"`, so every screen says what the price is after. While founding seats are left
+  they sell the same discount for good, so the offer counts them out loud. The coupon has never been made on live Stripe.
+- **A tagged artist is asked first** (`songcredits.py`, through `partcredit`, app `songz`). Their yes puts that part's coach,
+  number and strength on their profile as `song_credits`, under their own `coach_best` setting. The number is read off the
+  song each time, never copied, and never moves their own best score. The owner can say "that's me" without asking anybody.
+- **The marketing plan is part of the read, at every tier** (`songmarket.py`, Corey: "including marketing the songs"): a
+  pitch, who it is for, the clip to post, three post ideas with captions, and what to do first. It comes from the same
+  listen, so it adds no charge. It never predicts, names no real artist, playlist or company, and never suggests buying
+  plays. It is kept in `TakeScore.read["marketing"]` and never on a share card. It posts nothing: the doors keep their prices.
+- **The owner's usage charts** (`memberpath.py`, `owner_purchases.py`, `owner_charts.py`): apps opened, downloads and purchases by username,
+  the owner included and marked (`tier_of` answers `owner`; Corey: purple owner, gray Free, blue Premium, green StatZ). A download is
+  kept as `<app>.<type>`, never a file name. A plan's amount is stored from Dec 2026 (`StripeSubscription.amount_cents`); before that it is
+  null and shown as not recorded, never $0. **Who else may open them is the owner's `platform_charts` visibility; what those people get is
+  not a setting**: totals only, nobody but the owner named, nothing fewer than `MIN_PEOPLE` members did. The privacy policy says so.

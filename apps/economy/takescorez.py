@@ -160,6 +160,11 @@ def read_of(payload):
                  ("next_drill", 300), ("song_why", 400)):
         if payload.get(k):
             out[k] = str(payload[k])[:n]
+    # SongZ's marketing plan (songmarket.py), so it is still there when the member is ready to post.
+    if isinstance(payload.get("marketing"), dict):
+        from .songmarket import clean
+        if plan := clean(payload["marketing"]):
+            out["marketing"] = plan
     # Which part of the song was scored as the member's, and every section's number:
     # the history has to say a 7 was for verse 2, not for the song.
     if isinstance(payload.get("part"), dict) and payload["part"].get("label"):
@@ -205,7 +210,7 @@ def read_of(payload):
 
 
 def record(user, app_key, payload, *, difficulty="", genre="", target="",
-           style="", upload=None, source="", ref="", context=None):
+           style="", upload=None, source="", ref="", context=None, lineup=None):
     """Keep one coached take. Best-effort — a score must reach the member
     whether or not it reaches the table.
 
@@ -250,7 +255,7 @@ def record(user, app_key, payload, *, difficulty="", genre="", target="",
             # What the coach heard, kept so a later gear-advice run can tie its
             # reasons to THIS take. Not a purchase: upgrades.items is the paid part.
             upgrades=({"context": context} if context else {}),
-            read=read_of(payload),
+            read=read_of(payload), lineup=lineup or [],
         )
     except Exception:                                       # pragma: no cover
         return None
@@ -1100,6 +1105,9 @@ def share_payload(take):
         out["extras"] = ex
     if mix:
         out["mix_tips"] = mix
+    if take.lineup:
+        from .songparts import public
+        out["song_parts"] = public(take.lineup)
     # The week's challenge, when THIS take answers it — judged by when it was made,
     # not when it was shared, so a take from Tuesday shared on Friday still counts.
     tag = challenge_tag(take.app_key, take.genre, take.difficulty, take.created_at)
@@ -1239,6 +1247,8 @@ def take_row(take, label, price=None, best=None, lessons_ctx=None, usual=None):
                         if take.source == "journal" else None),
             "lessons": _lessons_of(take, r, lessons_ctx),
             "card": _card_for_take(take, r),
+            # How many parts its report scores (SongZ); 0 is no report. The report itself is its own request.
+            "report_parts": len(take.lineup or []),
             "exports": exports_for(take, label, price=price)}
 
 

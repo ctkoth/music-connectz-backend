@@ -63,7 +63,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .catalog import SPINAZ_PER_PROMPTZ, TIER_LIMITS, TIER_PREMIUM
+from . import songoffer
+from .catalog import SPINAZ_PER_PROMPTZ, STATZ_MONTH_CENTS, TIER_LIMITS, TIER_PREMIUM
 from .models import (
     daily_prompt_state,
     founding_status,
@@ -228,6 +229,22 @@ OFFERS = {
                "row count behind it and it genuinely runs out.",
     },
 
+    "song_report": {
+        "step": "monetisation",
+        "title": f"{songoffer.PERCENT_OFF}% off opening your song report",
+        "body": lambda c: (f"StatZ opens every coach score for every part of your song, and you keep the report. "
+                           f"${STATZ_MONTH_CENTS * (100 - songoffer.PERCENT_OFF) / 10000:.2f} for the first month, "
+                           f"then ${STATZ_MONTH_CENTS / 100:.0f} a month. One time only."),
+        "gain": [_line("money", 0)],
+        "gain_note": "the full report, to keep",
+        "cta": "See the price",
+        "tab": "membershipz", "target": "membershipz-statz",
+        # This member's own deadline, off their own row: it began when they first saw a locked report.
+        "ends_at": lambda c: c["membership"].report_offer_ends,
+        "when": lambda c: bool(c["tier"] == "free" and c["membership"].report_offer_ends
+                               and c["membership"].report_offer_ends > timezone.now()),
+        "why": "Sold to somebody looking at their own locked report, once, with an end the checkout enforces.",
+    },
     "storage_nearly_full": {
         "step": "monetisation",
         "title": lambda c: f"Your storage is {round(100 * c['storage_used'] / max(1, c['storage_cap'] * 1048576))}% full",
@@ -413,7 +430,8 @@ def offers_for(user, *, limit=MAX_SHOWN):
             continue
         # Rule 2. An expired offer is gone from the list AND refused on
         # redemption — see `redeemable`. One of the two on its own is the bug.
-        ends = spec.get("ends_at")
+        # A callable is one member's own deadline.
+        ends = _resolve(spec.get("ends_at"), ctx)
         if ends and now >= ends:
             continue
         try:
@@ -446,7 +464,7 @@ def offers_for(user, *, limit=MAX_SHOWN):
     return out[:limit]
 
 
-def redeemable(key):
+def redeemable(key, user=None):
     """Whether this offer may still be acted on, checked SERVER-side.
 
     Separate from `offers_for` on purpose. A client holding a panel it
@@ -458,6 +476,10 @@ def redeemable(key):
     if not spec:
         return False, "That offer doesn't exist."
     ends = spec.get("ends_at")
+    if callable(ends):
+        ends = ends({"membership": membership_for(user)}) if user else None
+        if ends is None:
+            return False, "That offer isn't open for you."
     if ends and timezone.now() >= ends:
         return False, "That one's finished — it ended when it said it would."
     return True, ""
@@ -518,7 +540,7 @@ class FunnelOfferRedeemView(APIView):
 
     def post(self, request):
         key = str((request.data or {}).get("key", ""))[:48]
-        ok, why = redeemable(key)
+        ok, why = redeemable(key, request.user)
         if not ok:
             return Response({"detail": why}, status=status.HTTP_409_CONFLICT)
         spec = OFFERS[key]
@@ -591,8 +613,9 @@ class FunnelCatalogView(APIView):
                 "target": spec["target"],
                 "live_for_me": key in live,
                 "dismissed_by": counts.get(key, 0),
+                # A callable is each member's own deadline, so the list has no one date to show.
                 "ends_at": (spec["ends_at"].isoformat()
-                            if spec.get("ends_at") else None),
+                            if spec.get("ends_at") and not callable(spec["ends_at"]) else None),
             })
         rows.sort(key=lambda r: (STEPS.index(r["step"]) if r["step"] in STEPS else 99,
                                  r["key"]))

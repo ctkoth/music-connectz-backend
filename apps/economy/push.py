@@ -58,6 +58,8 @@ HABIT_DAILY_CAP = 6
 # Task reminders from Lilith get their own allowance for the same reason: a member with a full board must not
 # lose a rating or a message to it, and a day of reminders must not be eaten by something else.
 TASK_DAILY_CAP = 6
+# Calendar event reminders likewise (calendarz_remind.py): their own allowance, so a busy calendar cannot eat a message.
+EVENT_DAILY_CAP = 6
 # When a member's own timezone isn't known yet: US Eastern (New York /
 # Connecticut), where most of this platform's members are — Corey's call.
 # Quiet hours and the 6pm habit reminder both use it, so an unknown zone gets
@@ -73,6 +75,7 @@ KINDS = {
     "partnerz": ("PartnerZ and collabs", True),
     "habit_reminder": ("Your habit reminders", True),
     "task_reminder": ("Your Lilith task reminders", True),
+    "event_reminder": ("Your calendar event reminders", True),
     "lilith_done": ("Lilith ticking your tasks for you", True),
     "welcome": ("Reminders to get started (your first two weeks)", True),
     "newpost": ("Every new post from every member", False),
@@ -84,7 +87,7 @@ KINDS = {
 TITLES = {
     "rate": "New rating", "comment": "New comment", "message": "New message",
     "pay": "Payment", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
-    "task_reminder": "Task reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post",
+    "task_reminder": "Task reminder", "event_reminder": "Event reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
     "system": "Music ConnectZ",
 }
@@ -154,7 +157,7 @@ def should_send(user, kind, now=None):
         return "quiet hours"
     since = (now or timezone.now()) - timedelta(hours=24)
     logs = PushLog.objects.filter(user=user, sent_at__gte=since)
-    own_caps = {"habit_reminder": HABIT_DAILY_CAP, "task_reminder": TASK_DAILY_CAP}
+    own_caps = {"habit_reminder": HABIT_DAILY_CAP, "task_reminder": TASK_DAILY_CAP, "event_reminder": EVENT_DAILY_CAP}
     if kind in own_caps:
         if logs.filter(kind=kind).count() >= own_caps[kind]:
             return "daily cap"

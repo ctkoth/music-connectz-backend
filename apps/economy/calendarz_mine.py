@@ -22,7 +22,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import CalendarEvent
+from .models import CalendarEvent, membership_for
 
 MAX_EVENTS_PER_MEMBER = 500
 TITLE_MAX = 120
@@ -152,6 +152,12 @@ def clean(data, existing=None):
             if not 2000 <= u.year <= 2100:
                 return None, "Pick an end day between 2000 and 2100."
             out["repeat_until"] = u
+    if "remind" in data:
+        try:
+            from .calendarz_remind import clean_remind
+            out["remind"] = clean_remind(data.get("remind"))
+        except ValueError as e:
+            return None, str(e)
     if out.get("repeat") == "":
         out["repeat_until"] = None       # no repeat, so no end to it and nothing taken out of it
         out["skips"] = []
@@ -168,6 +174,10 @@ def clean(data, existing=None):
         return None, "An end time needs a start time."
     if st and en and en <= st:
         return None, "The end has to be after the start."
+    from .calendarz_remind import combo_problem
+    why = combo_problem(out.get("remind", existing.remind if existing else ""), st)
+    if why:
+        return None, why
     return out, ""
 
 
@@ -176,7 +186,7 @@ def event_dict(e):
             "start_time": e.start_time.strftime("%H:%M") if e.start_time else "",
             "end_time": e.end_time.strftime("%H:%M") if e.end_time else "", "note": e.note,
             "repeat": e.repeat, "repeat_until": e.repeat_until.isoformat() if e.repeat_until else "",
-            "skips": sorted(e.skips or [])}
+            "skips": sorted(e.skips or []), "remind": e.remind}
 
 
 def mine_events(me, start, end, make):
@@ -197,6 +207,10 @@ def mine_events(me, start, end, make):
             ev["note"] = e.note
             ev["mine"] = True
             ev["event_id"] = e.id
+            if e.remind:
+                from .calendarz_remind import alarm_seconds
+                ev["remind"] = e.remind
+                ev["alarm_seconds"] = alarm_seconds(e, d)
             if e.repeat:
                 ev["repeat"] = e.repeat
                 ev["occurrence"] = d.isoformat()
@@ -211,9 +225,13 @@ class CalendarEventsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        from . import calendarz_remind as R
         rows = CalendarEvent.objects.filter(user=request.user)
+        tier = membership_for(request.user).tier
         return Response({"events": [event_dict(e) for e in rows], "limit": MAX_EVENTS_PER_MEMBER, "note": NOTE,
-                         "repeats": [{"key": k, "label": l} for k, l in REPEATS], "repeat_note": REPEAT_NOTE})
+                         "repeats": [{"key": k, "label": l} for k, l in REPEATS], "repeat_note": REPEAT_NOTE,
+                         "reminds": [{"key": k, "label": l} for k, l in R.REMINDS], "remind_note": R.REMIND_NOTE,
+                         "reminding": R.reminding_count(request.user), "remind_limit": R.limit_for(tier)})
 
     def post(self, request):
         fields, err = clean(request.data)
@@ -223,6 +241,11 @@ class CalendarEventsView(APIView):
             if CalendarEvent.objects.filter(user=request.user).count() >= MAX_EVENTS_PER_MEMBER:
                 return Response({"detail": f"You already keep {MAX_EVENTS_PER_MEMBER} events, which is as many as one calendar holds. "
                                            "Every one of them stays; delete one to add another."}, status=status.HTTP_402_PAYMENT_REQUIRED)
+            if fields.get("remind"):
+                from .calendarz_remind import may_remind
+                full = may_remind(request.user, membership_for(request.user).tier)
+                if full:
+                    return Response({"detail": full, "at_limit": True}, status=status.HTTP_402_PAYMENT_REQUIRED)
             e = CalendarEvent.objects.create(user=request.user, **fields)
         return Response(event_dict(e), status=status.HTTP_201_CREATED)
 
@@ -241,6 +264,13 @@ class CalendarEventView(APIView):
         fields, err = clean(request.data, existing=e)
         if err:
             return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+        if fields.get("remind") and not e.remind:        # only a NEW reminder meets the ceiling
+            from .calendarz_remind import may_remind
+            full = may_remind(request.user, membership_for(request.user).tier)
+            if full:
+                return Response({"detail": full, "at_limit": True}, status=status.HTTP_402_PAYMENT_REQUIRED)
+        if any(k in fields and fields[k] != getattr(e, k) for k in ("remind", "day", "start_time", "repeat")):
+            e.reminded_for = None                         # an explicit change to when it fires may fire again; a retitle never does
         for k, v in fields.items():
             setattr(e, k, v)
         if e.repeat and ("repeat" in fields or "day" in fields):
@@ -316,6 +346,18 @@ def _fold(line):
     return "\r\n ".join(p.decode("utf-8") for p in parts)
 
 
+def _duration(sec):
+    """An RFC 5545 duration for an offset from the event's start (negative = before)."""
+    sign, sec = ("-", -sec) if sec < 0 else ("", sec)
+    d, rem = divmod(sec, 86400)
+    h, rem = divmod(rem, 3600)
+    m = rem // 60
+    out = f"{sign}P" + (f"{d}D" if d else "")
+    if h or m or not d:
+        out += "T" + (f"{h}H" if h else "") + (f"{m}M" if m else "") + ("0S" if not h and not m else "")
+    return out
+
+
 def to_ics(events, stamp=None):
     stamp = (stamp or timezone.now()).astimezone(dt_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Music ConnectZ//CalendarZ//EN", "CALSCALE:GREGORIAN"]
@@ -333,6 +375,9 @@ def to_ics(events, stamp=None):
         desc = " · ".join(x for x in [e.get("note", ""), ", ".join(f"@{w}" for w in e.get("who", []))] if x)
         if desc:
             lines.append(f"DESCRIPTION:{_esc(desc)}")
+        if e.get("alarm_seconds") is not None:
+            lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_esc(e['title'])}",
+                      f"TRIGGER;RELATED=START:{_duration(e['alarm_seconds'])}", "END:VALARM"]
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(x) for x in lines) + "\r\n"
