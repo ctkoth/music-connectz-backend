@@ -28,8 +28,11 @@ class LadderListTests(TestCase):
     def test_coreys_numbers_read_as_he_said_them(self):
         rows = {r["key"]: r["values"] for r in ladders()}
         # The unlimited set (named in catalog.py): the DAW and mix track counts, the layers and the anime shots.
-        for k in ("daw_tracks", "mix_tracks", "anime_shots", "imagez_layers"):
+        for k in ("anime_shots",):
             self.assertEqual(rows[k], {"free": "3", "premium": "6", "statz": "Unlimited"}, k)
+        # Raised Dec 2026 while the platform is small (still Premium > Free).
+        for k in ("imagez_layers", "daw_tracks", "mix_tracks"):
+            self.assertEqual(rows[k], {"free": "6", "premium": "12", "statz": "Unlimited"}, k)
         # The numeric StatZ 12: the presets of each kind, and releases a month.
         for k in ("tone_presets", "releases"):
             self.assertEqual(rows[k], {"free": "3", "premium": "6", "statz": "12"}, k)
@@ -69,14 +72,14 @@ class EqBandsRowTests(TestCase):
     def test_eq_bands_are_on_the_ladder_at_coreys_numbers(self):
         from apps.economy.ladders import ladders
         row = next(r for r in ladders() if r["key"] == "eq_bands")
-        self.assertEqual(row["values"], {"free": "3", "premium": "6", "statz": "Unlimited"})
+        self.assertEqual(row["values"], {"free": "5", "premium": "10", "statz": "Unlimited"})
 
 
 class AlbumRowTests(TestCase):
     def test_album_songs_are_on_the_ladder_at_coreys_numbers(self):
         from apps.economy.ladders import ladders
         row = next(r for r in ladders() if r["key"] == "album_songs")
-        self.assertEqual(row["values"], {"free": "8", "premium": "11", "statz": "Unlimited"}, "Corey: the tier numbers plus five")
+        self.assertEqual(row["values"], {"free": "12", "premium": "16", "statz": "Unlimited"}, "raised Dec 2026")
         self.assertEqual(row["target"], "mixz-album")
 
 
@@ -84,26 +87,26 @@ class GlowColorsRowTests(TestCase):
     def test_glow_colors_are_on_the_ladder_and_statz_is_a_named_exception(self):
         from apps.economy.catalog import limits_for
         from apps.economy.ladders import ladders
-        self.assertEqual([limits_for(t)["glow_colors"] for t in ("free", "premium", "statz")], [3, 6, None])
+        self.assertEqual([limits_for(t)["glow_colors"] for t in ("free", "premium", "statz")], [5, 8, None])
         row = next(r for r in ladders() if r["key"] == "glow_colors")
         # StatZ is unlimited here, not Corey's 12 (the palette has 12 colours, and a fixed 12 would lock a colour
         # added later). A named exception is shown as one: the row is not the standard numbers, and says so.
         self.assertFalse(row["coreys_numbers"], row["values"])
-        self.assertEqual(row["values"], {"free": "3", "premium": "6", "statz": "Unlimited"})
+        self.assertEqual(row["values"], {"free": "5", "premium": "8", "statz": "Unlimited"})
 
 
 class SplitOpensRowTests(TestCase):
     def test_split_opens_are_coreys_numbers_and_on_the_ladder(self):
         from apps.economy.catalog import limits_for
         from apps.economy.ladders import ladders
-        self.assertEqual([limits_for(t)["split_opens"] for t in ("free", "premium", "statz")], [3, 6, None])
+        self.assertEqual([limits_for(t)["split_opens"] for t in ("free", "premium", "statz")], [6, 12, None])
         self.assertFalse(next(r for r in ladders() if r["key"] == "split_opens")["coreys_numbers"])
 
 
 class DawUndoStepsRowTests(TestCase):
     def test_undo_steps_are_3_6_unlimited_and_on_the_ladder(self):
         from apps.economy.catalog import limits_for
-        self.assertEqual([limits_for(t)["daw_undo_steps"] for t in ("free", "premium", "statz")], [3, 6, None])
+        self.assertEqual([limits_for(t)["daw_undo_steps"] for t in ("free", "premium", "statz")], [20, 50, None])
         row = next(r for r in ladders() if r["key"] == "daw_undo_steps")
         self.assertFalse(row["coreys_numbers"], "StatZ is unlimited here, so it is a named exception to 3 / 6 / 12")
 

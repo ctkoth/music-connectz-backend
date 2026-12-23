@@ -83,7 +83,7 @@ class OwnerTierSwitchTests(TestCase):
             self.assertEqual(c.post("/api/economy/membership/", {"tier": "free"}, format="json").status_code, 200)
             # Every membership read runs ensure_owner; a pinned Free stays Free.
             self.assertEqual(c.get("/api/economy/membership/").json()["tier"], "free")
-            self.assertEqual(c.get("/api/economy/limits/").json()["char_limit"], 400)
+            self.assertEqual(c.get("/api/economy/limits/").json()["char_limit"], 1000)
 
 
 class PromptAllowanceMarginTests(TestCase):

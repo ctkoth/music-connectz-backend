@@ -95,3 +95,79 @@ class CharacterHobbiesTests(TestCase):
     def test_a_character_with_none_says_nothing_about_them(self):
         self.c.post(URL, {"name": "Lou"}, format="json")
         self.assertNotIn("Hobbies", prompt_block(Character.objects.get()))
+
+
+class OwnerGatedCharacterTests(TestCase):
+    """The owner makes characters and gates each by membership: Free and up, Premium and up, or StatZ only."""
+
+    def setUp(self):
+        from apps.economy.models import membership_for
+        self.owner = User.objects.create_user("boss", "bo@e.com", "pw12345678", is_superuser=True)
+        self.free = User.objects.create_user("fr", "f@e.com", "pw12345678")
+        self.prem = User.objects.create_user("pr", "p@e.com", "pw12345678")
+        m = membership_for(self.prem); m.tier = "premium"; m.save()
+        self.oc = APIClient(); self.oc.force_authenticate(self.owner)
+        self.fc = APIClient(); self.fc.force_authenticate(self.free)
+        self.pc = APIClient(); self.pc.force_authenticate(self.prem)
+        for name, tier in (("Open", "free"), ("Plus", "premium"), ("Top", "statz")):
+            r = self.oc.post(URL, {"name": name, "min_tier": tier}, format="json")
+            self.assertEqual(r.status_code, 201, r.data)
+
+    def test_each_tier_sees_what_it_may_cast_and_what_upgrading_opens(self):
+        d = self.fc.get(URL).data
+        self.assertEqual([c["name"] for c in d["shared"]], ["Open"])
+        self.assertEqual({c["name"]: c["needs"] for c in d["shared_locked"]}, {"Plus": "premium", "Top": "statz"})
+        self.assertEqual(sorted(c["name"] for c in self.pc.get(URL).data["shared"]), ["Open", "Plus"])
+
+    def test_only_the_owner_can_gate_and_members_cannot_edit_a_shared_one(self):
+        r = self.fc.post(URL, {"name": "Mine", "min_tier": "free"}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data["min_tier"], "")
+        shared = Character.objects.get(name="Open")
+        self.assertEqual(self.fc.patch(f"{URL}{shared.id}/", {"name": "x"}, format="json").status_code, 404)
+        self.assertEqual(self.fc.delete(f"{URL}{shared.id}/").status_code, 404)
+
+    def test_a_shared_character_is_castable_only_at_its_tier_and_is_free_of_the_plan_number(self):
+        from apps.economy.characterz import usable
+        ids = {c.name for c in usable(self.free)}
+        self.assertEqual(ids, {"Open"})
+        self.assertEqual({c.name for c in usable(self.prem)}, {"Open", "Plus"})
+        for i in range(3):
+            self.assertEqual(self.fc.post(URL, {"name": f"C{i}"}, format="json").status_code, 201)
+
+
+class GroupSharedCharacterTests(TestCase):
+    """A member shares a character with one of their GroupZ groups; its members may cast it."""
+
+    def setUp(self):
+        from apps.economy.models import Block, Group, GroupMember
+        self.me = User.objects.create_user("mk", "mk@e.com", "pw12345678")
+        self.pal = User.objects.create_user("pal", "pal@e.com", "pw12345678")
+        self.out = User.objects.create_user("out", "out@e.com", "pw12345678")
+        self.g = Group.objects.create(owner=self.me, title="Crew")
+        GroupMember.objects.create(group=self.g, member=self.pal)
+        self.Block = Block
+        self.mc = APIClient(); self.mc.force_authenticate(self.me)
+        self.pc = APIClient(); self.pc.force_authenticate(self.pal)
+        self.oc = APIClient(); self.oc.force_authenticate(self.out)
+        r = self.mc.post(URL, {"name": "Crew Mascot", "share_groups": [self.g.id]}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+
+    def test_group_members_see_it_by_maker_and_outsiders_do_not(self):
+        d = self.pc.get(URL).data
+        self.assertEqual([(c["name"], c["by"]) for c in d["from_groups"]], [("Crew Mascot", "mk")])
+        self.assertNotIn("share_groups", d["from_groups"][0])
+        self.assertNotIn(str(self.g.title), str(d["from_groups"][0].get("by")))
+        self.assertEqual(self.oc.get(URL).data["from_groups"], [])
+
+    def test_only_their_own_groups_count_and_a_block_ends_it(self):
+        from apps.economy.characterz import usable
+        from apps.economy.models import Group
+        theirs = Group.objects.create(owner=self.out, title="Mine")
+        c = Character.objects.get(name="Crew Mascot")
+        self.mc.patch(f"{URL}{c.id}/", {"share_groups": [self.g.id, theirs.id]}, format="json")
+        self.assertEqual(list(c.shared_groups.values_list("pk", flat=True)), [self.g.id])
+        self.assertEqual([x.name for x in usable(self.pal)], ["Crew Mascot"])
+        self.Block.objects.create(blocker=self.pal, blocked=self.me)
+        self.assertEqual(list(usable(self.pal)), [])
+        self.assertEqual(self.pc.patch(f"{URL}{c.id}/", {"name": "x"}, format="json").status_code, 404)

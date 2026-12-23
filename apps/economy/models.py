@@ -2059,7 +2059,9 @@ COLLAB_RATING_THRESHOLD = 7.0
 
 # Scored or creator submissions a day: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026: the tier numbers, everywhere;
 # it was 5 / 15 / 50). It refuses NEW submissions only, and DailySubmission rows are kept as they are.
-SUBMISSION_DAILY_CAP = {"free": 3, "premium": 6, "statz": 12}
+SUBMISSION_DAILY_CAP = {"free": 10, "premium": 30, "statz": 100}
+# (Dec 2026, raised again from 3 / 6 / 12 while the platform is small: a member who has a good afternoon of takes should not
+# hit a wall. A scored take still costs a prompt, which has its own allowance; this cap is only how many may be SUBMITTED.)
 
 
 def post_collab_threshold(post):
@@ -9426,6 +9428,12 @@ class Character(models.Model):
     # What this character likes doing, as short tags the member typed or picked
     # (characterz.clean_hobbies). Declared flavour for dialogue, never scored.
     hobbies = models.JSONField(default=list, blank=True)
+    # Owner-only: "" keeps the character private to its maker. "free" / "premium" / "statz" shares it with every
+    # member at that tier or above (characterz.usable_q), so the owner can make a cast and gate it by membership.
+    min_tier = models.CharField(max_length=8, blank=True, default="")
+    # The maker's OWN GroupZ groups whose members may cast this character (characterz.usable_q). A group is the
+    # maker's private note, so members are told "shared by @maker", never which group they are in.
+    shared_groups = models.ManyToManyField("Group", blank=True, related_name="shared_characters")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -1,6 +1,9 @@
 """CharacterZ: FaceZ with PersonalitieZ, and a voice.
 
-Every member can make characters; the tier says how many (CHARACTER_LIMIT, a
+The OWNER can also gate a character by membership (Character.min_tier): shared with Free and up, Premium and up, or StatZ
+only. Members cast shared characters they qualify for, never edit them, and they do not count against the plan's number.
+A member can also share a character with their own GroupZ groups (Character.shared_groups): every member of those groups can
+cast it, as "shared by @maker", without being told which group. Blocking either way ends it. Every member can make characters; the tier says how many (CHARACTER_LIMIT, a
 recommendation and Corey's to move). The voice reuses VoiceZ's cleaner and data block,
 so a character's dialogue in MangaZ is written from exactly the description a VoiceZ
 voice is, framed as data and never as instructions.
@@ -16,7 +19,37 @@ from rest_framework.views import APIView
 from . import personalityz, voicez
 from .personaz import clean_tags
 from .media import stable_media_url
-from .models import Character, Face, Upload, membership_for
+from django.db.models import Q
+
+from .models import Block, Character, Face, Group, Upload, is_platform_owner, membership_for
+
+TIER_RANK = {"free": 0, "premium": 1, "statz": 2, "debug": 3}
+GATE_TIERS = ("free", "premium", "statz")
+
+
+def usable_q(user):
+    """Characters this member may cast: their own, plus any the OWNER shared at a tier they hold or beat."""
+    rank = TIER_RANK.get(membership_for(user).tier, 0)
+    ok = [t for t in GATE_TIERS if TIER_RANK[t] <= rank]
+    barred = set(Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)) | \
+        set(Block.objects.filter(blocked=user).values_list("blocker_id", flat=True))
+    return Q(user=user) | Q(min_tier__in=ok, user__is_superuser=True) | \
+        (Q(shared_groups__memberships__member=user) & ~Q(user_id__in=barred))
+
+
+def usable(user):
+    return Character.objects.filter(usable_q(user)).distinct()
+
+
+def clean_groups(user, value):
+    """Ids of the maker's OWN groups in this list; anything else is dropped, never an error."""
+    ids = [i for i in value if isinstance(i, int)] if isinstance(value, list) else []
+    return list(Group.objects.filter(owner=user, pk__in=ids).values_list("pk", flat=True))
+
+
+def clean_gate(value):
+    v = str(value or "").strip().lower()
+    return v if v in GATE_TIERS else ""
 
 # 3 / 6 / 12 (Corey, Dec 2026; Premium was 10). A character already made is never removed: only a new one is refused.
 CHARACTER_LIMIT = {"free": 3, "premium": 6, "statz": 12, "debug": 50}
@@ -89,6 +122,7 @@ def character_dict(c, request=None):
     return {"id": c.id, "name": c.name, "image": img, "face_id": c.face_id, "upload_id": c.upload_id,
             "looks": c.looks, "hobbies": clean_hobbies(c.hobbies), "bio": c.bio, "personality": c.personality,
             "spec": {**voicez.DIAL_DEFAULTS, **(c.spec or {})}, "sample": c.sample,
+            "min_tier": c.min_tier, "share_groups": [g.pk for g in c.shared_groups.all()],
             "voice_summary": voicez.summary(voice_of(c))}
 
 
@@ -122,13 +156,33 @@ class CharactersView(APIView):
 
     def get(self, request):
         rows = Character.objects.filter(user=request.user).select_related("face", "upload")
+        rank = TIER_RANK.get(membership_for(request.user).tier, 0)
+        shared = Character.objects.filter(user__is_superuser=True).exclude(min_tier="").exclude(user=request.user) \
+            .select_related("face", "upload")
+        open_, locked = [], []
+        for c in shared:
+            if TIER_RANK.get(c.min_tier, 9) <= rank:
+                open_.append({**character_dict(c, request), "shared": True})
+            else:
+                # A reason to upgrade, said plainly: the name, the look and the tier that opens it. Nothing else.
+                locked.append({"id": c.id, "name": c.name, "image": character_dict(c, request)["image"],
+                               "needs": c.min_tier})
+        from_groups = []
+        for c in usable(request.user).filter(shared_groups__isnull=False).exclude(user=request.user) \
+                .select_related("face", "upload", "user"):
+            from_groups.append({**{k: v for k, v in character_dict(c, request).items() if k != "share_groups"},
+                                "shared": True, "by": c.user.username})
         return Response({"characters": [character_dict(c, request) for c in rows],
+                         "from_groups": from_groups, "my_groups": list(Group.objects.filter(owner=request.user)
+                                                                       .values("id", "title")),
+                         "shared": open_, "shared_locked": locked, "can_gate": is_platform_owner(request.user),
+                         "gate_tiers": list(GATE_TIERS),
                          "limit": limit_for(request.user), "tiers": CHARACTER_LIMIT,
                          "dials": voicez.dials_payload(), "personality": personalityz.AXES,
                          "likeness": LIKENESS, "from_us": from_us(), "from_us_note": FROM_US_NOTE})
 
     def post(self, request):
-        if Character.objects.filter(user=request.user).count() >= limit_for(request.user):
+        if Character.objects.filter(user=request.user, min_tier="").count() >= limit_for(request.user):
             return Response({"detail": f"Your tier holds {limit_for(request.user)} characters — remove one, or "
                                        "upgrade in MembershipZ for more.", "limit": limit_for(request.user)},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -142,7 +196,11 @@ class CharactersView(APIView):
         c = Character.objects.create(user=request.user, face=face, upload=upload,
                                      look_attested=bool(face or upload),
                                      looks=voicez._clean(request.data.get("looks"))[:LOOKS_MAX],
-                                     hobbies=clean_hobbies(request.data.get("hobbies")), **fields)
+                                     hobbies=clean_hobbies(request.data.get("hobbies")),
+                                     min_tier=clean_gate(request.data.get("min_tier")) if is_platform_owner(request.user) else "",
+                                     **fields)
+        if "share_groups" in request.data:
+            c.shared_groups.set(clean_groups(request.user, request.data.get("share_groups")))
         return Response(character_dict(c, request), status=status.HTTP_201_CREATED)
 
 
@@ -170,7 +228,11 @@ class CharacterDetailView(APIView):
             c.looks = voicez._clean(request.data.get("looks"))[:LOOKS_MAX]
         if "hobbies" in request.data:
             c.hobbies = clean_hobbies(request.data.get("hobbies"))
+        if "min_tier" in request.data and is_platform_owner(request.user):
+            c.min_tier = clean_gate(request.data.get("min_tier"))
         c.save()
+        if "share_groups" in request.data:
+            c.shared_groups.set(clean_groups(request.user, request.data.get("share_groups")))
         return Response(character_dict(c, request))
 
     def delete(self, request, pk):

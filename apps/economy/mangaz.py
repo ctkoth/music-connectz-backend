@@ -20,6 +20,7 @@ from .catalog import IMAGE_PROMPTZ, ai_cost
 from .characterz import prompt_block
 from . import refinput
 from .gemini import _bill, _key, generate_content
+from . import characterz
 from .models import Character, MangaPage, can_afford_ai, daily_prompt_covers, daily_prompt_state
 from . import voicez
 
@@ -147,7 +148,7 @@ class MangaPagesView(APIView):
             return Response({"detail": f"Your tier puts {cap} characters on a page — pick fewer"
                                        + (f", or upgrade ({words})." if words else ".")},
                             status=status.HTTP_403_FORBIDDEN)
-        chars = list(Character.objects.filter(user=request.user, id__in=ids))
+        chars = list(characterz.usable(request.user).filter(id__in=ids))
         if not chars:
             return Response({"detail": "Pick at least one of your characters."}, status=status.HTTP_400_BAD_REQUEST)
         try:
@@ -261,7 +262,7 @@ class MangaPanelDrawView(APIView):
         if cost and not can_afford_ai(request.user, cost):
             return Response({"detail": "Not enough PromptZ or balance for a panel.", "cost_cents": cost},
                             status=status.HTTP_402_PAYMENT_REQUIRED)
-        chars = list(Character.objects.filter(user=request.user, id__in=page.character_ids).select_related("upload", "face"))
+        chars = list(characterz.usable(request.user).filter(id__in=page.character_ids).select_related("upload", "face"))
         in_frame = ({c.name for c in chars} if whole else set(panels[idx].get("characters") or []))
         parts = [{"text": page_prompt(page, chars) if whole else panel_prompt(page, panels[idx], chars)}]
         # Each character in the panel rides along as a reference image — the member's own,
