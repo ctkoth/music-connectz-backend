@@ -1397,7 +1397,7 @@ class SingZCoachView(APIView):
             "my_part": (None if profile.get("whole_song") else
                         {"choices": list(PART_CHOICES), "note": PART_NOTE, "max_chars": PART_MAX_CHARS,
                          "max_parts": MY_PARTS_MAX}),
-            "lineup": songparts.offer(self.app_key, feature_tier(request.user)),
+            "lineup": songparts.offer(self.app_key, membership_for(request.user).tier),
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
             # What each score the coach can give means, so the result card can say beside each number what it measures.
@@ -1734,8 +1734,12 @@ class SingZCoachView(APIView):
         from .challengez import challenge_tag
         _tag = challenge_tag(self.app_key, genre, data.get("difficulty"))
         if lineup:
-            from .statz_trial import feature_tier
-            out["lineup"] = songparts.view(lineup, feature_tier(request.user))
+            if _row is not None:
+                from .songcredits import tag_artists
+                notes = tag_artists(request.user, _row)
+                out["lineup"] = {**songparts.report_for(request.user, _row), "tag_notes": notes}
+            else:
+                out["lineup"] = songparts.view(lineup, membership_for(request.user).tier)
         _share = mint_score_share(self.app_key, {**payload, **({"challenge": _tag} if _tag else {}),
                                                  **({"song_parts": songparts.public(lineup)} if lineup else {})},
                                   user=request.user, genre=genre)

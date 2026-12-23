@@ -66,7 +66,7 @@ class TheOfferList(TestCase):
         least one of the member states below."""
         fired = set()
         for build in (self._fresh, self._onboarded_no_posts, self._out_of_prompts,
-                      self._broke_and_out, self._heavy_free_user, self._streaker, self._full_free_user):
+                      self._broke_and_out, self._heavy_free_user, self._streaker, self._full_free_user, self._saw_a_locked_report):
             u = build()
             for o in fz.offers_for(u, limit=99):
                 fired.add(o["key"])
@@ -75,6 +75,13 @@ class TheOfferList(TestCase):
         # covered separately below.
         expected = set(fz.OFFERS) - {"unfinished_collab", "unread_messages"}
         self.assertEqual(expected - fired, set())
+
+    def _saw_a_locked_report(self):
+        u = member("sawreport")
+        m = membership_for(u)
+        m.report_offer_ends = timezone.now() + timedelta(hours=1)
+        m.save()
+        return u
 
     def _full_free_user(self):
         from .models import Upload

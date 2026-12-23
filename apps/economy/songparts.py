@@ -37,7 +37,8 @@ PAID = ("premium", "statz", "debug")
 NOTE = ("One listen scores every voice and instrument it can hear apart, each on its own coach's scale. A part it can't "
         "hear clearly is left out, never guessed at.")
 LOCKED_NOTE = ("Premium opens the detailed report: every coach score for every part, why it got it, the drill for it "
-               "and the What if. On any tier you can also send a part to its own coach.")
+               "and the What if. Once it's open you keep it, even if the plan ends. The preview is yours to download now, "
+               "and on any tier you can send a part to its own coach.")
 
 
 def _icons():
@@ -183,7 +184,31 @@ def offer(app_key, tier=None):
                       "icon": icons.get(k, ("", ""))[1], "scores": len(INSTRUMENTS[k]["scores"])} for k in PART_APPS],
             "where": list(PART_CHOICES), "max_artists": MAX_ARTISTS, "name_max": NAME_MAX, "note": NOTE,
             "open": is_open(tier), "locked_note": "" if is_open(tier) else LOCKED_NOTE,
-            "names_note": "Names stay with us. The AI is told the job and the section, never who it is."}
+            "names_note": ("Names stay with us. The AI is told the job and the section, never who it is. Start with @ to tag a "
+                           "member: they're asked first, and if they say yes that part's score shows on their ProfileZ.")}
+
+
+def report_for(user, take):
+    """One of a member's own songs, as they may see it now, with who is credited on each part.
+
+    Judged by the plan the member is really on, not the StatZ sample, whose list doesn't include it. Opening it on a paid
+    plan keeps it (`report_kept`). A Free member who meets something locked is given the one-time offer (`songoffer`)."""
+    from . import songoffer
+    from .models import TakeScore, membership_for
+    from .songcredits import credits_on
+    tier = membership_for(user).tier
+    if not take.report_kept and is_open(tier):
+        TakeScore.objects.filter(pk=take.pk).update(report_kept=True)
+        take.report_kept = True
+    out = view(take.lineup, "premium" if take.report_kept else tier)
+    if not out:
+        return None
+    credits = credits_on(user, take.pk)
+    for p in out["parts"]:
+        p["credits"] = credits.get(p["id"], [])
+    return {**out, "take_id": take.pk, "kept": take.report_kept, "me": user.username,
+            "exact": (take.read or {}).get("exact"), "genre": take.genre, "at": take.created_at.isoformat(),
+            "offer": None if out["open"] else songoffer.start(user)}
 
 
 class SongReportView(APIView):
@@ -195,11 +220,9 @@ class SongReportView(APIView):
 
     def get(self, request, pk):
         from .models import TakeScore
-        from .statz_trial import feature_tier
         take = TakeScore.objects.filter(pk=pk, user=request.user, app_key=self.app_key).first()
-        out = view(take.lineup, feature_tier(request.user)) if take else None
+        out = report_for(request.user, take) if take else None
         if not out:
             return Response({"detail": "There's no part-by-part report for that song."},
                             status=status.HTTP_404_NOT_FOUND)
-        return Response({**out, "take_id": take.pk, "exact": (take.read or {}).get("exact"), "genre": take.genre,
-                         "at": take.created_at.isoformat()})
+        return Response(out)

@@ -98,6 +98,8 @@ class Membership(models.Model):
     # A tier bought with 🍥 runs to a date and is not billed again. Null means "not a 🍥 period": a card
     # subscription, a lifetime seat, or Free. `membership_for` puts the member back on Free once it passes.
     tier_until = models.DateTimeField(null=True, blank=True, db_index=True)
+    # When this member's one song-report offer ends (songoffer.py). Null means it never started; it starts once, ever.
+    report_offer_ends = models.DateTimeField(null=True, blank=True)
 
     @property
     def dev_tax_rate(self):
@@ -8114,6 +8116,8 @@ class TakeScore(models.Model):
     # SongZ: every voice and instrument on the song, scored part by part. Its own column because `read` and
     # `upgrades` are served whole and half of this is Premium's: only songparts.view / public may show it.
     lineup = models.JSONField(default=list, blank=True)
+    # The full report was opened on a paid plan, so it stays open after the plan ends. A refund takes it back.
+    report_kept = models.BooleanField(default=False)
     # The public share link's token, once one exists. Kept ON the take so sharing
     # a past session returns the same link every time instead of minting a new
     # card per press, and so the history can show which takes are already out there.

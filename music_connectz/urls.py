@@ -67,6 +67,7 @@ except Exception:  # pragma: no cover - never take the deploy down
     AgreeView = ShareRecapView = ShareTakeView = ShareWinView = TakePromoView = TakePostView = TakeMineView = TakeDownloadView = TakesExportView = GameProfileView = GoalView = ProgressView = None
 
 try:
+    from apps.economy.songoffer import SongOfferView
     from apps.economy.songparts import SongReportView
 except Exception:  # pragma: no cover - never take the deploy down
     SongReportView = None
@@ -241,6 +242,7 @@ urlpatterns = [
 ] if ShareTakeView else []) + ([
     # Only the coach that hears a whole song has a part-by-part report.
     path("api/songz/take/<int:pk>/report/", SongReportView.as_view(), name="songz-take-report"),
+    path("api/songz/offer/", SongOfferView.as_view(), name="songz-offer"),
 ] if SongReportView else []) + ([
     path(f"api/{key}/take/<int:pk>/promo/", TakePromoView.as_view(app_key=key), name=f"{key}-take-promo")
     for key in INSTRUMENT_APP_KEYS

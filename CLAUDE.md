@@ -5116,3 +5116,12 @@ Release Ready, and the same listen scores every voice and instrument it can hear
 - **What if is arithmetic on the song's own scores**, on the server for the song and mirrored in the frontend's
   `songReport.js` for a part's sliders (pinned to numbers this server made). Change the formula and both move.
 - Not run against live Gemini when it was written: how well it tells parts apart in a dense mix is unmeasured.
+- **A report opened on a paid plan is kept** (`TakeScore.report_kept`): it stays open after the plan ends. A refund clears it.
+  The StatZ sample hour does not open one. Free downloads a preview picture; the client draws it from what the server served.
+- **The offer is 30% off the first StatZ payment, for 8 hours, once per member** (`songoffer.py`, Corey's numbers). It starts
+  when a Free member first meets a locked report, the end is one stored time, and the checkout refuses it afterwards (409).
+  It is a Stripe coupon with `duration="once"`, so every screen says what the price is after. While founding seats are left
+  they sell the same discount for good, so the offer counts them out loud. The coupon has never been made on live Stripe.
+- **A tagged artist is asked first** (`songcredits.py`, through `partcredit`, app `songz`). Their yes puts that part's coach,
+  number and strength on their profile as `song_credits`, under their own `coach_best` setting. The number is read off the
+  song each time, never copied, and never moves their own best score. The owner can say "that's me" without asking anybody.

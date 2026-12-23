@@ -735,6 +735,7 @@ def _profile_card(p, request=None, badges=None, audience=None, batched=None):
 
 def _profile_full(p, request, recheck=False):
     from .skillzhub import best_scores
+    from .songcredits import song_credits
     """The whole profile. `recheck` re-runs the badge checks first.
 
     Opening your own ProfileZ is the moment to find out you earned something,
@@ -778,6 +779,8 @@ def _profile_full(p, request, recheck=False):
         "badges_open_in": "badgez",
         # The best score each coach has given them; redacted below unless their setting lets this viewer see it.
         "coach_best": best_scores(p.user),
+        # Parts on SongZ songs they confirmed, with that coach's number. Same setting as the row above.
+        "song_credits": song_credits(p.user, request.user),
         # Coarse recency, redacted below unless the member's `last_active` setting lets this viewer see it.
         "last_active": activity.bucket(p.last_active_at),
     })

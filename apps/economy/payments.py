@@ -291,6 +291,13 @@ class StatZCheckoutView(APIView):
         cfg = STATZ_PLANS.get(plan)
         if not cfg:
             return Response({"detail": f"plan must be one of {sorted(STATZ_PLANS)}"}, status=status.HTTP_400_BAD_REQUEST)
+        # The song-report offer (songoffer.py) applies by itself while it is live. A screen that still shows it after
+        # the end says so with `offer`, and is refused rather than charged the full price.
+        from . import songoffer
+        live = songoffer.state(request.user)
+        live = live if live and plan in live["plans"] else None
+        if request.data.get("offer") and not live:
+            return Response({"detail": songoffer.ENDED, "offer_ended": True}, status=status.HTTP_409_CONFLICT)
         import stripe
         stripe.api_key = settings.STRIPE_SECRET_KEY
         price_data = {
@@ -301,6 +308,7 @@ class StatZCheckoutView(APIView):
         if cfg["interval"]:
             price_data["recurring"] = {"interval": cfg["interval"]}
         session = stripe.checkout.Session.create(
+            **(songoffer.checkout_args(stripe, live) if live else {}),
             mode=cfg["mode"],
             line_items=[{"price_data": price_data, "quantity": 1}],
             success_url=f"{settings.FRONTEND_URL}/?checkout=success&provider=stripe&kind=statz&plan={plan}",
@@ -373,6 +381,9 @@ class MembershipRefundView(APIView):
             "tier", "lifetime", "founding", "last_paid_at", "last_payment_ref",
             "last_payment_kind", "tier_until", "updated_at",
         ])
+        # A report kept by paying is not kept once the payment is given back.
+        from .models import TakeScore
+        TakeScore.everything.filter(user=request.user, report_kept=True).update(report_kept=False)
         return Response({"downgraded": True, "refunded": refunded, "tier": m.tier, "note": note})
 
 

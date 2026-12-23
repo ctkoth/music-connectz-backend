@@ -274,6 +274,7 @@ _DERIVED = {
     "sign_cn": "sign",
     "personality_axes": "personality",
     "real_name": "first_name",
+    "song_credits": "coach_best",
 }
 
 
