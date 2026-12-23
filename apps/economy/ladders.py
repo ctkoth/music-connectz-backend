@@ -54,6 +54,7 @@ def _rows():
     from .sonday import BOARDS as SONDAY
     from .sonday_fields import FIELDS as SONDAY_FIELDS
     from .sonday_forms import FORMS as SONDAY_FORMS
+    from .calendarz_remind import LIMITS as CAL_REMIND
     from .catalog import AI_MODELS, ai_models_for
     from .models import AI_ENERGY_PER_PROMPT, ENERGY_FLOOR_PER_HOUR, PROMPT_ALLOWANCE
     wav = lambda t: {0: "MP3 only", 16: "16-bit WAV", 24: "24-bit WAV"}.get(C.MASTERING[t]["wav_bits"], "MP3 only")
@@ -116,6 +117,7 @@ def _rows():
         ("Organise", "lilith_checklist", "Lines in one Lilith task's checklist", "lilith", "", lambda t: lilith(t)["checklist_lines"], "", "lilith_checklist.MAX_LINES"),
         ("Organise", "lilith_repeating", "Lilith tasks that repeat at once", "lilith", "", lambda t: lilith(t)["repeating_tasks"], "", "lilith_when.LIMITS"),
         ("Organise", "lilith_reminders", "Lilith tasks with a reminder at once", "lilith", "", lambda t: lilith(t)["reminders"], "", "lilith_remind.LIMITS"),
+        ("Organise", "calendar_reminders", "CalendarZ events with a reminder at once", "calendarz", "calendarz-events", lambda t: CAL_REMIND.get(t), "", "calendarz_remind.LIMITS"),
         ("Organise", "lilith_projects", "Lilith projects open at once", "lilith", "", lambda t: lilith(t)["projects"], "", "lilith_projects.LIMITS"),
         ("Organise", "lilith_areas", "Lilith areas above projects", "lilith", "", lambda t: lilith(t)["areas"], "", "lilith_projects.LIMITS"),
         ("Organise", "sonday_boards", "Sonday boards", "sonday", "", lambda t: SONDAY.get(t), "", "sonday.BOARDS"),

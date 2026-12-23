@@ -2552,7 +2552,7 @@ class Notification(models.Model):
         ("comment", "Comment"), ("join", "Restricted join"), ("pay", "Payment"),
         ("message", "Message"), ("system", "System"), ("habit_reminder", "Habit reminder"),
         ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
-        ("welcome", "New-member reminder"), ("newpost", "New post"),
+        ("welcome", "New-member reminder"), ("newpost", "New post"), ("event_reminder", "Calendar event reminder"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -7453,6 +7453,9 @@ class CalendarEvent(models.Model):
     repeat = models.CharField(max_length=7, blank=True, default="")          # "" | daily | weekly | monthly | yearly
     repeat_until = models.DateField(null=True, blank=True)
     skips = models.JSONField(default=list, blank=True)
+    # CalendarZ wave 3 (calendarz_remind.py): ONE reminder per event. `reminded_for` is the occurrence day already told.
+    remind = models.CharField(max_length=7, blank=True, default="")          # "" | morning | hour | hours3 | day
+    reminded_for = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["day", "start_time", "id"]
