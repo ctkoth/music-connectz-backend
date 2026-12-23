@@ -5125,3 +5125,7 @@ Release Ready, and the same listen scores every voice and instrument it can hear
 - **A tagged artist is asked first** (`songcredits.py`, through `partcredit`, app `songz`). Their yes puts that part's coach,
   number and strength on their profile as `song_credits`, under their own `coach_best` setting. The number is read off the
   song each time, never copied, and never moves their own best score. The owner can say "that's me" without asking anybody.
+- **The marketing plan is part of the read, at every tier** (`songmarket.py`, Corey: "including marketing the songs"): a
+  pitch, who it is for, the clip to post, three post ideas with captions, and what to do first. It comes from the same
+  listen, so it adds no charge. It never predicts, names no real artist, playlist or company, and never suggests buying
+  plays. It is kept in `TakeScore.read["marketing"]` and never on a share card. It posts nothing: the doors keep their prices.

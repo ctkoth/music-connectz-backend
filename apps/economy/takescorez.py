@@ -160,6 +160,11 @@ def read_of(payload):
                  ("next_drill", 300), ("song_why", 400)):
         if payload.get(k):
             out[k] = str(payload[k])[:n]
+    # SongZ's marketing plan (songmarket.py), so it is still there when the member is ready to post.
+    if isinstance(payload.get("marketing"), dict):
+        from .songmarket import clean
+        if plan := clean(payload["marketing"]):
+            out["marketing"] = plan
     # Which part of the song was scored as the member's, and every section's number:
     # the history has to say a 7 was for verse 2, not for the song.
     if isinstance(payload.get("part"), dict) and payload["part"].get("label"):

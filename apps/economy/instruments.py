@@ -607,7 +607,9 @@ score that dimension harshly for it.""" + mix_caveat)
     lineup_ask = lineup_field = ""
     if whole_song:
         from .songparts import json_field, prompt_block
-        lineup_ask, lineup_field = prompt_block(artists) + "\n", json_field()
+        from . import songmarket
+        lineup_ask = prompt_block(artists) + "\n\n" + songmarket.ASK + "\n\n"
+        lineup_field = json_field() + songmarket.json_field()
     return f"""You are the Music ConnectZ {p['coach']}. You are listening to {what_heard}.
 
 Their context:

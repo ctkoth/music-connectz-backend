@@ -9364,7 +9364,7 @@ def _share_payload(payload):
         return {}
     if not isinstance(data, dict):
         return {}
-    for k in ("lineup", "share_url", "cost_cents", "claim_token", "claim_hint", "remind", "trial"):
+    for k in ("lineup", "marketing", "share_url", "cost_cents", "claim_token", "claim_hint", "remind", "trial"):
         data.pop(k, None)   # per-request plumbing, not part of the read
     return data if len(json.dumps(data)) <= 40_000 else {}
 

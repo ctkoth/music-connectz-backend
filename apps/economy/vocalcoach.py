@@ -1018,6 +1018,9 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         # The FULL line-up, for the caller to take off with `songparts.take_off` before anything is served or stored.
         from .songparts import clean_lineup
         result["lineup"] = clean_lineup(parsed.get("lineup"), artists)
+        from . import songmarket
+        if plan := songmarket.clean(parsed.get("marketing")):
+            result["marketing"] = plan
     return result, None
 
 
