@@ -199,6 +199,8 @@ class VideoStitchView(APIView):
             "faces": [{"id": f.id, "url": request.build_absolute_uri(f.image.url)}
                       for f in Face.objects.filter(owner=request.user).exclude(image="")[:30]],
             "royalty_pct": ROYALTY_PCT,
+            "characters": __import__("apps.economy.characterz", fromlist=["cast_brief"]).cast_brief(request.user),
+            "characters_max": 6,
             "videos": [_dict(s, request) for s in VideoStitch.objects.filter(user=request.user)[:10]],
         })
 
@@ -209,6 +211,8 @@ class VideoStitchView(APIView):
         if not track or not is_audio(track):
             return Response({"detail": "Pick one of your own uploaded tracks."}, status=status.HTTP_400_BAD_REQUEST)
         look = " ".join(str(d.get("look", "") or "").split())[:300]
+        from .characterz import cast_clause
+        cast_text = " ".join(cast_clause(user, d.get("character_ids")).split())[:900]
         shots = [" ".join(str(x or "").split()) for x in (d.get("shots") or [])][:MAX_SHOTS + 1]
         shots = [x for x in shots if x]
         if not (MIN_SHOTS <= len(shots) <= MAX_SHOTS):
@@ -250,7 +254,7 @@ class VideoStitchView(APIView):
             return Response({"detail": problem}, status=status.HTTP_502_BAD_GATEWAY)
         started = []
         for i, text in enumerate(shots, 1):
-            prompt = f"{look + '. ' if look else ''}Shot {i} of {len(shots)}: {text}{refinput.video_line(words)}"
+            prompt = f"{look + '. ' if look else ''}{cast_text + ' ' if cast_text else ''}Shot {i} of {len(shots)}: {text}{refinput.video_line(words)}"
             work, refusal = start_render(user, "music", prompt, aspect, face)
             if refusal is not None:
                 for done in started:                        # all or nothing at the start

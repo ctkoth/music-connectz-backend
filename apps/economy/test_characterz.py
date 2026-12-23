@@ -208,3 +208,18 @@ class OneCastListTests(OwnerGatedCharacterTests):
         self.assertEqual(names, ["Mine", "Open"])
         from apps.economy.characterz import usable
         self.assertEqual(sorted(names), sorted(c.name for c in usable(self.free)))
+
+
+class EveryMakerCastsTests(TestCase):
+    def test_the_clause_names_only_characters_the_member_may_cast(self):
+        from apps.economy.characterz import cast_brief, cast_clause
+        a = User.objects.create_user("ca", "ca@e.com", "pw12345678")
+        b = User.objects.create_user("cb", "cb@e.com", "pw12345678")
+        mine = Character.objects.create(user=a, name="Lou", looks="blue hoodie", bio="Talks fast")
+        theirs = Character.objects.create(user=b, name="Zed", looks="red cape")
+        self.assertEqual([c["name"] for c in cast_brief(a)], ["Lou"])
+        look = cast_clause(a, [mine.id, theirs.id])
+        self.assertIn("blue hoodie", look); self.assertNotIn("red cape", look)
+        voice = cast_clause(a, [mine.id, theirs.id], voice=True)
+        self.assertIn("CHARACTER Lou", voice); self.assertNotIn("Zed", voice)
+        self.assertEqual(cast_clause(a, "junk"), "")

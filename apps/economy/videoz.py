@@ -288,12 +288,17 @@ class VideoView(APIView):
             "royalty_pct": ROYALTY_PCT,
             "royalty_rule": f"Using one in DistributeZ, CollabZ or BattleZ pays K-Oth {ROYALTY_PCT}% of what you earn from it.",
             "works": [_work_dict(x, request) for x in VideoWork.objects.filter(user=request.user)[:20]],
+            "characters": __import__("apps.economy.characterz", fromlist=["cast_brief"]).cast_brief(request.user),
+            "characters_max": 6,
         })
 
     def post(self, request):
         d = request.data or {}
         kind = str(d.get("kind", ""))
         prompt = str(d.get("prompt", "")).strip()
+        if prompt:
+            from .characterz import cast_clause
+            prompt += cast_clause(request.user, d.get("character_ids"))
         aspect = str(d.get("aspect", "16:9"))
         if kind not in KINDS:
             return Response({"detail": "Pick a music, bio or promo video."}, status=status.HTTP_400_BAD_REQUEST)
