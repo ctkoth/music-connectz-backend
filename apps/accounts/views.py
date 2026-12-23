@@ -378,6 +378,9 @@ class RegisterView(APIView):
         # because a duplicate check must not be able to fail a registration.
         _note_signup(user, request)
         _keep_test_result(user, (request.data or {}).get("personality"))
+        # Signup auto-follow (apps/economy/autofollow.py): free, once, and never fails the signup.
+        from apps.economy.autofollow import auto_follow_on_signup
+        auto_follow_on_signup(user)
         tokens = issue_tokens(user)
         return Response(
             {"user": PublicUserSerializer(user).data, **tokens},
