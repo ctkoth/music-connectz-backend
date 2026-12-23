@@ -122,3 +122,31 @@ class ImageKeyTests(TestCase):
         self.assertNotIn("Quota", body)
         self.assertEqual(r.status_code, 503)
         self.assertIn("nothing was charged", r.json()["detail"].lower())
+
+
+@patch("apps.economy.gemini._key", return_value=KEY)
+class ImageCharactersTests(TestCase):
+    """A picture can draw characters from the one cast list: own ones, never another member's private ones."""
+
+    def setUp(self):
+        from apps.economy.models import Character
+        U = get_user_model()
+        self.u = U.objects.create_user("art", "a@e.com", "pw-Long-enough-1")
+        self.o = U.objects.create_user("oth", "o@e.com", "pw-Long-enough-1")
+        w = wallet_for(self.u); w.money_cents = 1000; w.promptz = 100; w.save()
+        self.mine = Character.objects.create(user=self.u, name="Lou", looks="blue hoodie lemur")
+        self.theirs = Character.objects.create(user=self.o, name="Secret", looks="hidden look")
+        self.c = APIClient(); self.c.force_authenticate(self.u)
+
+    def test_the_prompt_carries_the_cast_looks_and_never_a_private_one(self, _):
+        ok = MagicMock(status_code=200)
+        ok.json.return_value = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": "QUJD"}}]}}]}
+        with patch("apps.economy.gemini.requests.post", return_value=ok) as post:
+            r = self.c.post(URL, {"prompt": "a band photo", "character_ids": [self.mine.id, self.theirs.id]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        sent = str(post.call_args.kwargs.get("json"))
+        self.assertIn("blue hoodie lemur", sent)
+        self.assertNotIn("hidden look", sent)
+
+    def test_get_lists_the_cast(self, _):
+        self.assertEqual([c["name"] for c in self.c.get(URL).json()["characters"]], ["Lou"])

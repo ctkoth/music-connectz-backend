@@ -199,3 +199,12 @@ class CharacterDetailsTests(TestCase):
         v = _others_view({"share_groups": [1], "details": {"secrets": "x", "biography": "b"}})
         self.assertEqual(v["details"], {"biography": "b"})
         self.assertNotIn("share_groups", v)
+
+
+class OneCastListTests(OwnerGatedCharacterTests):
+    def test_cast_is_mine_plus_everything_shared_and_apps_read_the_same_set(self):
+        self.fc.post(URL, {"name": "Mine"}, format="json")
+        names = [c["name"] for c in self.fc.get(URL).data["cast"]]
+        self.assertEqual(names, ["Mine", "Open"])
+        from apps.economy.characterz import usable
+        self.assertEqual(sorted(names), sorted(c.name for c in usable(self.free)))

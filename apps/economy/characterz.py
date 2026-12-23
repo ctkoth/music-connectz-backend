@@ -277,7 +277,11 @@ class CharactersView(APIView):
                 .select_related("face", "upload", "user"):
             from_groups.append({**_others_view(character_dict(c, request)),
                                 "shared": True, "by": c.user.username})
-        return Response({"characters": [character_dict(c, request) for c in rows],
+        # `cast` is THE list every app casts from (MangaZ, Anime ConnectZ, VoiceZ StyleZ): theirs, then the owner's, then groups'.
+        # Anime and MangaZ read the same set server-side through usable(), so what the screens list is what the writers accept.
+        cast = [character_dict(c, request) for c in rows] + [{**c, "mine": False} for c in open_] + \
+               [{**c, "mine": False} for c in from_groups]
+        return Response({"cast": cast, "characters": [character_dict(c, request) for c in rows],
                          "from_groups": from_groups, "my_groups": list(Group.objects.filter(owner=request.user)
                                                                        .values("id", "title")),
                          "shared": open_, "shared_locked": locked, "can_gate": is_platform_owner(request.user),
