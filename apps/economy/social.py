@@ -1579,7 +1579,7 @@ class FollowView(APIView):
             return Response({"detail": "unknown user"}, status=status.HTTP_404_NOT_FOUND)
         return Response({"username": target.username, **follow_counts(target),
                          "relationship": relationship(request.user, target),
-                         **self._follow_quote(request.user, target)})
+                         **self._follow_quote(request.user, target), **_hear_about(request.user, target)})
 
     def post(self, request):
         username = str((request.data or {}).get("username", "")).strip()
@@ -1591,6 +1591,14 @@ class FollowView(APIView):
             return Response({"detail": "can't follow yourself"}, status=status.HTTP_400_BAD_REQUEST)
         if action == "unfollow":
             Follow.objects.filter(follower=request.user, following=target).delete()
+        elif action == "notify":
+            # What this follower hears about this person. Only a current follow carries it.
+            from .follow_notify import clean_kinds
+            updated = Follow.objects.filter(follower=request.user, following=target).update(
+                notify_kinds=clean_kinds((request.data or {}).get("kinds")))
+            if not updated:
+                return Response({"detail": "Follow them first, then choose what you hear about them."},
+                                status=status.HTTP_400_BAD_REQUEST)
         else:
             if target.id in blocked_user_ids(request.user):
                 return Response({"detail": "You've blocked this user (or they blocked you)."}, status=status.HTTP_403_FORBIDDEN)
@@ -1610,7 +1618,15 @@ class FollowView(APIView):
                 notify(target, "follow",
                        f"@{request.user.username} {'is now your friend 🤝' if mutual else 'followed you'}",
                        actor=request.user, item_id=f"profile:{request.user.username}")
-        return Response({"username": target.username, **follow_counts(target), "relationship": relationship(request.user, target)})
+        return Response({"username": target.username, **follow_counts(target), "relationship": relationship(request.user, target),
+                         **_hear_about(request.user, target)})
+
+
+def _hear_about(me, target):
+    """What `me` hears about `target`, and the switches on offer. Empty kinds when not following."""
+    from .follow_notify import options
+    f = Follow.objects.filter(follower=me, following=target).first()
+    return {"notify_kinds": list(f.notify_kinds) if f else [], "notify_options": options()}
 
 
 # Coordinates are kept to two decimals: about a kilometre. Distance is the only thing anyone

@@ -3117,12 +3117,19 @@ def blocked_user_ids(user):
 
 
 # ---- Social graph: follow / friends / fans ----
+def _default_follow_kinds():
+    from .follow_notify import default_notify_kinds
+    return default_notify_kinds()
+
+
 class Follow(models.Model):
     """follower → following. Mutual follows are friends; a one-way follower is
     a fan of the followed user."""
     follower = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="following_set")
     following = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="follower_set")
     created_at = models.DateTimeField(auto_now_add=True)
+    # What the follower hears about this person (apps/economy/follow_notify.py). Default: new posts.
+    notify_kinds = models.JSONField(default=_default_follow_kinds, blank=True)
 
     class Meta:
         unique_together = ("follower", "following")
