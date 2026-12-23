@@ -180,12 +180,12 @@ UNLIMITED_CHARS = 10 ** 9
 # defeat, nor moving around (Spot, jumping to a hit). The count is of FINISHED edits only (`dawpro.py`).
 #
 # `eq_bands` is how many bands one EQ holds — TrackZ's channel strip in Mix ConnectZ and the EQ effect in every DAW
-# (Corey's numbers: Free 3, Premium 6, StatZ 12; the engine runs to 32). Three is a whole EQ (lows, one
+# (Free 5, Premium 10 since Dec 2026, StatZ unlimited; the engine runs to 32). Three is already a whole EQ (lows, one
 # middle, highs); a tier buys how many more, never whether. The low cut is a filter, not a band, and is not counted.
 # Nothing is lost when it moves: an EQ already over the count keeps playing every band and only adding one locks.
 #
-# `album_songs` is how many songs one Mix ConnectZ album master holds: Free 8, Premium 11 (Corey's numbers
-# plus five, Nov 2026), so Free holds a whole EP and Premium an album. StatZ is unlimited (a recommendation,
+# `album_songs` is how many songs one Mix ConnectZ album master holds: Free 12, Premium 16 (raised
+# from 8 and 11, Dec 2026), so Free holds a whole EP and Premium an album. StatZ is unlimited (a recommendation,
 # Nov 2026), not 12: a deluxe album can run well past twelve tracks, and a cap of 12 would split one album
 # across two masters at two loudness targets, which is the thing album mastering exists to prevent. Mastering
 # runs on the member's device and is free; the tier says how many songs are brought to one loudness and tone

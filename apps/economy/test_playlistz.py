@@ -75,9 +75,11 @@ class PlaylistCrudTests(TestCase):
         m = membership_for(self.me)
         m.tier = TIER_FREE
         m.save(update_fields=["tier", "updated_at"])
-        resp = self.make(description="d" * 401)
+        from apps.economy.catalog import limits_for
+        cap = limits_for(TIER_FREE)["char_limit"]
+        resp = self.make(description="d" * (cap + 1))
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertEqual(resp.data["char_limit"], 400)
+        self.assertEqual(resp.data["char_limit"], cap)
 
     def test_renaming_and_reprivatising_works(self):
         pk = self.make().data["id"]

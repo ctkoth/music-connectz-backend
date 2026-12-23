@@ -93,10 +93,12 @@ class InputAndOutputTests(WorkzBase):
         # Member-authored text answers to the tier's limit, never to a column
         # width — the prompt is the member's own writing.
         as_tier(self.user, TIER_FREE)
-        resp = self.client.post(WORKZ, {"title": "long one", "input_text": "x" * 500},
+        from apps.economy.catalog import limits_for
+        cap = limits_for(TIER_FREE)["char_limit"]
+        resp = self.client.post(WORKZ, {"title": "long one", "input_text": "x" * (cap + 1)},
                                 format="json")
         self.assertEqual(resp.status_code, 400)
-        self.assertEqual(resp.data["char_limit"], 400)
+        self.assertEqual(resp.data["char_limit"], cap)
 
     def test_it_can_be_tied_to_the_task_that_made_it(self):
         task = OccTask.objects.create(user=self.user, title="Write the hook")
@@ -199,8 +201,9 @@ class ShareTests(WorkzBase):
     def test_sharing_goes_through_the_composers_own_rules(self):
         # Media counts against the tier's daily submission cap, exactly as it
         # would if the member had posted it by hand.
+        from .models import SUBMISSION_DAILY_CAP
         as_tier(self.user, TIER_FREE)
-        for _ in range(3):
+        for _ in range(SUBMISSION_DAILY_CAP[TIER_FREE]):
             w = self.make(media_type="audio", media_url="/u/x.mp3")
             self.assertEqual(
                 self.client.post(f"{WORKZ}{w['id']}/share/", {}, format="json").status_code,

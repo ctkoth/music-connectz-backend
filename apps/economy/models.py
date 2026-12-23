@@ -2059,8 +2059,7 @@ BATTLE_RATING_THRESHOLD = 5
 # and what the author pays for must never change what counts as good enough.
 COLLAB_RATING_THRESHOLD = 7.0
 
-# Scored or creator submissions a day: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026: the tier numbers, everywhere;
-# it was 5 / 15 / 50). It refuses NEW submissions only, and DailySubmission rows are kept as they are.
+# Scored or creator submissions a day. It refuses NEW submissions only, and DailySubmission rows are kept as they are.
 SUBMISSION_DAILY_CAP = {"free": 10, "premium": 30, "statz": 100}
 # (Dec 2026, raised again from 3 / 6 / 12 while the platform is small: a member who has a good afternoon of takes should not
 # hit a wall. A scored take still costs a prompt, which has its own allowance; this cap is only how many may be SUBMITTED.)

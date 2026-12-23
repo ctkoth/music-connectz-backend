@@ -145,7 +145,7 @@ class PresetKindTests(TestCase):
 
 class EqBandTests(TestCase):
     def test_eq_bands_are_coreys_numbers(self):
-        self.assertEqual([limits_for(t)["eq_bands"] for t in ("free", "premium", "statz")], [3, 6, None])
+        self.assertEqual([limits_for(t)["eq_bands"] for t in ("free", "premium", "statz")], [5, 10, None])
 
     def test_a_preset_keeps_the_cuts_notch_and_slope(self):
         """Saved before the cuts existed they were dropped on save; a preset with one must come back with it."""
@@ -194,7 +194,7 @@ class StripPresetTests(TestCase):
         self.assertEqual(r.status_code, 400)
 
     def test_album_songs_are_coreys_numbers(self):
-        self.assertEqual([limits_for(t)["album_songs"] for t in ("free", "premium", "statz")], [8, 11, None])
+        self.assertEqual([limits_for(t)["album_songs"] for t in ("free", "premium", "statz")], [12, 16, None])
 
 
 class PluginPresetTests(TestCase):
