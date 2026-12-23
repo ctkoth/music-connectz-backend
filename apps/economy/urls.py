@@ -16,12 +16,13 @@ from .questz import QuestBoardView, QuestClaimView
 from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_remind import JournalReminderView
-from .journalz_insight import JournalOnThisDayView, JournalCalendarView, JournalStatsView, JournalTagsView
+from .journalz_insight import JournalOnThisDayView, JournalCalendarView, JournalStatsView, JournalTagsView, JournalWhereView
 from .partcredit import PartCreditCrewView, PartCreditDetailView, PartCreditWorkView, PartCreditsView
 from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
 from .embedplays import EmbedPlayView
 from .promoz import PromoDeclineView, PromoOpenView, PromoteView
 from .budgetz_goals import BudgetGoalsView, BudgetGoalDetailView
+from .budgetz_split import BudgetSplitView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
 from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
@@ -265,8 +266,10 @@ from .views import (
 )
 from .habits import HabitCompleteView, HabitCreateView, HabitListView, HabitScheduleView
 from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
+from .bodiez_notes import BodieZCalendarView, BodieZLiftNotesView, BodieZLiftNoteView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .calendarz import CalendarView
+from .calendarz_mine import CalendarEventsView, CalendarEventView, CalendarEventSkipView, CalendarExportView
 from .inferno import InfernoDeckView, InfernoMatchesView, InfernoStateView, InfernoSwipeView
 from .boardz import BoardListView, BoardPostDeleteView, BoardThreadView, BoardView
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
@@ -581,6 +584,10 @@ urlpatterns = [
     path("observationz/consent/", ObservationConsentView.as_view(), name="economy-observationz-consent"),
     path("report/", ReportView.as_view(), name="economy-report"),
     path("calendarz/", CalendarView.as_view(), name="economy-calendarz"),
+    path("calendarz/events/", CalendarEventsView.as_view(), name="economy-calendarz-events"),
+    path("calendarz/events/<int:pk>/", CalendarEventView.as_view(), name="economy-calendarz-event"),
+    path("calendarz/events/<int:pk>/skip/", CalendarEventSkipView.as_view(), name="economy-calendarz-event-skip"),
+    path("calendarz/export/", CalendarExportView.as_view(), name="economy-calendarz-export"),
     path("inferno/", InfernoStateView.as_view(), name="economy-inferno"),
     path("inferno/deck/", InfernoDeckView.as_view(), name="economy-inferno-deck"),
     path("inferno/swipe/", InfernoSwipeView.as_view(), name="economy-inferno-swipe"),
@@ -632,6 +639,7 @@ urlpatterns = [
     path("budgetz/goals/<int:pk>/", BudgetGoalDetailView.as_view(), name="economy-budgetz-goal"),
     path("budgetz/", BudgetView.as_view(), name="economy-budgetz"),
     path("budgetz/line/<int:pk>/", BudgetLineView.as_view(), name="economy-budgetz-line"),
+    path("budgetz/line/<int:pk>/split/", BudgetSplitView.as_view(), name="economy-budgetz-split"),
     path("budgetz/compare/", BudgetCompareView.as_view(), name="economy-budgetz-compare"),
     path("budgetz/trends/", BudgetTrendsView.as_view(), name="economy-budgetz-trends"),
     path("budgetz/export/", BudgetExportView.as_view(), name="economy-budgetz-export"),
@@ -709,6 +717,7 @@ urlpatterns = [
     path("journalz/reminder/", JournalReminderView.as_view(), name="economy-journalz-reminder"),
     path("journalz/onthisday/", JournalOnThisDayView.as_view(), name="economy-journalz-onthisday"),
     path("journalz/calendar/", JournalCalendarView.as_view(), name="economy-journalz-calendar"),
+    path("journalz/where/", JournalWhereView.as_view(), name="economy-journalz-where"),
     path("journalz/stats/", JournalStatsView.as_view(), name="economy-journalz-stats"),
     path("journalz/tags/", JournalTagsView.as_view(), name="economy-journalz-tags"),
     path("journalz/prompts/", JournalPromptsView.as_view(), name="economy-journalz-prompts"),
@@ -868,6 +877,9 @@ urlpatterns = [
          name="economy-bodiez-set-order"),
     path("bodiez/lb-fix/", BodieZLbFixView.as_view(), name="economy-bodiez-lb-fix"),
     path("bodiez/progress/", BodieZProgressView.as_view(), name="economy-bodiez-progress"),
+    path("bodiez/lift-notes/", BodieZLiftNotesView.as_view(), name="economy-bodiez-lift-notes"),
+    path("bodiez/exercises/<int:exercise_id>/note/", BodieZLiftNoteView.as_view(), name="economy-bodiez-lift-note"),
+    path("bodiez/calendar/", BodieZCalendarView.as_view(), name="economy-bodiez-calendar"),
     path("bodiez/lifts/", BodieZLiftsView.as_view(), name="economy-bodiez-lifts"),
     path("bodiez/exercises/<int:exercise_id>/progress/", BodieZLiftProgressView.as_view(), name="economy-bodiez-lift-progress"),
     path("bodiez/routines/shared/", BodieZSharedRoutinesView.as_view(), name="economy-bodiez-shared-routines"),

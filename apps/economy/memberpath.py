@@ -28,7 +28,8 @@ DOWNLOADS = ("apk", "exe", "exe-portable", "aab")
 JOIN_WINDOW_MIN = 30
 PER_DAY = 300
 KEEP_DAYS = 90
-NOTE = ("Only you see this. It is which screens a signed-in member opened, where they joined from and which app file they pressed "
+LOG_ROWS = 200
+NOTE = ("Members only: your own owner and staff accounts are left out. Only you see this. It is which screens a signed-in member opened, where they joined from and which app file they pressed "
         "download on: navigation only, never what they wrote, said or searched. The privacy policy says so, and a member's "
         "deletion removes their rows.")
 
@@ -80,6 +81,8 @@ class MemberPathView(APIView):
         MemberStep.objects.filter(at__lt=now - timedelta(days=KEEP_DAYS)).delete()
         since = now - timedelta(days=days)
         User = get_user_model()
+        # The owner reads this to see what MEMBERS do, so their own (and staff) accounts are not in it. Same rule as `is_owner`.
+        others = User.objects.filter(is_staff=False, is_superuser=False)
         joins = {s.user_id: s for s in MemberStep.objects.filter(kind="join")}
         tabs, downs = {}, {}
         for r in (MemberStep.objects.filter(at__gte=since, kind="tab").values("user_id", "key")
@@ -88,7 +91,7 @@ class MemberPathView(APIView):
         for r in (MemberStep.objects.filter(kind="download").values("user_id", "key").annotate(n=Count("id"), last=Max("at"))):
             downs.setdefault(r["user_id"], []).append({"file": r["key"], "times": r["n"], "last": _clock(r["last"])})
         members = []
-        for u in User.objects.all().order_by("-date_joined")[:500]:
+        for u in others.order_by("-date_joined")[:500]:
             j = joins.get(u.pk)
             t = tabs.get(u.pk, [])
             members.append({
@@ -102,10 +105,13 @@ class MemberPathView(APIView):
         who = request.query_params.get("user")
         trail = None
         if who:
-            tu = User.objects.filter(username__iexact=who).first()
+            tu = others.filter(username__iexact=who).first()
             if tu:
                 trail = [{"kind": s.kind, "key": s.key or "direct", "at": _clock(s.at)}
                          for s in MemberStep.objects.filter(user=tu, at__gte=since).order_by("at")[:300]]
+        log = [{"username": s.user.username, "kind": s.kind, "key": s.key or "direct", "at": _clock(s.at)}
+               for s in MemberStep.objects.filter(at__gte=since, user__is_staff=False, user__is_superuser=False)
+               .select_related("user").order_by("-at", "-id")[:LOG_ROWS]]
         got = {k: sorted({m["username"] for m in members if any(d["file"] == k for d in m["downloads"])}) for k in DOWNLOADS}
         return Response({"days": days, "members": members, "downloads": {k: v for k, v in got.items() if v},
-                         "trail": trail, "trail_user": who or "", "note": NOTE})
+                         "log": log, "trail": trail, "trail_user": who or "", "note": NOTE})

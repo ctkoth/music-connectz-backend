@@ -595,6 +595,9 @@ class JournalZView(APIView):
         text = (q.get("q") or "").strip()
         if text:
             qs = qs.filter(Q(title__icontains=text) | Q(body__icontains=text))
+        place = (q.get("place") or "").strip()
+        if place:
+            qs = qs.filter(place_name__iexact=place[:120])
         qs = qs.distinct()
         # Tag and person live in JSON columns, so they are matched in Python:
         # SQLite has no JSON containment operator, production is Postgres, and

@@ -102,7 +102,7 @@ FEATURES = [
     # widener) and autotune, in every DAW (Corey: StatZ effects that compete with VSTs). Built on the member's device;
     # one already on a track keeps playing after a lapse, and a tuned take is the member's.
     {"key": "daw_pro_fx", "label": "Pro track effects in every DAW: saturation, chorus, de-esser, limiter, glue, pro reverb & delay, widener", "tab": "arsenal", "target": "daw-mix"},
-    {"key": "daw_autotune", "label": "Autotune: snap a voice to the key, hard or natural", "tab": "arsenal", "target": "daw-autotune"},
+    {"key": "daw_autotune", "label": "Autotune and the Pitch Editor: snap a voice to the key, or fix it note by note", "tab": "arsenal", "target": "daw-autotune"},
     # Auto-accepting challenges is an automation (Corey: every automation is StatZ's). Read when a
     # challenge arrives, so it stops the moment StatZ or the sample does; the setting itself is kept.
     {"key": "challenge_auto_accept", "label": "Auto-accept challenges that clear your filters", "tab": "battlez", "target": "challengez-filters"},

@@ -42,6 +42,7 @@ SOURCES = [
     {"key": "bodiez", "emoji": "💪", "label": "Training days"},
     {"key": "parcel", "emoji": "📨", "label": "Scheduled sends"},
     {"key": "birthday", "emoji": "🎂", "label": "Birthdays"},
+    {"key": "mine", "emoji": "📌", "label": "My events"},
 ]
 SRC = {s["key"]: s for s in SOURCES}
 NOTE = ("Everything here is read from the app that owns it, and pressing a date opens that app. It stores nothing and "
@@ -148,6 +149,9 @@ class CalendarView(APIView):
                                open_in={"tab": "parcel", "target": "parcel-compose"}))
         if "birthday" in want:
             out.extend(self._birthdays(me, start, end))
+        if "mine" in want:
+            from .calendarz_mine import mine_events
+            out.extend(mine_events(me, start, end, _ev))
 
         member = str(request.query_params.get("member", "")).strip().lstrip("@").lower()
         if member:

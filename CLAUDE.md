@@ -5002,3 +5002,76 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 ## The personality test can be worded for a persona
 
 `personalityz.questions(depth, persona)` and `GET personalityz/test/?persona=`: the first four statements per axis are re-worded for producer, designer, writer, video, developer and manager (`PERSONA_BANK`, `family_for`); anything else keeps the music wording. **Ids and sides per position never change**, so `score()` needs no persona and a code means the same either way; the response says `worded_for`. `test_personalityz.PersonaWordingTests` pins sixteen statements per family and unchanged ids and sides.
+
+## The Pitch Editor is Autotune's feature, not a new StatZ row (Dec 2026)
+
+The frontend's `daw/PitchEditorPanel.jsx` (note-by-note pitch editing of one voice or one melody line) is gated by the SAME `daw_autotune` feature as Autotune: it is the same
+family (a pro pitch effect that runs on the member's device), so no new `FEATURES` / `DRIVERS` row was added and `test_statz_drivers`' walk is unchanged. Only the label moved
+("Autotune and the Pitch Editor: ..."). **Looking at the detected notes is free at every tier; moving a note and rendering is StatZ's (or the sample's).** Nothing is sent to the server and
+nothing is charged. If it ever needs its own limit, add a row here first.
+
+## A shared SentenceZ note can be reported, and the owner can take the link down — never edit the words (Dec 2026)
+
+`NoteShare` was a public page of member text with no way to report it. `owner_moderate.py` now knows `note:<token>` (NOUN "shared note"; the ref is the link token, which is what the public page has). The
+owner reads the words from the queue like any reported item; **Remove** deletes the `NoteShare` row, so the PUBLIC LINK goes and the note stays the writer's (a `WorkSave` is not touched), with a reason,
+a `ModerationAction` row and the writer told why. **Edit is refused with its reason (400):** a note is the member's own writing, the remedy is the takedown, and an owner edit would put words in somebody's
+mouth on a page that carries their handle. The report itself is the existing `POST report/` (one per member per item, signed in only, so a report from nobody is not possible). `ModerationAction.kind` is
+`varchar(10)`; "note" fits. Tested in `SharedNoteModerationTests`.
+
+## Lilith wave 13: This Evening — a flag on a Today task, and only while it is true (against Things)
+
+`lilith_evening.py`, `LilithTask.evening` (migration 0321, additive), `evening` on task PATCH, and `evening` on every task row. Free at every tier, and not a count of things a member makes, so no rung.
+
+- **A flag and nothing else**: pays nothing, ticks nothing, sends nothing, moves no task between lists (`test_it_pays_and_costs_nothing`).
+- **Only a task in Today can be for the evening.** Asking on another list is a 400 with the reason. A task that leaves Today (PATCH bucket or the move endpoint) stops being one, so coming back to Today later is not quietly "this evening". `bucket=today` and `evening=true` in one save works.
+- **Served only while true** (`shown`: evening, in Today, not done), so a path that forgot to clear it can never show a task outside Today as evening.
+- Not built: a reminder that fires in the evening (a reminder is its own, explicit setting), snooze, and a clock time on an undated task.
+
+## BodieZ wave: a note that stays with a lift, and a calendar of the days you trained (Jefit / Strong)
+
+`bodiez_notes.py`, `BodieZLiftNote` (migration 0322, additive), `GET bodiez/lift-notes/`, `PUT bodiez/exercises/<id>/note/ {text}`, `GET bodiez/calendar/?month=YYYY-MM`. Free at every tier, spends nothing.
+
+- **A lift note** is one private line of text per member per lift (500 characters): "seat at 4", "left knee, go lighter". A blank clears it; too long is a 400 with the number and the old note is kept; another member's custom lift is a 404. It is volume inside one lift, not a count of things a member makes, so it has no rung (like checklist lines in a Lilith task). It scores nothing and nothing reads it. The list is one query however many notes.
+- **The calendar** is, per day with a FINISHED session, how many sessions and working sets (a warm-up is not counted), plus the nearest other months that have any. A day with no mark is a day nothing was logged, not a missed one, and the note says so. A junk month is a 400. Days are the server's UTC date, said on the screen. `first_weekday` is the weekday of the 1st (Monday = 0) because the grid pads that many blanks.
+- Not built: progress photos (the owner's privacy decision, as before), per-set effort ratings, and calendar marks for planned future sessions.
+
+## JournalZ wave 6: where you wrote from, and who you wrote about (Day One's Map and People, as lists)
+
+`journalz_insight.JournalWhereView`, `GET journalz/where/[?journal=]`, and a `place` filter on the entry list (`?place=`, exact and case-insensitive; `?person=` already existed). No migration, free, own entries only.
+
+- **Counts of what the member typed**: every place name and every person tag with how many entries carry it and the last day, most entries first, capped at `WHERE_MAX` (100) each with the true total served. A place is matched case-insensitively and shown as typed on the newest entry; people are the stored lower-cased handles. No ranking of people or places, and the note says so.
+- **Coordinates are never served here** (a test asserts no `lat`): only the name the member typed. The list view's own redaction of coordinates for other readers is unchanged.
+- The shelf scope is the same `_scope` the calendar and stats use; a junk `journal` is a 400.
+- Not built: a map (nothing renders tiles without a third-party map provider), and merging two spellings of one place (the tag manager's rename is for tags only).
+
+## CalendarZ wave 1: a member's own events, and the calendar as a .ics file (against Google Calendar)
+
+`calendarz_mine.py`, `CalendarEvent` (migration 0323, additive), `GET/POST calendarz/events/`, `PATCH/DELETE calendarz/events/<id>/`, `GET calendarz/export/?file=ics`. A new source `mine` ("My events") joins the calendar read.
+
+- **Private and solo.** An event is a title, a day, optional start and end times and a note, and names no other member, so there is no invite, no notification and no age-wall question. Another member's id is a 404. Deleted with the account.
+- **The count is the engine's, not a rung**: `MAX_EVENTS_PER_MEMBER` (500) is volume, like checklist lines in a task. It only refuses a NEW event (402, "every one of them stays") and never removes one.
+- **An edit changes only what it names**, and an end time needs a start and must be after it, checked against the stored start too.
+- **The file is the screen's own list.** The export runs `CalendarView` for the same window and filters, so a hidden birthday stays out and nobody else's events can appear. Text is escaped and long lines folded to 75 octets (RFC 5545). The parameter is `file`, never `format`.
+- Not built: reminders (nothing here sends a notification on a schedule for a calendar event), repeating events, invites and time zones per event (times are the server's local time, as the rest of the calendar is).
+
+## BudgetZ wave 5: split a line across categories — the parts add to the line exactly, and part one IS the original row
+
+`budgetz_split.py`, no migration (a part is an ordinary `BudgetLine`, source `split`), `GET/POST budgetz/line/<id>/split/ {parts: [{category, amount?, note?}]}`. YNAB's and Monarch's split transaction: a $120 receipt that is $80 of gear and $40 of food.
+
+- **The sum is the whole rule.** Two to eight parts (`MAX_PARTS`, the screen's bound, not a tier's), amounts in cents adding to the line exactly, so In, Out and Left for the month are the same after as before (a test pins it). The last part may leave its amount blank and takes the rest, which must be above zero. A short or over split is refused with how far it is ("$10.00 short") and nothing is written.
+- **Part one IS the original row** (same id, date, kind and `ext_id`), so a bank sync or a re-imported CSV still recognises the payment and never brings the whole amount back beside its parts. The others are new rows with no `ext_id`. A rule's line keeps its `rule:<id>:<date>` id in part one for the same reason.
+- **After a split the parts are the member's own lines.** `BudgetLineView` treats source `split` like `manual` and `rule` (editable in full). That is the one way an arrived line's amount can change, and it can only change by being divided: the sum is checked once, here. Editing a part afterwards is the member's call and the month shows what they chose.
+- Parts count toward `MAX_LINES_PER_MONTH` and a split that would pass it is refused whole (the row and the new ones are written in one transaction, the line locked). Only the line's owner can split it (another member's id is a 404). Free, spends and earns nothing (a test fails if the module names a spend primitive).
+- **Not built, and why:** merging the parts back (nothing links them: a group id would be a migration, and "delete the parts and add the original" is one line of explanation), splitting across months or dates, and percentage splits.
+
+## CalendarZ wave 2: events that repeat — one row and a rule, days worked out when read, and one day can be taken out
+
+`calendarz_mine.py`, `CalendarEvent.repeat` / `.repeat_until` / `.skips` (migration 0324, additive; `repeat` is `varchar(7)`, "monthly" is exactly 7). `repeat` is `daily | weekly | monthly | yearly` or blank, `POST calendarz/events/<id>/skip/ {day, skip?: bool}` takes one day out of a series or puts it back, and the events list also serves `repeats` (the labels) and `repeat_note`. Free, spends nothing, tells nobody.
+
+- **Nothing is stored per day.** A series is ONE row; `occurrences()` works out the days when the calendar is read, so there is no copy to drift and deleting the event ends every day of it (the screen's button says "Delete the series"). A calendar event for a repeating day has the id `mine:<id>:<day>` so the list and the .ics file give each day its own key and UID; a plain event keeps `mine:<id>`.
+- **A month rule is anchored on the event's own day, never drifting.** A series on the 31st lands on 31 Jan, 28 Feb, 31 Mar, 30 Apr: it falls back to the end of a short month and returns to the 31st (`_anchored`), unlike Lilith's repeat, whose copy-by-copy drift is accepted and said. A yearly 29 February lands on the 28th in other years. A weekly series keeps its weekday when a window starts mid-series. `is_occurrence` (one day) and `occurrences` (a window) are two ways to ask the same question and a test holds them together.
+- **The end day is the last day a copy may land on** (`repeat_until`, inclusive) and belongs to a repeat: asking for one with no repeat is a 400, an end before the start is a 400 (checked against the STORED start on a partial edit), and turning the repeat off clears the end and the skips.
+- **A skip must be a day the series really falls on** (and not after its end), so a request cannot invent one; at most `MAX_SKIPS` (366, the engine's bound, not a plan's number) and a refusal keeps every one already out. Moving the series' start or changing its rule keeps only the skips the new rule still lands on (`_valid_skip`) rather than leaving dates that mean nothing. `skip` must be a real boolean (a first draft would have read "yes" as true). Somebody else's id is a 404.
+- **One read never fills more than `MAX_OCCURRENCES` (400) days of one event.** A daily event over a hundred-year window cannot make the response unbounded (a test pins it).
+- **An occurrence says where its series starts** (`series_day`, `repeat_until` on the calendar event), because the screen edits the SERIES: opened on the pressed day, saving would have moved the whole series to one Tuesday.
+- Not built: a reminder before an event (it needs the hourly cron and the member's own time zone, like Lilith's), editing one day alone (a day is taken out or the series is edited), "every second Tuesday", and a per-event time zone.

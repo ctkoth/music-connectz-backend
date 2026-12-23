@@ -7428,6 +7428,37 @@ class BodieZWeightLog(models.Model):
         return f"{self.user} — {self.weight_kg}kg"
 
 
+class BodieZLiftNote(models.Model):
+    """A note that stays with a lift for one member (bodiez_notes.py). One per member per lift; blank deletes it."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bodiez_lift_notes")
+    exercise = models.ForeignKey(BodieZExercise, on_delete=models.CASCADE, related_name="+")
+    text = models.CharField(max_length=500)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = (("user", "exercise"),)
+
+
+class CalendarEvent(models.Model):
+    """A member's own calendar event (calendarz_mine.py): private, names nobody, invites nobody. Deleted with the account."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_events")
+    title = models.CharField(max_length=120)
+    day = models.DateField()
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    # CalendarZ wave 2: a repeating event is ONE row plus a rule. Occurrences are worked out when the calendar is read,
+    # never stored, so there is nothing to drift. `skips` are the ISO days the member took out of the series.
+    repeat = models.CharField(max_length=7, blank=True, default="")          # "" | daily | weekly | monthly | yearly
+    repeat_until = models.DateField(null=True, blank=True)
+    skips = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["day", "start_time", "id"]
+        indexes = [models.Index(fields=["user", "day"])]
+
+
 class BodieZMeasurement(models.Model):
     """One tape measurement (bodiez_lifts.py): which part, in centimetres, when. Private to the member, never rated, never
     compared with anybody, and never turned into a body-fat figure — it is a number a member checks against their own
@@ -7826,6 +7857,8 @@ class LilithTask(models.Model):
     reminded_for = models.DateField(null=True, blank=True)
     # True for a copy a repeat made. It pays no 🍥: a copy nobody typed is automation, and automation may not mint.
     from_repeat = models.BooleanField(default=False)
+    # Wave 13 (lilith_evening.py): a Today task marked for the evening. Cleared when it leaves Today.
+    evening = models.BooleanField(default=False)
     # Wave 4 (lilith_when.py): count the next one from the day it was ticked, and the last day a copy may land on.
     repeat_after = models.BooleanField(default=False)
     repeat_until = models.DateField(null=True, blank=True)

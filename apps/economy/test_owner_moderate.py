@@ -192,3 +192,46 @@ class OwnerModerateTests(TestCase):
         a = ModerationAction.objects.get()
         self.assertIsNone(a.target_user)
         self.assertEqual(a.before["text"], "rude words")
+
+
+class SharedNoteModerationTests(TestCase):
+    """A reported SentenceZ share can be read and taken down by the owner, with a reason, a record and the author told. The note itself stays."""
+    def setUp(self):
+        from apps.economy.models import NoteShare, WorkSave
+        U = get_user_model()
+        self.owner = U.objects.create_user("boss2", password="pw-long-enough-1", is_staff=True, is_superuser=True)
+        self.author = U.objects.create_user("writer", password="pw-long-enough-1")
+        self.reporter = U.objects.create_user("reader", password="pw-long-enough-1")
+        self.work = WorkSave.objects.create(owner=self.author, app="sentencez", wid="n1", name="Rant", data={"text": "bad words"}, updated_ms=1)
+        self.share = NoteShare.objects.create(work=self.work, owner=self.author, token="tok123abc", title="Rant", text="bad words")
+        self.ref = "note:tok123abc"
+        self.o = APIClient(); self.o.force_authenticate(self.owner)
+        self.r = APIClient(); self.r.force_authenticate(self.reporter)
+
+    def test_a_member_can_report_a_shared_note_and_the_owner_sees_the_words(self):
+        self.assertEqual(self.r.post("/api/economy/report/", {"item": self.ref, "reason": "abuse"}, format="json").status_code, 200)
+        q = self.o.get(URL).json()["queue"]
+        row = next(x for x in q if x["ref"] == self.ref)
+        self.assertTrue(row["actionable"])
+        self.assertEqual(row["item"]["text"], "bad words")
+        self.assertEqual(row["item"]["author"], "writer")
+
+    def test_taking_it_down_removes_the_link_not_the_note_and_tells_the_author_why(self):
+        from apps.economy.models import NoteShare, WorkSave
+        self.r.post("/api/economy/report/", {"item": self.ref, "reason": "abuse"}, format="json")
+        res = self.o.post(URL, {"ref": self.ref, "action": "delete", "reason": "abusive language"}, format="json")
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(NoteShare.objects.filter(token="tok123abc").exists())
+        self.assertTrue(WorkSave.objects.filter(pk=self.work.pk).exists())
+        self.assertEqual(ModerationAction.objects.get().kind, "note")
+        self.assertTrue(Notification.objects.filter(user=self.author, text__contains="abusive language").exists())
+        self.assertFalse(Report.objects.filter(item_id=self.ref, resolved=False).exists())
+
+    def test_a_shared_note_is_not_edited_by_the_owner(self):
+        res = self.o.post(URL, {"ref": self.ref, "action": "edit", "reason": "tidy", "text": "nicer"}, format="json")
+        self.assertEqual(res.status_code, 400)
+        from apps.economy.models import NoteShare
+        self.assertEqual(NoteShare.objects.get(token="tok123abc").text, "bad words")
+
+    def test_only_the_owner_acts(self):
+        self.assertEqual(self.r.post(URL, {"ref": self.ref, "action": "delete", "reason": "because"}, format="json").status_code, 403)

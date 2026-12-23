@@ -107,6 +107,24 @@ class MidiTests(TestCase):
         self.assertEqual(keys[0], "F minor")
         self.assertEqual(iz.search_keys(""), [])
 
+    def test_every_key_has_one_emoji_and_the_lightning_mark_is_not_used(self):
+        served = iz.key_list()
+        self.assertEqual({r["key"] for r in served}, set(iz.KEY_NAMES))
+        emojis = [r["emoji"] for r in served]
+        self.assertTrue(all(emojis), "a key is missing its emoji")
+        self.assertEqual(len(set(emojis)), len(emojis), "two keys share an emoji")
+        self.assertNotIn("⚡", emojis, "⚡ is the Energy mark, not a key")
+
+    def test_the_csv_moods_are_served_and_feed_the_mood_search(self):
+        by_key = {r["key"]: r for r in iz.key_list()}
+        self.assertEqual(by_key["A minor"]["moods"], ["Melancholy", "sad", "natural", "reflective"])
+        # Enharmonic spellings from the CSV merge into the one key the picker offers, without duplicates.
+        self.assertIn("Lyrical", by_key["Db major"]["moods"])
+        self.assertEqual(by_key["G# minor"]["moods"].count("Dark"), 1)
+        keys = [r["key"] for r in iz.search_keys("melancholy")]
+        self.assertIn("A minor", keys)
+        self.assertIn("G minor", keys)
+
 
 @override_settings(OWNER_USERNAMES=["koth"], OWNER_EMAILS=[])
 class EndpointTests(TestCase):
