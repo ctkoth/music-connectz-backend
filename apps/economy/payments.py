@@ -513,7 +513,8 @@ class StripeWebhookView(APIView):
                 # The membership row keeps only the NEWEST customer and
                 # subscription, so Premium followed by StatZ would leave Premium
                 # unnamed by any row. The ledger keeps every one.
-                stripe_cancel.remember(user, obj.get("customer"), obj.get("subscription"), kind)
+                stripe_cancel.remember(user, obj.get("customer"), obj.get("subscription"), kind,
+                                       amount_cents=obj.get("amount_total"), plan=meta.get("plan") or "")
         elif etype.startswith("identity.verification_session."):
             # Every ending is recorded (verified, requires_input with its reason, canceled,
             # processing); 18+ is set only on a verified pass whose DOB proves it.

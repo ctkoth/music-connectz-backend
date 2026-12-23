@@ -1,5 +1,7 @@
 from .owner_moderate import OwnerModerateView
+from .owner_charts import SharedChartsView
 from .owner_grant import OwnerGrantView
+from .owner_purchases import OwnerPurchasesView
 from .spinaz_membership import SpinazMembershipView
 from .nexttake import NextTakeView
 from .tabopens import TabOpenSummaryView, TabOpenView
@@ -908,6 +910,8 @@ urlpatterns = [
     path("nexttake/", NextTakeView.as_view(), name="economy-nexttake"),
     path("tabopen/", TabOpenView.as_view(), name="economy-tabopen"),
     path("memberstep/", MemberStepView.as_view(), name="economy-memberstep"),
+    path("owner/charts/shared/", SharedChartsView.as_view(), name="economy-owner-charts-shared"),
+    path("owner/purchases/", OwnerPurchasesView.as_view(), name="economy-owner-purchases"),
     path("owner/members/path/", MemberPathView.as_view(), name="economy-memberpath"),
     path("tabopen/summary/", TabOpenSummaryView.as_view(), name="economy-tabopen-summary"),
     path("offerz/catalog/", FunnelCatalogView.as_view(),

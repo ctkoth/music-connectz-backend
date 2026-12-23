@@ -48,17 +48,26 @@ class MemberPathTests(TestCase):
         self.assertEqual(r["downloads"]["apk"], ["alice"])
         self.assertEqual([s["kind"] for s in r["trail"]], ["tab", "download"])
 
-    def test_the_owners_own_opens_are_left_out(self):
+    def test_the_owners_own_opens_are_there_and_marked_as_theirs(self):
         U.objects.filter(pk=self.owner.pk).update(is_staff=True)
         self.owner.refresh_from_db()
-        self.step(self.owner, "tab", "funnelz"); self.step(self.owner, "download", "apk")
+        self.step(self.owner, "tab", "funnelz"); self.step(self.owner, "tab", "singz")
         self.step(self.a, "tab", "singz"); self.step(self.a, "tab", "postz")
         self.c.force_authenticate(self.owner)
-        r = self.c.get("/api/economy/owner/members/path/?user=corey").json()
-        self.assertEqual([m["username"] for m in r["members"]], ["alice"])
-        self.assertEqual([(s["username"], s["key"]) for s in r["log"]], [("alice", "postz"), ("alice", "singz")])
-        self.assertEqual(r["downloads"], {})
-        self.assertIsNone(r["trail"])
+        r = self.c.get("/api/economy/owner/members/path/").json()
+        self.assertEqual({m["username"]: m["tier"] for m in r["members"]}, {"corey": "owner", "alice": "free"})
+        singz = next(x for x in r["apps"] if x["key"] == "singz")
+        self.assertEqual((singz["total"], [(p["username"], p["tier"]) for p in singz["people"]]), (2, [("alice", "free"), ("corey", "owner")]))
+        self.assertEqual([(s["username"], s["tier"]) for s in r["log"]], [("alice", "free")] * 2 + [("corey", "owner")] * 2)
+
+    def test_a_file_made_here_is_kept_as_its_app_and_type_only(self):
+        for key in ("songz.png", "mix_connectz.wav", "songz.sh", "my song.png", "a/b.png", ".png"):
+            self.step(self.a, "download", key)
+        self.assertEqual(sorted(MemberStep.objects.values_list("key", flat=True)), ["mix_connectz.wav", "songz.png"])
+        U.objects.filter(pk=self.owner.pk).update(is_staff=True)
+        self.owner.refresh_from_db(); self.c.force_authenticate(self.owner)
+        files = self.c.get("/api/economy/owner/members/path/").json()["files"]
+        self.assertEqual([(f["key"], f["people"][0]["username"]) for f in files], [("mix_connectz.wav", "alice"), ("songz.png", "alice")])
 
     def test_deleting_the_member_deletes_their_steps(self):
         self.step(self.a, "tab", "singz")

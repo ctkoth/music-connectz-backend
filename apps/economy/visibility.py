@@ -98,6 +98,9 @@ DEFAULTS = {
     # shopping list for a burglar, and the inventory itself is already public.
     "inventory_value": MEMBER,
 
+    # The platform owner's usage charts (owner_charts.py): app opens, downloads and purchases as totals. Offered to the owner only.
+    "platform_charts": PRIVATE,
+
     # Served to nobody but the member today. `birthday` is the date itself —
     # `age` above is the band, and they are separate fields on purpose, because
     # "people may know roughly how old I am" and "people may know the day I was
@@ -262,7 +265,7 @@ def settings_for(p):
     same reason the ZodiacZ panel publishes all twenty-four bonuses.
     """
     return [{"field": f, "level": level_for(p, f), "default": [DEFAULTS[f]]}
-            for f in sorted(DEFAULTS)]
+            for f in sorted(DEFAULTS) if f != "platform_charts" or p.user.is_staff or p.user.is_superuser]
 
 
 # Card keys that are DERIVED from a field rather than being it. `sign_cn` is

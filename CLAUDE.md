@@ -5129,3 +5129,8 @@ Release Ready, and the same listen scores every voice and instrument it can hear
   pitch, who it is for, the clip to post, three post ideas with captions, and what to do first. It comes from the same
   listen, so it adds no charge. It never predicts, names no real artist, playlist or company, and never suggests buying
   plays. It is kept in `TakeScore.read["marketing"]` and never on a share card. It posts nothing: the doors keep their prices.
+- **The owner's usage charts** (`memberpath.py`, `owner_purchases.py`, `owner_charts.py`): apps opened, downloads and purchases by username,
+  the owner included and marked (`tier_of` answers `owner`; Corey: purple owner, gray Free, blue Premium, green StatZ). A download is
+  kept as `<app>.<type>`, never a file name. A plan's amount is stored from Dec 2026 (`StripeSubscription.amount_cents`); before that it is
+  null and shown as not recorded, never $0. **Who else may open them is the owner's `platform_charts` visibility; what those people get is
+  not a setting**: totals only, nobody but the owner named, nothing fewer than `MIN_PEOPLE` members did. The privacy policy says so.

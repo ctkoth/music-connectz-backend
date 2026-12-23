@@ -454,6 +454,9 @@ class StripeSubscription(models.Model):
     stripe_subscription_id = models.CharField(max_length=255, unique=True)
     stripe_customer_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
     kind = models.CharField(max_length=24, blank=True, default="")
+    # What the first payment was and for how long, off the checkout itself. Null on rows from before Dec 2026: not known, not free.
+    amount_cents = models.PositiveIntegerField(null=True, blank=True)
+    plan = models.CharField(max_length=8, blank=True, default="")      # month | year
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -10074,11 +10077,11 @@ class OccGitHead(models.Model):
 
 class MemberStep(models.Model):
     """One thing a SIGNED-IN member did that the owner wants to see as a path: where they joined from (`join`), a tab they opened
-    (`tab`), an app file they pressed download on (`download`). Owner-only to read; the member's own deletion cascades it.
+    (`tab`), what they pressed download on (`download`: an installer, or "<app>.<type>"). Owner-only to read by name; the member's own deletion cascades it.
     This is separate from the anonymous per-day tab counts (TabDay), which stay anonymous."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="steps")
     kind = models.CharField(max_length=10, db_index=True)
-    key = models.CharField(max_length=24, blank=True, default="")
+    key = models.CharField(max_length=40, blank=True, default="")
     at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
