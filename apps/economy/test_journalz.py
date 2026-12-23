@@ -224,11 +224,11 @@ class ThePriceAndTheGainAreStatedFirstTests(Base):
 
     def test_cost_carries_the_tier_room_from_the_server_not_the_client(self):
         d = self.c.get(COST).data
-        self.assertEqual(d["limits"]["people"], 3)           # free tier
+        self.assertEqual(d["limits"]["people"], 6)           # free tier
         self.assertEqual(d["limits"]["char_limit"], 1000)
         self.premium()
         d = self.c.get(COST).data
-        self.assertEqual(d["limits"]["people"], 6)
+        self.assertEqual(d["limits"]["people"], 12)
         self.assertEqual(d["limits"]["char_limit"], 3000)
 
     def test_an_entry_is_never_a_dead_end(self):
@@ -247,17 +247,17 @@ class ThePriceAndTheGainAreStatedFirstTests(Base):
 class TheRoomATierBuysTests(Base):
 
     def test_the_free_tier_keeps_three_entries_a_day_and_says_so_when_it_stops(self):
-        for i in range(3):
+        for i in range(6):
             self.write(title=f"e{i}")
         r = self.c.post(LIST, {"title": "one more"}, format="json")
         self.assertEqual(r.status_code, 429)
-        self.assertEqual(r.data["cap"], 3)
+        self.assertEqual(r.data["cap"], 6)
         self.assertIn("MembershipZ", r.data["detail"])
 
     def test_tags_over_the_cap_are_reported_never_silently_dropped(self):
-        d = self.write(tags=["hook", "bristol", "late", "rain", "demo"])
-        self.assertEqual(len(d["tags"]), 3)
-        self.assertEqual(d["dropped"]["tags"], ["rain", "demo"])
+        d = self.write(tags=["hook", "bristol", "late", "rain", "demo", "a", "b", "c"])
+        self.assertEqual(len(d["tags"]), 6)
+        self.assertEqual(d["dropped"]["tags"], ["b", "c"])
 
     def test_a_person_who_isnt_a_member_is_named_in_the_answer(self):
         d = self.write(people=["nobody-here"])

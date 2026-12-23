@@ -127,29 +127,29 @@ class TemplateTests(Base):
         return self.c.post(f"{URL}templates/", {"name": name, "subject": "Hi", "body": "b", **kw}, format="json")
 
     def test_free_keeps_three_and_saving_over_one_is_always_allowed(self):
-        for n in ("a", "b", "c"):
+        for n in "abcdef":
             self.assertEqual(self.save(n).status_code, 201)
-        r = self.save("d")
-        self.assertEqual((r.status_code, r.data["template_limit"]), (403, 3))
+        r = self.save("g")
+        self.assertEqual((r.status_code, r.data["template_limit"]), (403, 6))
         r = self.save("a", body="new")
         self.assertTrue(r.data["updated"])
         self.c.delete(f"{URL}templates/?id={r.data['saved']['id']}")
-        self.assertEqual(self.save("d").status_code, 201)
+        self.assertEqual(self.save("g").status_code, 201)
 
     def test_the_limit_is_served_before_the_button(self):
-        self.assertEqual(self.c.get(URL).data["template_limit"], 3)
+        self.assertEqual(self.c.get(URL).data["template_limit"], 6)
 
 
 class PremiumTemplateTests(TemplateTests):
     tier = TIER_PREMIUM
 
     def test_free_keeps_three_and_saving_over_one_is_always_allowed(self):
-        for n in "abcdef":
+        for n in "abcdefghijkl":
             self.assertEqual(self.save(n).status_code, 201)
-        self.assertEqual(self.save("g").status_code, 403)
+        self.assertEqual(self.save("m").status_code, 403)
 
     def test_the_limit_is_served_before_the_button(self):
-        self.assertEqual(self.c.get(URL).data["template_limit"], 6)
+        self.assertEqual(self.c.get(URL).data["template_limit"], 12)
 
 
 class PreviewTests(Base):

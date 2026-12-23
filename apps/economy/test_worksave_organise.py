@@ -88,7 +88,7 @@ class OrganiseTests(Base):
 
 class FolderRungTests(Base):
     def test_the_rung_is_3_6_12_unlimited(self):
-        self.assertEqual([TIER_LIMITS[t]["note_folders"] for t in ("free", "premium", "statz")], [3, 6, 12])
+        self.assertEqual([TIER_LIMITS[t]["note_folders"] for t in ("free", "premium", "statz")], [6, 12, 24])
 
     def test_a_new_folder_past_the_number_is_held_and_nothing_is_taken(self):
         cap = TIER_LIMITS["free"]["note_folders"]
@@ -98,26 +98,26 @@ class FolderRungTests(Base):
         put(self.c, "extra", "x", 1)
         r = meta(self.c, "extra", folder="One more")
         self.assertEqual(r.status_code, 402)
-        self.assertIn("Premium keeps 6 folders", r.data["detail"])
+        self.assertIn("Premium keeps 12 folders", r.data["detail"])
         self.assertEqual(len(listing(self.c)["folders"]), cap)
         self.assertEqual(meta(self.c, "extra", folder="f0").data["folder"], "F0")   # an existing one is always allowed
 
     def test_someone_over_the_number_keeps_every_folder(self):
-        for i in range(5):
+        for i in range(8):
             put(self.c, f"n{i}", "x", 1)
         Membership.objects.filter(user=self.me).update(tier="premium")
-        for i in range(5):
+        for i in range(8):
             meta(self.c, f"n{i}", folder=f"F{i}")
         Membership.objects.filter(user=self.me).update(tier="free")
         r = listing(self.c)
-        self.assertEqual(len(r["folders"]), 5)
+        self.assertEqual(len(r["folders"]), 8)
         self.assertEqual(meta(self.c, "n0", folder="").data["folder"], "")      # can still remove
         self.assertEqual(meta(self.c, "n0", folder="F1").status_code, 200)       # and re-file into one it has
 
     def test_limits_are_published_before_anything_is_pressed(self):
         r = listing(self.c)
-        self.assertEqual(r["folder_limit"], 3)
-        self.assertIn("StatZ keeps 12 folders", r["folder_note"])
+        self.assertEqual(r["folder_limit"], 6)
+        self.assertIn("StatZ keeps 24 folders", r["folder_note"])
 
     def test_not_yours_and_not_this_app(self):
         other = User.objects.create_user(username="other", password="x-test-only-1")

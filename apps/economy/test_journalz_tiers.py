@@ -22,7 +22,7 @@ class TheRungTests(TestCase):
     def test_all_four_counts_are_three_six_twelve(self):
         for key in ("attachments", "tags", "people", "per_day"):
             got = [catalog.JOURNAL_LIMITS[t][key] for t in ("free", "premium", "statz")]
-            self.assertEqual(got, [3, 6, 12], key)
+            self.assertEqual(got, [6, 12, 24], key)
 
     def test_an_entry_can_physically_hold_what_statz_is_promised(self):
         self.assertGreaterEqual(JOURNAL_MAX_ITEMS, catalog.JOURNAL_LIMITS["statz"]["attachments"])
@@ -40,7 +40,7 @@ class TheRungTests(TestCase):
 class Base(TestCase):
     def setUp(self):
         self.me = User.objects.create_user(username="diarist", password="hunter2hunter2")
-        self.friends = [User.objects.create_user(username=f"pal{i}", password="hunter2hunter2") for i in range(12)]
+        self.friends = [User.objects.create_user(username=f"pal{i}", password="hunter2hunter2") for i in range(26)]
         for u in [self.me, *self.friends]:
             membership_for(u)
             wallet_for(u)
@@ -58,26 +58,26 @@ class Base(TestCase):
 
 class WhatANewEntryKeepsTests(Base):
     def test_free_keeps_three_of_each_and_says_what_it_dropped(self):
-        r = self.c.post(LIST, {"title": "a", "tags": list("abcde"), "people": [f.username for f in self.friends[:5]],
-                               "items": self.items(5)}, format="json")
+        r = self.c.post(LIST, {"title": "a", "tags": list("abcdefghi"), "people": [f.username for f in self.friends[:9]],
+                               "items": self.items(9)}, format="json")
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual((len(r.data["tags"]), len(r.data["people"]), len(r.data["items"])), (3, 3, 3))
+        self.assertEqual((len(r.data["tags"]), len(r.data["people"]), len(r.data["items"])), (6, 6, 6))
         self.assertEqual((len(r.data["dropped"]["tags"]), len(r.data["dropped"]["people"]),
-                          r.data["dropped"]["attachments"]), (2, 2, 2))
+                          r.data["dropped"]["attachments"]), (3, 3, 3))
 
     def test_statz_keeps_twelve_of_each(self):
         self.tier(TIER_STATZ)
-        r = self.c.post(LIST, {"title": "a", "tags": [f"t{i}" for i in range(15)],
-                               "people": [f.username for f in self.friends], "items": self.items(15)}, format="json")
-        self.assertEqual((len(r.data["tags"]), len(r.data["people"]), len(r.data["items"])), (12, 12, 12))
+        r = self.c.post(LIST, {"title": "a", "tags": [f"t{i}" for i in range(30)],
+                               "people": [f.username for f in self.friends], "items": self.items(30)}, format="json")
+        self.assertEqual((len(r.data["tags"]), len(r.data["people"]), len(r.data["items"])), (24, 24, 24))
 
     def test_premium_keeps_six_entries_a_day_and_the_seventh_is_refused_with_the_number(self):
         self.tier(TIER_PREMIUM)
-        for i in range(6):
+        for i in range(12):
             self.assertEqual(self.c.post(LIST, {"title": f"e{i}"}, format="json").status_code, 201)
         r = self.c.post(LIST, {"title": "seven"}, format="json")
         self.assertEqual(r.status_code, 429)
-        self.assertEqual(r.data["cap"], 6)
+        self.assertEqual(r.data["cap"], 12)
 
 
 class NothingAlreadyHeldIsTakenBackTests(Base):
@@ -113,25 +113,25 @@ class NothingAlreadyHeldIsTakenBackTests(Base):
 
     def test_an_entry_under_the_cap_gets_the_plans_number_and_no_more(self):
         e = self.old_entry(tags=["one"])
-        r = self.c.post(LIST, {"entry_id": e.id, "tags": [f"t{i}" for i in range(8)]}, format="json")
-        self.assertEqual(len(r.data["tags"]), 3)
+        r = self.c.post(LIST, {"entry_id": e.id, "tags": [f"t{i}" for i in range(10)]}, format="json")
+        self.assertEqual(len(r.data["tags"]), 6)
 
     def test_nobody_over_the_per_day_number_loses_an_entry(self):
         self.tier(TIER_PREMIUM)
-        for i in range(9):
+        for i in range(15):
             self.old_entry(title=f"e{i}")
         r = self.c.post(LIST, {"title": "tenth"}, format="json")
         self.assertEqual(r.status_code, 429)
-        self.assertEqual(JournalEntry.objects.filter(author=self.me).count(), 9)
+        self.assertEqual(JournalEntry.objects.filter(author=self.me).count(), 15)
 
 
 class EveryDoorThatWritesAnEntryKeepsTheNumberTests(Base):
     def test_logz_to_journalz_stops_at_the_plans_entries_a_day(self):
         t = Transaction.objects.create(user=self.me, kind=Transaction.KIND_SPEND, amount_cents=0, note="a spend")
-        for _ in range(3):
+        for _ in range(6):
             r = self.c.post("/api/economy/logz/export/", {"ids": [t.id], "to": "journalz"}, format="json")
             self.assertEqual(r.status_code, 201, r.data)
         r = self.c.post("/api/economy/logz/export/", {"ids": [t.id], "to": "journalz"}, format="json")
         self.assertEqual(r.status_code, 429)
-        self.assertEqual(r.data["cap"], 3)
-        self.assertEqual(JournalEntry.objects.filter(author=self.me).count(), 3)
+        self.assertEqual(r.data["cap"], 6)
+        self.assertEqual(JournalEntry.objects.filter(author=self.me).count(), 6)

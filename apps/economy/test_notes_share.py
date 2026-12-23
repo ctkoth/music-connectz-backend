@@ -82,7 +82,7 @@ class LinkTests(Base):
         self.assertEqual(self.c.get(f"{B}extra/share/").data["left"], 0)
 
     def test_the_ladder_rung(self):
-        self.assertEqual([TIER_LIMITS[t]["note_links"] for t in ("free", "premium", "statz")], [3, 6, 12])
+        self.assertEqual([TIER_LIMITS[t]["note_links"] for t in ("free", "premium", "statz")], [6, 12, 24])
 
 
 class PostTests(Base):

@@ -116,7 +116,7 @@ class VersionTests(Base):
         self.assertNotIn({"text": "t0"}, [v.data for v in WorkVersion.objects.all()])
 
     def test_the_numbers_are_the_rung(self):
-        self.assertEqual([TIER_LIMITS[t]["note_versions"] for t in ("free", "premium", "statz")], [3, 6, 12])
+        self.assertEqual([TIER_LIMITS[t]["note_versions"] for t in ("free", "premium", "statz")], [6, 12, 24])
 
     def test_a_version_saved_by_hand_never_rolls_off_for_an_automatic_one(self):
         cap = TIER_LIMITS["free"]["note_versions"]
@@ -158,8 +158,8 @@ class VersionTests(Base):
     def test_list_serves_the_limit_and_what_the_next_plan_keeps(self):
         put(self.c, "a", "one", 1)
         r = self.c.get(f"{B}sentencez/a/versions/")
-        self.assertEqual(r.data["limit"], 3)
-        self.assertIn("6 versions", r.data["next"])
+        self.assertEqual(r.data["limit"], 6)
+        self.assertIn("12 versions", r.data["next"])
 
     def test_other_members_and_other_apps_are_not_reachable(self):
         put(self.c, "a", "one", 1)

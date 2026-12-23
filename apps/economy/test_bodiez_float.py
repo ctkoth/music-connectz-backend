@@ -30,11 +30,11 @@ def client(u):
 
 class FloatNumbersTests(TestCase):
     def test_the_ladder_is_coreys_numbers(self):
-        self.assertEqual([limits_for(t)["bodiez_float"] for t in ("free", "premium", "statz")], [3, 6, None])
+        self.assertEqual([limits_for(t)["bodiez_float"] for t in ("free", "premium", "statz")], [6, 12, None])
 
     def test_it_is_on_the_ladder_list(self):
         row = next(r for r in ladders() if r["key"] == "bodiez_float")
-        self.assertEqual(row["values"], {"free": "3", "premium": "6", "statz": "Unlimited"})
+        self.assertEqual(row["values"], {"free": "6", "premium": "12", "statz": "Unlimited"})
         self.assertFalse(row["coreys_numbers"], "StatZ is unlimited: it costs nothing to keep a session on screen")
 
 
@@ -49,11 +49,11 @@ class FloatSessionTests(TestCase):
     def test_the_price_is_served_before_anything_is_pressed(self):
         s = self.open_session()
         st = self.c.get("/api/economy/bodiez/float/").data
-        self.assertEqual((st["limit"], st["used"], st["left"]), (3, 0, 3))
+        self.assertEqual((st["limit"], st["used"], st["left"]), (6, 0, 6))
         self.assertTrue(st["can"])
         self.assertFalse(st["already"])
-        self.assertEqual(st["next_limit"], 6)
-        self.assertEqual(st["ladder"], {"free": 3, "premium": 6, "statz": None})
+        self.assertEqual(st["next_limit"], 12)
+        self.assertEqual(st["ladder"], {"free": 6, "premium": 12, "statz": None})
         self.assertIn("Free", st["cost"])
         self.assertEqual(st["session"], {"id": s.id, "floated": False})
         s.refresh_from_db()
@@ -80,20 +80,20 @@ class FloatSessionTests(TestCase):
         self.assertEqual(r2.data["floated_at"], r.data["floated_at"])
 
     def test_free_stops_at_three_a_day_and_says_so_without_charging(self):
-        for _ in range(3):
+        for _ in range(6):
             s = self.open_session()
             self.assertEqual(self.c.post(f"/api/economy/bodiez/sessions/{s.id}/float/").status_code, 200)
             BodieZSession.objects.filter(id=s.id).update(ended_at=timezone.now())
         s4 = self.open_session()
         r = self.c.post(f"/api/economy/bodiez/sessions/{s4.id}/float/")
         self.assertEqual(r.status_code, 403)
-        self.assertIn("3 of 3", r.data["detail"])
+        self.assertIn("6 of 6", r.data["detail"])
         self.assertIn("Nothing was charged", r.data["detail"])
         self.assertIn("untouched", r.data["detail"])
-        self.assertEqual(r.data["float"]["next_limit"], 6)
+        self.assertEqual(r.data["float"]["next_limit"], 12)
         s4.refresh_from_db()
         self.assertIsNone(s4.floated_at)                          # a refusal writes nothing
-        self.assertEqual(self.c.get("/api/economy/bodiez/float/").data["used"], 3)
+        self.assertEqual(self.c.get("/api/economy/bodiez/float/").data["used"], 6)
 
     def test_the_window_is_rolling_not_a_calendar_day(self):
         for _ in range(3):
@@ -106,14 +106,14 @@ class FloatSessionTests(TestCase):
     def test_a_session_already_on_screen_is_not_refused_at_the_limit(self):
         s = self.open_session()
         self.c.post(f"/api/economy/bodiez/sessions/{s.id}/float/")
-        for _ in range(2):
+        for _ in range(5):
             BodieZSession.objects.create(user=self.u, ended_at=timezone.now(), floated_at=timezone.now())
         self.assertEqual(self.c.get("/api/economy/bodiez/float/").data["left"], 0)
         self.assertEqual(self.c.post(f"/api/economy/bodiez/sessions/{s.id}/float/").status_code, 200)
 
     def test_premium_gets_six_and_statz_is_never_refused(self):
         p = member("prem", "premium")
-        self.assertEqual(client(p).get("/api/economy/bodiez/float/").data["limit"], 6)
+        self.assertEqual(client(p).get("/api/economy/bodiez/float/").data["limit"], 12)
         z = member("zed", "statz")
         for _ in range(30):
             BodieZSession.objects.create(user=z, ended_at=timezone.now(), floated_at=timezone.now())

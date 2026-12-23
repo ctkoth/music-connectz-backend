@@ -91,21 +91,21 @@ class TemplateTests(Base):
         d = self.c.get(TEMPLATES).data
         self.assertEqual(len(d["starters"]), len(jp.STARTERS))
         self.assertEqual(d["used"], 0)
-        self.assertEqual(d["limit"], 3)
+        self.assertEqual(d["limit"], 6)
 
     def test_the_ladder_is_3_6_12_and_the_owner_unlimited(self):
-        self.assertEqual([TIER_LIMITS[t]["journal_templates"] for t in ("free", "premium", "statz", "debug")], [3, 6, 12, None])
+        self.assertEqual([TIER_LIMITS[t]["journal_templates"] for t in ("free", "premium", "statz", "debug")], [6, 12, 24, None]); #
 
     def test_a_new_template_past_the_count_is_refused_and_says_what_the_next_plan_keeps(self):
-        for i in range(3):
+        for i in range(6):
             self.assertEqual(self.make(f"T{i}").status_code, 201)
-        r = self.make("T3")
+        r = self.make("T6")
         self.assertEqual(r.status_code, 400)
-        self.assertIn("6", r.data["detail"])
-        self.assertEqual(JournalTemplate.objects.filter(owner=self.me).count(), 3)
+        self.assertIn("12", r.data["detail"])
+        self.assertEqual(JournalTemplate.objects.filter(owner=self.me).count(), 6)
 
     def test_saving_over_a_name_updates_it_even_at_the_count(self):
-        for i in range(3):
+        for i in range(6):
             self.make(f"T{i}")
         r = self.make("t1", body="new body")             # case-insensitive
         self.assertEqual(r.status_code, 200)
@@ -114,10 +114,10 @@ class TemplateTests(Base):
 
     def test_nobody_loses_a_template_when_the_number_moves(self):
         self.tier(TIER_PREMIUM)
-        for i in range(5):
+        for i in range(9):
             self.make(f"T{i}")
         self.tier(TIER_FREE)
-        self.assertEqual(self.c.get(TEMPLATES).data["used"], 5)
+        self.assertEqual(self.c.get(TEMPLATES).data["used"], 9)
         self.assertEqual(self.make("T4", body="edited").status_code, 200)
         self.assertEqual(self.make("T9").status_code, 400)
 
@@ -135,7 +135,7 @@ class TemplateTests(Base):
 
     def test_tags_are_cleaned_like_an_entrys_and_capped_by_the_tier(self):
         r = self.make("Tagged", tags=["#Gig", "gig", "a", "b", "c", "d", "e"])
-        self.assertEqual(r.data["template"]["tags"], ["gig", "a", "b"])   # free keeps three
+        self.assertEqual(r.data["template"]["tags"], ["gig", "a", "b", "c", "d", "e"])   # free keeps six
 
     def test_a_template_carries_text_only(self):
         r = self.c.post(TEMPLATES, {"name": "Sneaky", "body": "x", "people": ["witness"], "visibility": "public",

@@ -6275,7 +6275,7 @@ JOURNAL_MOOD_KEYS = [k for k, _ in JOURNAL_MOODS]
 # JSON columns so a client bug can't write a megabyte of tags.
 JOURNAL_MAX_TAGS = 60
 JOURNAL_MAX_PEOPLE = 30
-JOURNAL_MAX_ITEMS = 12  # StatZ's attachments on an entry (Corey's 12); was 10 while StatZ held 10
+JOURNAL_MAX_ITEMS = 24  # StatZ's attachments on an entry (24 since the Dec 2026 ladder raise)
 
 
 class Journal(models.Model):

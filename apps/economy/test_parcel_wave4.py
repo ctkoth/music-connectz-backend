@@ -193,17 +193,17 @@ class GroupTests(Base):
 
     def test_the_plan_sets_how_many_groups_and_over_the_count_every_group_stays(self):
         tier(self.me, "free")
-        for i in range(3):
+        for i in range(6):
             self.assertEqual(self.make(name=f"g{i}").status_code, 201)
         r = self.make(name="fourth")
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.data["group_limit"], 3)
+        self.assertEqual(r.data["group_limit"], 6)
         # A lapse from StatZ leaves all of them.
         tier(self.me, "statz")
-        for i in range(3, 12):
+        for i in range(6, 24):
             self.assertEqual(self.make(name=f"g{i}").status_code, 201)
         tier(self.me, "free")
-        self.assertEqual(self.c.get(URL + "groups/").data["groups"].__len__(), 12)
+        self.assertEqual(self.c.get(URL + "groups/").data["groups"].__len__(), 24)
         self.assertEqual(self.make(name="more").status_code, 403)
 
     def test_names_are_unique_and_required(self):
@@ -229,7 +229,7 @@ class GroupTests(Base):
         self.assertEqual((row["held"], row["reachable"]), (2, 1))
         self.assertEqual(r.data["audiences"][g["key"]], 1)
         self.assertEqual(r.data["reach"][g["key"]]["people"], 1)
-        self.assertEqual(r.data["group_limit"], 12)
+        self.assertEqual(r.data["group_limit"], 24)
         self.assertIn("groups_note", r.data)
 
     def test_a_group_can_be_a_draft_audience_and_the_row_fits(self):

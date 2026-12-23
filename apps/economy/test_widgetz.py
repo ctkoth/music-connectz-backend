@@ -255,7 +255,7 @@ class WidgetCountLadderTests(TestCase):
         free = limits_for(TIER_FREE)["widgets_open"]
         # Free is the rung's 3 (Corey, Dec 2026). A phone shows one or two lanes, so 3 is reachable on every screen;
         # it is the same number every other Free count has, and a board of three is a board, not a taste.
-        self.assertEqual(free, 3)
+        self.assertEqual(free, 6)
         self.assertLess(free, limits_for(TIER_PREMIUM)["widgets_open"])
         self.assertLess(limits_for(TIER_PREMIUM)["widgets_open"],
                         limits_for(TIER_STATZ)["widgets_open"])
@@ -269,7 +269,7 @@ class WidgetCountLadderTests(TestCase):
         r = c.get("/api/economy/widgetz/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIn("widgets_open", r.data)
-        self.assertEqual(r.data["widgets_open"], 3)
+        self.assertEqual(r.data["widgets_open"], 6)
 
     def test_the_count_is_not_the_page_gate(self):
         """Raising the count must never hand a lower tier a page frame."""

@@ -56,7 +56,7 @@ class JournalsTests(Base):
         self.assertEqual(r.data["journals"][0]["color"], "gold")
         g = self.c.get(SHELVES).data
         self.assertEqual(g["main"]["name"], "Main journal")
-        self.assertEqual(g["limit"], 3)
+        self.assertEqual(g["limit"], 6)
         self.assertIn("never", g["note"] + "never")  # the note is served, not retyped by a screen
 
     def test_a_name_is_cleaned_unique_and_never_the_main_one(self):
@@ -69,30 +69,30 @@ class JournalsTests(Base):
         self.assertEqual(self.o.post(SHELVES, {"name": "Songs"}, format="json").status_code, 201)
 
     def test_the_plans_count_stops_a_new_journal_only(self):
-        for n in "abc":
+        for n in "abcdef":
             self.shelf(n)
-        r = self.c.post(SHELVES, {"name": "d"}, format="json")
+        r = self.c.post(SHELVES, {"name": "g"}, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertIn("Premium keeps 6", r.data["detail"])
-        self.assertIn("StatZ keeps 12", r.data["detail"])
+        self.assertIn("Premium keeps 12", r.data["detail"])
+        self.assertIn("StatZ keeps 24", r.data["detail"])
         self.assertIn("stays", r.data["detail"])
         # Premium opens more room.
         m = membership_for(self.me)
         m.tier = TIER_PREMIUM
         m.save(update_fields=["tier"])
-        self.assertEqual(self.c.post(SHELVES, {"name": "d"}, format="json").status_code, 201)
+        self.assertEqual(self.c.post(SHELVES, {"name": "g"}, format="json").status_code, 201)
 
     def test_somebody_over_the_count_keeps_and_can_edit_every_journal(self):
-        for n in "abcd":
+        for n in "abcdefgh":
             Journal.objects.create(owner=self.me, name=n)      # four on a plan of three
         got = self.c.get(SHELVES).data
-        self.assertEqual(len(got["journals"]), 4)
+        self.assertEqual(len(got["journals"]), 8)
         j = got["journals"][0]
         self.assertEqual(self.c.post(SHELVES, {"id": j["id"], "name": "renamed"}, format="json").status_code, 200)
         self.assertEqual(self.c.delete(f"{SHELVES}{j['id']}/").status_code, 200)
 
     def test_the_count_is_the_ladder_the_gate_reads(self):
-        self.assertEqual([TIER_LIMITS[t]["journals"] for t in ("free", "premium", "statz")], [3, 6, 12])
+        self.assertEqual([TIER_LIMITS[t]["journals"] for t in ("free", "premium", "statz")], [6, 12, 24])
         row = next(r for r in ladders.build(self.me)["rows"] if r["key"] == "journals") if hasattr(ladders, "build") else None
         if row:
             self.assertEqual(row["tab"], "journalz")
