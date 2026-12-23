@@ -9431,6 +9431,9 @@ class Character(models.Model):
     # Owner-only: "" keeps the character private to its maker. "free" / "premium" / "statz" shares it with every
     # member at that tier or above (characterz.usable_q), so the owner can make a cast and gate it by membership.
     min_tier = models.CharField(max_length=8, blank=True, default="")
+    # The rest of who they are, cleaned by characterz.clean_details (biography, appearance, characteristics, interests, dislikes,
+    # secrets, relationship status, religion, politics, languages, substances ...). Declared flavour for dialogue, never scored.
+    details = models.JSONField(default=dict, blank=True)
     # The maker's OWN GroupZ groups whose members may cast this character (characterz.usable_q). A group is the
     # maker's private note, so members are told "shared by @maker", never which group they are in.
     shared_groups = models.ManyToManyField("Group", blank=True, related_name="shared_characters")

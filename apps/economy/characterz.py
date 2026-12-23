@@ -69,6 +69,100 @@ def clean_hobbies(value):
     return out
 
 
+# A character's profile: the same kinds of thing a member's profile holds, declared by the maker. Fiction, so nothing here is
+# a claim about a real person and nothing is scored; every list reuses the profile's own cleaner so there is one set of options.
+RELATIONSHIPS = ("single", "dating", "in_a_relationship", "engaged", "married", "complicated", "widowed", "unsaid")
+TEXT_FIELDS = {"biography": 2000, "appearance": 600, "secrets": 600, "occupation": 80, "location": 80,
+               "species": 40, "gender": 24, "pronouns": 24}
+TAG_FIELDS = ("characteristics", "interests", "dislikes")
+DETAILS_ONLY_FOR_ADULT_MAKERS = ("substances",)
+
+
+def clean_details(value, adult=True):
+    """The stored form of a character's profile. Unknown keys drop; junk becomes "hasn't said"; nothing refuses a save."""
+    from . import languagez, politicz, religionz, substancez
+    from .metricz import ZODIAC
+    d = value if isinstance(value, dict) else {}
+    out = {}
+    for k, cap in TEXT_FIELDS.items():
+        t = voicez._clean(d.get(k))[:cap] if d.get(k) else ""
+        if t:
+            out[k] = t
+    for k in TAG_FIELDS:
+        tags = clean_hobbies(d.get(k))
+        if tags:
+            out[k] = tags
+    rel = str(d.get("relationship_status") or "").strip().lower()
+    if rel in RELATIONSHIPS and rel != "unsaid":
+        out["relationship_status"] = rel
+    try:
+        age = int(d.get("age"))
+        if 0 <= age <= 9999:
+            out["age"] = age
+    except (TypeError, ValueError):
+        pass
+    sign = str(d.get("sign") or "").strip()
+    if sign in {z[0] for z in ZODIAC}:
+        out["sign"] = sign
+    for k, fn in (("religion", religionz.clean_religion), ("politics", politicz.clean_politics),
+                  ("languages", languagez.clean_languages)):
+        if d.get(k):
+            v = fn(d.get(k))
+            if v:
+                out[k] = v
+    if adult and d.get("substances"):
+        v = substancez.clean_substances(d.get("substances"))
+        if v:
+            out["substances"] = v
+    return out
+
+
+def details_options():
+    from . import languagez, politicz, religionz, substancez
+    return {"relationships": list(RELATIONSHIPS), "text": TEXT_FIELDS, "tags": list(TAG_FIELDS),
+            "religion_groups": [{"key": g, "label": lab, "leaves": [{"key": k, "label": l} for k, l in leaves]}
+                                for g, lab, leaves in religionz.RELIGION_GROUPS],
+            "politics_groups": [{"key": g, "label": lab, "leaves": [{"key": k, "label": l} for k, l in leaves]}
+                                for g, lab, leaves in politicz.POLITICS_GROUPS],
+            "languages": [{"key": k, "label": l} for k, l in languagez.LANGUAGES], "levels": list(languagez.LEVELS),
+            "substances": [{"key": s[0], "label": s[1]} for s in substancez.SUBSTANCES],
+            "frequencies": [{"key": f[0], "label": f[1]} for f in substancez.FREQUENCIES]}
+
+
+def _adult_maker(user):
+    from .models import Profile, profile_is_minor
+    p = Profile.objects.filter(user=user).first()
+    return not (p and profile_is_minor(p))
+
+
+def details_prompt(c):
+    """The character's profile as DATA for a writing model. Secrets shape what they know and avoid, never what the page says outright."""
+    d = c.details or {}
+    if not d:
+        return ""
+    lines = []
+    for k in ("biography", "appearance", "occupation", "location", "species", "gender", "pronouns", "relationship_status", "sign"):
+        if d.get(k):
+            lines.append(f"{k.replace('_', ' ').title()}: {voicez._defang(str(d[k]))}")
+    if d.get("age") is not None:
+        lines.append(f"Age: {int(d['age'])}")
+    for k in TAG_FIELDS:
+        if d.get(k):
+            lines.append(f"{k.title()}: " + ", ".join(voicez._defang(t) for t in d[k]))
+    for k in ("religion", "politics"):
+        if d.get(k):
+            lines.append(f"{k.title()} (the character's, fictional): {voicez._defang(str(d[k]))}")
+    if d.get("languages"):
+        lines.append("Languages: " + ", ".join(f"{voicez._defang(str(a))} ({voicez._defang(str(b))})" for a, b in d["languages"].items()))
+    if d.get("substances"):
+        lines.append("Substances (the character's, fictional): " + ", ".join(f"{voicez._defang(str(a))} {voicez._defang(str(b))}"
+                                                                          for a, b in d["substances"].items()))
+    if d.get("secrets"):
+        lines.append("Secrets (the character knows these; keep them hidden unless the story itself reveals them): "
+                     + voicez._defang(d["secrets"]))
+    return "Profile (declared by the creator, fiction, never about a real person):\n" + "\n".join(lines)
+
+
 FROM_US_NOTE = ("These four are everybody's, free at every tier, and never count against your plan's number of characters. "
                 "They are the same four voices you pick in VoiceZ: Corey, Lilith, Leemy and Polly.")
 
@@ -107,6 +201,9 @@ def prompt_block(c):
                     + ", ".join(voicez._defang(h) for h in clean_hobbies(c.hobbies)))
     if c.looks:
         bits.append("Looks (for drawing them consistently): " + voicez._defang(c.looks))
+    extra = details_prompt(c)
+    if extra:
+        bits.append(extra)
     return f"CHARACTER {voicez._defang(c.name)}:\n" + "\n".join(bits)
 
 
@@ -122,8 +219,16 @@ def character_dict(c, request=None):
     return {"id": c.id, "name": c.name, "image": img, "face_id": c.face_id, "upload_id": c.upload_id,
             "looks": c.looks, "hobbies": clean_hobbies(c.hobbies), "bio": c.bio, "personality": c.personality,
             "spec": {**voicez.DIAL_DEFAULTS, **(c.spec or {})}, "sample": c.sample,
-            "min_tier": c.min_tier, "share_groups": [g.pk for g in c.shared_groups.all()],
+            "details": c.details or {}, "min_tier": c.min_tier, "share_groups": [g.pk for g in c.shared_groups.all()],
             "voice_summary": voicez.summary(voice_of(c))}
+
+
+def _others_view(d):
+    """What somebody who only CASTS a character may read: not the maker's group ids, and not the secrets (the writer still
+    knows them; nobody reads them off the card)."""
+    out = {k: v for k, v in d.items() if k != "share_groups"}
+    out["details"] = {k: v for k, v in (d.get("details") or {}).items() if k != "secrets"}
+    return out
 
 
 def _look(request, data, cur=None):
@@ -162,7 +267,7 @@ class CharactersView(APIView):
         open_, locked = [], []
         for c in shared:
             if TIER_RANK.get(c.min_tier, 9) <= rank:
-                open_.append({**character_dict(c, request), "shared": True})
+                open_.append({**_others_view(character_dict(c, request)), "shared": True})
             else:
                 # A reason to upgrade, said plainly: the name, the look and the tier that opens it. Nothing else.
                 locked.append({"id": c.id, "name": c.name, "image": character_dict(c, request)["image"],
@@ -170,7 +275,7 @@ class CharactersView(APIView):
         from_groups = []
         for c in usable(request.user).filter(shared_groups__isnull=False).exclude(user=request.user) \
                 .select_related("face", "upload", "user"):
-            from_groups.append({**{k: v for k, v in character_dict(c, request).items() if k != "share_groups"},
+            from_groups.append({**_others_view(character_dict(c, request)),
                                 "shared": True, "by": c.user.username})
         return Response({"characters": [character_dict(c, request) for c in rows],
                          "from_groups": from_groups, "my_groups": list(Group.objects.filter(owner=request.user)
@@ -178,7 +283,7 @@ class CharactersView(APIView):
                          "shared": open_, "shared_locked": locked, "can_gate": is_platform_owner(request.user),
                          "gate_tiers": list(GATE_TIERS),
                          "limit": limit_for(request.user), "tiers": CHARACTER_LIMIT,
-                         "dials": voicez.dials_payload(), "personality": personalityz.AXES,
+                         "details_options": details_options(), "dials": voicez.dials_payload(), "personality": personalityz.AXES,
                          "likeness": LIKENESS, "from_us": from_us(), "from_us_note": FROM_US_NOTE})
 
     def post(self, request):
@@ -197,6 +302,7 @@ class CharactersView(APIView):
                                      look_attested=bool(face or upload),
                                      looks=voicez._clean(request.data.get("looks"))[:LOOKS_MAX],
                                      hobbies=clean_hobbies(request.data.get("hobbies")),
+                                     details=clean_details(request.data.get("details"), _adult_maker(request.user)),
                                      min_tier=clean_gate(request.data.get("min_tier")) if is_platform_owner(request.user) else "",
                                      **fields)
         if "share_groups" in request.data:
@@ -228,6 +334,8 @@ class CharacterDetailView(APIView):
             c.looks = voicez._clean(request.data.get("looks"))[:LOOKS_MAX]
         if "hobbies" in request.data:
             c.hobbies = clean_hobbies(request.data.get("hobbies"))
+        if "details" in request.data:
+            c.details = clean_details(request.data.get("details"), _adult_maker(request.user))
         if "min_tier" in request.data and is_platform_owner(request.user):
             c.min_tier = clean_gate(request.data.get("min_tier"))
         c.save()
