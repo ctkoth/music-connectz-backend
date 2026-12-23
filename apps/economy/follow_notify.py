@@ -14,9 +14,9 @@ from .models import Follow, Notification, blocked_user_ids
 
 FOLLOW_NOTIFY_KINDS = {
     "newpost": {"label": "New posts", "live": True},
-    "comment": {"label": "Comments they make", "live": False},
-    "like": {"label": "Likes they give", "live": False},
-    "rate": {"label": "Ratings they give", "live": False},
+    "comment": {"label": "Comments they make", "live": True},
+    "like": {"label": "Likes they give", "live": True},
+    "rate": {"label": "Ratings they give", "live": True},
     "partnerz": {"label": "Collabs and battles they finish", "live": False},
 }
 DEFAULT_NOTIFY_KINDS = ["newpost"]

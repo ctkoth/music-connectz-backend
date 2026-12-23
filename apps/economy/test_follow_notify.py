@@ -51,3 +51,25 @@ class FollowNotifyTests(TestCase):
         c.force_authenticate(self.author)
         r = c.post("/api/economy/follow/", {"username": "fan_x", "action": "notify", "kinds": ["newpost"]}, format="json")
         self.assertEqual(r.status_code, 400)
+
+
+class FollowNotifyActionTests(TestCase):
+    """Each wired action reaches the followers who switched that kind on, and only them."""
+
+    def setUp(self):
+        self.actor = User.objects.create_user(username="actor_y", password="x-Pass-123")
+        self.fan = User.objects.create_user(username="fan_y", password="x-Pass-123")
+        self.off = User.objects.create_user(username="off_y", password="x-Pass-123")
+        Follow.objects.create(follower=self.fan, following=self.actor, notify_kinds=["newpost", "like", "comment", "rate"])
+        Follow.objects.create(follower=self.off, following=self.actor, notify_kinds=["newpost"])
+
+    def test_like_comment_and_rate_fan_out_to_switched_on_followers(self):
+        for kind in ("like", "comment", "rate"):
+            fan_out(self.actor, kind, f"@actor_y did {kind}", item_id="post:9")
+        kinds = set(Notification.objects.filter(user=self.fan).values_list("kind", flat=True))
+        self.assertEqual(kinds, {"like", "comment", "rate"})
+        self.assertFalse(Notification.objects.filter(user=self.off).exists())
+
+    def test_every_offered_kind_is_now_live(self):
+        from apps.economy.follow_notify import FOLLOW_NOTIFY_KINDS
+        self.assertEqual({k for k, v in FOLLOW_NOTIFY_KINDS.items() if not v["live"]}, {"partnerz"})
