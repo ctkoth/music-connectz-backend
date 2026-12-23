@@ -215,6 +215,10 @@ LOGICZ_TABS = [
      "desc": "Groove, sounds, arrangement, harmony and mix of your beat, scored — plus Inspiration: "
              "send a song you want to make like and get its blueprint and a build plan.",
      "apps": [_app("Coach", "🤖", "What to fix in your beat next, and why.", True)]},
+    {"key": "songz", "name": "SongZ", "emoji": "🧠", "icon": "songz.png",
+     "desc": "Send your best finished song and hear how ready it is to win over listeners: opening, replay, "
+             "identity, clip moment and release ready, scored — what works, what to fix, and what if.",
+     "apps": [_app("Coach", "🤖", "What makes a listener stay, and what to change before release.", True)]},
     {"key": "drumz", "name": "DrumZ", "emoji": "🥁", "icon": "drumz.png",
      "desc": "Timing, groove, dynamics, consistency and fills, scored — plus a "
              "beat-sequencer practice pad.",

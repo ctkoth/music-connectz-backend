@@ -36,7 +36,7 @@ except Exception:  # pragma: no cover - never let this take the deploy down
 # tree, so five fully-scoreable instruments 404'd behind a tab the frontend
 # never had reason to build. One line.
 INSTRUMENT_APP_KEYS = ["singz", "rapz", "guitarz", "bassz", "keyz", "drumz", "violinz",
-                       "flutez", "saxz", "clarinetz", "trumpetz", "producez"]
+                       "flutez", "saxz", "clarinetz", "trumpetz", "producez", "songz"]
 
 # Boss Take — the blueprint's scored final take, coached by the StatZ AI coach.
 # Mounted for EVERY instrument app beside the SkillZ tree, because a take is a
@@ -65,6 +65,11 @@ try:
     from apps.economy.takescorez import AgreeView, ShareRecapView, ShareTakeView, ShareWinView, TakePromoView, TakePostView, TakeMineView, TakeDownloadView, TakesExportView, GameProfileView, GoalView, ProgressView
 except Exception:  # pragma: no cover - never take the deploy down
     AgreeView = ShareRecapView = ShareTakeView = ShareWinView = TakePromoView = TakePostView = TakeMineView = TakeDownloadView = TakesExportView = GameProfileView = GoalView = ProgressView = None
+
+try:
+    from apps.economy.songparts import SongReportView
+except Exception:  # pragma: no cover - never take the deploy down
+    SongReportView = None
 
 try:
     from apps.economy.readpost import ReadPostView
@@ -234,6 +239,9 @@ urlpatterns = [
     path(f"api/{key}/take/<int:pk>/share/", ShareTakeView.as_view(app_key=key), name=f"{key}-take-share")
     for key in INSTRUMENT_APP_KEYS
 ] if ShareTakeView else []) + ([
+    # Only the coach that hears a whole song has a part-by-part report.
+    path("api/songz/take/<int:pk>/report/", SongReportView.as_view(), name="songz-take-report"),
+] if SongReportView else []) + ([
     path(f"api/{key}/take/<int:pk>/promo/", TakePromoView.as_view(app_key=key), name=f"{key}-take-promo")
     for key in INSTRUMENT_APP_KEYS
 ] if TakePromoView else []) + ([

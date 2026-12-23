@@ -8111,6 +8111,9 @@ class TakeScore(models.Model):
     # Prose and numbers the coach produced — never the lyrics it transcribed, which
     # are the member's words and were only ever used to score.
     read = models.JSONField(default=dict, blank=True)
+    # SongZ: every voice and instrument on the song, scored part by part. Its own column because `read` and
+    # `upgrades` are served whole and half of this is Premium's: only songparts.view / public may show it.
+    lineup = models.JSONField(default=list, blank=True)
     # The public share link's token, once one exists. Kept ON the take so sharing
     # a past session returns the same link every time instead of minting a new
     # card per press, and so the history can show which takes are already out there.
@@ -9357,7 +9360,7 @@ def _share_payload(payload):
         return {}
     if not isinstance(data, dict):
         return {}
-    for k in ("share_url", "cost_cents", "claim_token", "claim_hint", "remind", "trial"):
+    for k in ("lineup", "share_url", "cost_cents", "claim_token", "claim_hint", "remind", "trial"):
         data.pop(k, None)   # per-request plumbing, not part of the read
     return data if len(json.dumps(data)) <= 40_000 else {}
 

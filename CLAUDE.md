@@ -5097,3 +5097,22 @@ mouth on a page that carries their handle. The report itself is the existing `PO
 - **The .ics file carries it**: each event with a reminder gets a `VALARM` whose trigger is relative to its start (`-PT1H`, `-P1D`, `PT9H` for the morning of an all-day event). Cost: a member who imports the file gets the reminder from their calendar app as well as from here.
 - **Found on the way, and not mine:** `apps.accounts.tests.AuthFlowTests.test_me_refuses_a_bio_over_the_tier_limit` fails on a clean `origin/main` (`e53cb05`): the char-limit raise in that commit left the test's bio under Free's new limit. It is Corey's number, so the test or the number moves with him.
 - Not built: a reminder at a clock time, several reminders on one event, snooze, minutes-before (needs a faster cron), and a per-member default reminder for new events.
+
+## SongZ: one finished song, scored whole and then part by part
+
+The marketability coach. A member sends one finished song; it is scored on Opening, Replay, Identity, Clip Moment and
+Release Ready, and the same listen scores every voice and instrument it can hear apart (`songparts.py`).
+
+- **It judges a song against its own genre's audience and never predicts.** No streams, no odds, no virality: nobody can
+  hear those in a file. Never the artist's looks, age or following.
+- **A part is scored on its own coach's dimensions with the one formula** (`strength_weighted_exact`). The model gives
+  dimensions, never a part's overall. Two voices are two parts. Under three dimensions heard, the part is left out.
+- **Every tier sees every part's number and what is working. Premium opens the detail** (each dimension, why, tip, drill,
+  What if). The part's own coach stays open to everybody, so the tier says how much and never whether.
+- **`songparts.view` is the only door for the detail and `public` the only one for a share card.** The line-up is popped off
+  the payload before anything serves, shares or stores it, and lives in `TakeScore.lineup`, because `read` and `upgrades` are
+  served whole. A new reader of `lineup` goes through `view`. A song scored on Free opens in full after an upgrade.
+- **Artist names never go to the model or onto a public card.** The prompt gets "A1: rapper, on Verse 1".
+- **What if is arithmetic on the song's own scores**, on the server for the song and mirrored in the frontend's
+  `songReport.js` for a part's sliders (pinned to numbers this server made). Change the formula and both move.
+- Not run against live Gemini when it was written: how well it tells parts apart in a dense mix is unmeasured.

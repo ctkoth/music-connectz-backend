@@ -638,7 +638,8 @@ def listener_reasons(post, limit=5):
 
 def score_take(app_key, f, content_type, *, genre, target, difficulty, style=None,
                user=None, lyrics=False, mix=False, deadline=None, listeners=None,
-               think=True, reference=False, extras=(), counted=(), link_part=None, my_part=None):
+               think=True, reference=False, extras=(), counted=(), link_part=None, my_part=None,
+               artists=()):
     """Send one take to the model. Returns (payload, error) — exactly one is None.
 
     `link_part` is a take the model reads by ADDRESS (a public YouTube video or
@@ -696,6 +697,7 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         mix=mix,
         listeners=listeners,
         extras=extras,
+        artists=artists,
     )
     # The house voice for the PROSE inside the scored fields, from the member's
     # own row — the short form, not the full preamble. `prompt_for` states the
@@ -1012,6 +1014,10 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
          **({"hookz": hook} if hook_counted else {}), **({"feelz": feelz} if feelz_counted else {})},
         exact=result["score_exact"], app_key=app_key,
         strengths=result.get("strengths"), fixes=result.get("fixes"), advice=not reference)
+    if profile_for_app(app_key).get("whole_song") and not reference:
+        # The FULL line-up, for the caller to take off with `songparts.take_off` before anything is served or stored.
+        from .songparts import clean_lineup
+        result["lineup"] = clean_lineup(parsed.get("lineup"), artists)
     return result, None
 
 
@@ -1286,6 +1292,8 @@ class SingZCoachView(APIView):
         daily prompt covers it, how many they have left, and what it falls back
         to if not.
         """
+        from . import songparts
+        from .statz_trial import feature_tier
         profile = profile_for_app(self.app_key)
         tier = membership_for(request.user).tier
         cap_mb, cap_is_tier = cap_for(request.user)
@@ -1385,8 +1393,11 @@ class SingZCoachView(APIView):
             # the screen must not keep its own copy of which dimensions exist.
             "rates_mix": rates_mix(self.app_key),
             # "Which part is yours?": the choices and the sentence, so the screen types neither.
-            "my_part": {"choices": list(PART_CHOICES), "note": PART_NOTE, "max_chars": PART_MAX_CHARS,
-                        "max_parts": MY_PARTS_MAX},
+            # Not on SongZ, which scores the whole song and then everybody on it (`lineup`).
+            "my_part": (None if profile.get("whole_song") else
+                        {"choices": list(PART_CHOICES), "note": PART_NOTE, "max_chars": PART_MAX_CHARS,
+                         "max_parts": MY_PARTS_MAX}),
+            "lineup": songparts.offer(self.app_key, feature_tier(request.user)),
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
             # What each score the coach can give means, so the result card can say beside each number what it measures.
@@ -1413,6 +1424,8 @@ class SingZCoachView(APIView):
         })
 
     def post(self, request):
+        from . import songparts
+        whole_song = bool(profile_for_app(self.app_key).get("whole_song"))
         # Rate limit check first: prevent rapid-fire abuse before doing any work.
         rate_limit_response = coach_rate_limit_check(request.user)
         if rate_limit_response:
@@ -1591,8 +1604,10 @@ class SingZCoachView(APIView):
                 listeners=listeners_for(post) or listeners_for(
                     post_for_upload(getattr(f, "instance", None), request.user)),
                 deadline=Deadline(COACH_BUDGET_SECONDS),
-                my_part=clean_part(data.get("my_part"), data.get("part_from"), data.get("part_to")),
+                my_part=(None if whole_song else
+                         clean_part(data.get("my_part"), data.get("part_from"), data.get("part_to"))),
                 link_part=(link or {}).get("part"),
+                artists=songparts.clean_artists(data.get("artists")) if whole_song else (),
             )
         except Exception:
             # Almost always a recording that is no longer in storage. Say that,
@@ -1638,6 +1653,9 @@ class SingZCoachView(APIView):
             if link is not None and code == status.HTTP_502_BAD_GATEWAY:
                 body = {**body, "detail": LINK_UNREACHABLE, "link_unreachable": True}
             return Response(body, status=code)
+
+        # Off the payload before anything serves, shares or stores it: only `songparts.view` may show a line-up.
+        lineup = payload.pop("lineup", None)
 
         # Only bill once a usable result exists — a failed take is not charged.
         # count_daily: a coached take is a flat text-model run, so the tier's
@@ -1695,6 +1713,7 @@ class SingZCoachView(APIView):
                  str((stored or {}).get("id") or "")),
             context={"heard": payload.get("heard") or [], "verdict": payload.get("verdict", ""),
                      "genre": genre, "target": target},
+            lineup=lineup,
         )
         if _row is not None:
             # Point the ledger row for this spend at the take it bought, so LogZ
@@ -1714,7 +1733,11 @@ class SingZCoachView(APIView):
         from .models import mint_score_share
         from .challengez import challenge_tag
         _tag = challenge_tag(self.app_key, genre, data.get("difficulty"))
-        _share = mint_score_share(self.app_key, {**payload, **({"challenge": _tag} if _tag else {})},
+        if lineup:
+            from .statz_trial import feature_tier
+            out["lineup"] = songparts.view(lineup, feature_tier(request.user))
+        _share = mint_score_share(self.app_key, {**payload, **({"challenge": _tag} if _tag else {}),
+                                                 **({"song_parts": songparts.public(lineup)} if lineup else {})},
                                   user=request.user, genre=genre)
         out["share_url"] = f"/s/{_share}" if _share else ""
         # Tie the card to the take it came from, so a card the member lets play
