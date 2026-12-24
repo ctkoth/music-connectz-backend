@@ -248,9 +248,11 @@ def coach_cap(user):
     is a query per post to print one number that is the same on all of them.
     The feed's own query-count test catches it if this is forgotten.
     """
-    from .vocalcoach import cap_for
+    from .vocalcoach import cap_for, coach_take_energy
     mb, is_tier = cap_for(user)
-    return {"mb": mb, "bytes": mb * 1024 * 1024, "is_tier": is_tier}
+    return {"mb": mb, "bytes": mb * 1024 * 1024, "is_tier": is_tier,
+            # The same per-member read, for the SoundCloud door's ⚡ line.
+            "take_energy": coach_take_energy(user)}
 
 
 def destinations_for(post, user, media, *, price=None, collabs=0, take_bytes=None,
@@ -321,7 +323,8 @@ def destinations_for(post, user, media, *, price=None, collabs=0, take_bytes=Non
         p = profile_for_app(app_key)
         dims = ", ".join(list(p["scores"].values())[:3]).lower()
         if sc_only:
-            out.append(_soundcloud_coach_door(app_key, p, post, mine, price, dims))
+            out.append(_soundcloud_coach_door(app_key, p, post, mine, price, dims,
+                                              cap["take_energy"]))
             continue
         out.append({
             "app": app_key,
@@ -465,7 +468,7 @@ SOUNDCLOUD_NO_AUDIO = ("SoundCloud gives us a player and never the audio file, s
                        "coach has nothing to hear on this post")
 
 
-def _soundcloud_coach_door(app_key, profile, post, mine, price, dims):
+def _soundcloud_coach_door(app_key, profile, post, mine, price, dims, take_energy):
     """The coach row for a post that is only a SoundCloud player.
 
     Not `action: "coach"`: that hands the post's id over, and the coach would
@@ -505,7 +508,8 @@ def _soundcloud_coach_door(app_key, profile, post, mine, price, dims):
             "what": (f"SoundCloud asks you to allow it once. The {profile['coach']} hears your "
                      f"track and scores it out of 10 on {dims}. We keep no copy of the audio "
                      "and no SoundCloud permission. The score is yours; it isn't written "
-                     "on this post." + _take_energy_line(post)),
+                     "on this post." + (f" Also uses up to {take_energy} ⚡ if you have it."
+                                           if take_energy else "")),
             "needs": [],
         })
     elif mine:
@@ -528,13 +532,6 @@ def _soundcloud_coach_door(app_key, profile, post, mine, price, dims):
                       "SoundCloud serves a player, never the file"],
         })
     return row
-
-
-def _take_energy_line(post):
-    """The ⚡ a fetched take also uses, said before the tap (never a wall)."""
-    from .vocalcoach import coach_take_energy
-    n = coach_take_energy(post.author)
-    return f" Also uses up to {n} ⚡ if you have it." if n else ""
 
 
 def _owns(post, user):
