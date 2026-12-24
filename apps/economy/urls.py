@@ -274,6 +274,7 @@ from .bodiez_notes import BodieZCalendarView, BodieZLiftNotesView, BodieZLiftNot
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .calendarz import CalendarView
 from .calendarz_import import CalendarImportView
+from .lilith_remind import LilithSnoozeView
 from .calendarz_mine import CalendarEventsView, CalendarEventView, CalendarEventSkipView, CalendarExportView
 from .inferno import InfernoDeckView, InfernoMatchesView, InfernoStateView, InfernoSwipeView
 from .boardz import BoardListView, BoardPostDeleteView, BoardThreadView, BoardView
@@ -815,6 +816,7 @@ urlpatterns = [
     path("lilith/tasks/<int:task_id>/", LilithTaskDetailView.as_view(),
          name="economy-lilith-task"),
     path("lilith/tasks/<int:task_id>/checklist/", LilithCheckListView.as_view(), name="economy-lilith-checklist"),
+    path("lilith/tasks/<int:task_id>/snooze/", LilithSnoozeView.as_view(), name="economy-lilith-snooze"),
     path("lilith/tasks/<int:task_id>/checklist/<int:item_id>/", LilithCheckItemView.as_view(),
          name="economy-lilith-check-item"),
     path("lilith/tasks/<int:task_id>/complete/", LilithTaskCompleteView.as_view(),

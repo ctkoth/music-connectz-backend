@@ -852,6 +852,7 @@ def _task_dict(t, progress=None):
         **(lambda a: {"area": a[0], "area_name": a[1], "area_direct": a[2]})(_P.effective_area(t)),
         "remind": t.remind, "remind_hour": t.remind_hour if t.remind_hour is not None else _R.DEFAULT_HOUR,
         "remind_day": (_R.target_day(t).isoformat() if t.remind and _R.target_day(t) else None),
+        "snoozed_until": t.snoozed_until.isoformat() if t.snoozed_until else None, "can_snooze": _R.can_snooze(t),
         **_check_summary(t),
         "routine_id": t.routine_id,
         "done_at": t.done_at.isoformat() if t.done_at else None,
@@ -996,6 +997,7 @@ def board(user):
                  "today": _W.today().isoformat(),
                  "remind_note": _R.REMIND_NOTE,
                  "reminds": [{"key": k, "label": v} for k, v in _R.REMINDS],
+                 "snoozes": [{"key": k, "label": v} for k, v in _R.SNOOZES], "snooze_note": _R.SNOOZE_NOTE,
                  "reminding": _R.reminding_count(user), "remind_limit": limits["reminders"]},
         "projects": _P.serve(user, tier),
         "at_task_limit": len(open_list) >= limits["active_tasks"],
@@ -1218,7 +1220,7 @@ class LilithTaskDetailView(APIView):
             if bad:
                 return Response({"detail": bad[0], "at_limit": bad[1]},
                                 status=status.HTTP_402_PAYMENT_REQUIRED if bad[1] else 400)
-            fields += ["remind", "remind_hour", "reminded_for"]
+            fields += ["remind", "remind_hour", "reminded_for", "snoozed_until"]
         if "cost" in d:
             t.cost_cents = _cost_cents(d["cost"])
             fields.append("cost_cents")

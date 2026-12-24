@@ -7889,6 +7889,8 @@ class LilithTask(models.Model):
     remind = models.CharField(max_length=6, blank=True, default="")
     remind_hour = models.PositiveSmallIntegerField(default=9)
     reminded_for = models.DateField(null=True, blank=True)
+    # Wave 14 (lilith_remind.py): "tell me again at ..." after a reminder has gone off. One outstanding snooze a task; cleared when it fires.
+    snoozed_until = models.DateTimeField(null=True, blank=True)
     # True for a copy a repeat made. It pays no 🍥: a copy nobody typed is automation, and automation may not mint.
     from_repeat = models.BooleanField(default=False)
     # Wave 13 (lilith_evening.py): a Today task marked for the evening. Cleared when it leaves Today.
