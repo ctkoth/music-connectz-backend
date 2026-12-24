@@ -27,7 +27,7 @@ from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -36,7 +36,7 @@ from .bookz_catalog import COVERS, GENRES, SHELVES
 from .catalog import PUBLIC_TIERS, TIER_LIMITS, ai_cost, limits_for
 from .deadline import Deadline, Expired
 from .gemini import _bill, _key, generate_content
-from .models import (BookProgress, BookSummary, FoundBook, can_afford_ai, daily_prompt_covers, daily_prompt_state,
+from .models import (PROMPT_ALLOWANCE, TIER_FREE, BookProgress, BookSummary, FoundBook, can_afford_ai, daily_prompt_covers, daily_prompt_state,
                      membership_for)
 
 logger = logging.getLogger(__name__)
@@ -227,6 +227,24 @@ def no(detail, http=status.HTTP_400_BAD_REQUEST, **extra):
 UNREACHABLE = "Couldn't reach the book search. The books on the shelves still work; try this one again in a minute."
 
 
+def lengths_for(top):
+    return [{"minutes": m, "open": m <= top,
+             "tier": next(t for t in PUBLIC_TIERS if TIER_LIMITS[t]["bookz_minutes"] >= m)} for m in LENGTHS]
+
+
+class BookPublicView(APIView):
+    """GET, no account: what BookZ is made of, for the page a shared link opens (/book). The shelves and what each plan
+    hears, read off the same constants the gate uses. It says nothing about any member and never serves a summary."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({"genres": GENRES, "books": list(SHELF.values()), "caveat": CAVEAT,
+                         "lengths": lengths_for(TIER_LIMITS[TIER_FREE]["bookz_minutes"]),
+                         "free_daily_prompts": PROMPT_ALLOWANCE[TIER_FREE]})
+
+
 class BookZView(APIView):
     """GET: the shelves, what can be heard free right now in this member's voice, their books, and the price of a new one."""
 
@@ -247,8 +265,7 @@ class BookZView(APIView):
             "genres": GENRES, "books": list(SHELF.values()),
             "found": [found[k] for k in ready if k in found],
             "ready": ready,
-            "lengths": [{"minutes": m, "open": m <= top,
-                         "tier": next(t for t in PUBLIC_TIERS if TIER_LIMITS[t]["bookz_minutes"] >= m)} for m in LENGTHS],
+            "lengths": lengths_for(top),
             "voice": res.label, "caveat": CAVEAT,
             "mine": [progress_dict(p, known[p.book_key]) for p in mine if p.book_key in known],
             **quote(request.user),

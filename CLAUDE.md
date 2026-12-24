@@ -5188,6 +5188,7 @@ somebody else's work). A members-only one shows a stranger only the sharer's nam
 - **Wording is VoiceZ (surface `book`), sound is the device's** (`speechSynthesis`), so listening never reaches the server or a meter.
 - **A book the model does not know answers UNKNOWN, 422, uncharged**, never a made-up summary. The caveat that AI can be wrong is served and shown. Summaries are in the model's own words, never the book's text.
 - **The client never supplies a title.** It sends a key; the server reads the book from the shelf or back from Open Library. Search lists the EDITION that matched, because a work carries its original title ("O Alquimista").
+- **`GET bookz/public/` is the only open door**: shelves, plan lengths, the caveat and the free plan's daily prompts, for the logged-out `/book` page and its link preview. It never serves a summary or anything about a member.
 - **Covers are looked at before they go in.** `tools/bookz_covers.py` suggests ids and writes nothing into the app: picked blind it chose a Spanish SPQR and a Korean/English bilingual Baskervilles. 19 of the 96 are served only through archive.org, which the build box could not reach; those were chosen from their English edition records and not seen.
 - **Not checked:** a real Gemini run (no key here), so how close a real summary lands to its minutes is unmeasured.
 

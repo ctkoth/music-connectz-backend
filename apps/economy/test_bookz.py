@@ -182,6 +182,14 @@ class BookZTests(TestCase):
         for bad in ({"at": "x"}, {"minutes": 7}):
             self.assertEqual(self.c.post(P, {"book": "dune", **bad}, format="json").status_code, 400)
 
+    def test_a_stranger_sees_the_shelves_and_the_plans_and_no_summary(self):
+        self.write()
+        d = APIClient().get(URL + "public/").json()
+        self.assertEqual(d["books"], self.c.get(URL).json()["books"])
+        self.assertEqual([(x["minutes"], x["open"], x["tier"]) for x in d["lengths"]],
+                         [(5, True, "free"), (10, False, "premium"), (15, False, "statz")])
+        self.assertEqual(set(d), {"genres", "books", "lengths", "caveat", "free_daily_prompts"})
+
     def test_signed_out_is_refused(self):
         for path in ("", "find/?q=dune", "summary/?book=dune&minutes=5"):
             self.assertIn(APIClient().get(URL + path).status_code, (401, 403))
