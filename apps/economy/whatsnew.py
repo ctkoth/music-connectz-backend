@@ -69,6 +69,15 @@ FEATURES = [
         "leemy": "🎬 VideoZ: green screen. Pick the colour, background gone, put your own behind. Free. 🐒",
         "polly": "🎬 VideoZ has green screen now, so you could be anywhere. What if you sang under the northern lights? "
                  "It's free. ❄️"}},
+    {"key": "videoz_captions", "tab": "videoz", "live": _at(2026, 12, 26), "lines": {
+        "standard": "💬 New in VideoZ: captions. Paste your lyrics, tap along to time them, or open an SRT or VTT file. Free.",
+        "corey": "💬 Lyric videos, right in VideoZ. Paste your words, play the song, tap as each line lands. Got an SRT or VTT "
+                 "file already? It opens those too. Free. 🔥",
+        "lilith": "Some people will hear your song with the sound off first. VideoZ can put your words on screen now: paste them "
+                  "and tap along, or open an SRT or VTT file. It's free. 🌙",
+        "leemy": "💬 VideoZ: captions. Paste lyrics, press play, tap each line. SRT and VTT files open too. Free. 🐒",
+        "polly": "💬 You can put your words on your video in VideoZ now. Paste them and tap along with the song, or open an SRT "
+                 "or VTT file. It's free. Maybe someone will sing with you. ❄️"}},
 ]
 
 
