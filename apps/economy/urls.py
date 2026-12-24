@@ -25,6 +25,7 @@ from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, Jou
 from .embedplays import EmbedPlayView
 from .promoz import PromoDeclineView, PromoOpenView, PromoteView
 from .budgetz_goals import BudgetGoalsView, BudgetGoalDetailView
+from .budgetz_catrules import BudgetCatRulesView, BudgetCatRuleView, BudgetCatRulesApplyView
 from .budgetz_split import BudgetSplitView
 from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, BudgetExportView, BudgetImportView, BudgetBankSessionView, BudgetBankSyncView, BudgetBankUnlinkView,
                       BudgetLimitView, BudgetLineView, BudgetView, EarningsImportView)
@@ -650,6 +651,9 @@ urlpatterns = [
     path("ratez/queue/", RateQueueView.as_view(), name="economy-ratez-queue"),
     path("profile/checklist/", ProfileChecklistView.as_view(), name="economy-profile-checklist"),
     path("budgetz/goals/", BudgetGoalsView.as_view(), name="economy-budgetz-goals"),
+    path("budgetz/catrules/", BudgetCatRulesView.as_view(), name="economy-budgetz-catrules"),
+    path("budgetz/catrules/apply/", BudgetCatRulesApplyView.as_view(), name="economy-budgetz-catrules-apply"),
+    path("budgetz/catrules/<int:pk>/", BudgetCatRuleView.as_view(), name="economy-budgetz-catrule"),
     path("budgetz/goals/<int:pk>/", BudgetGoalDetailView.as_view(), name="economy-budgetz-goal"),
     path("budgetz/", BudgetView.as_view(), name="economy-budgetz"),
     path("budgetz/line/<int:pk>/", BudgetLineView.as_view(), name="economy-budgetz-line"),

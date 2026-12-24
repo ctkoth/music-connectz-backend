@@ -9102,6 +9102,22 @@ class BudgetGoal(models.Model):
         ordering = ["id"]
 
 
+class BudgetCatRule(models.Model):
+    """BudgetZ wave 6: "when a line's note contains this, file it under that category". Declared by the member, first match
+    wins in the member's own order, and it only ever moves a line that is still in "Other"."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_cat_rules")
+    contains = models.CharField(max_length=40)                    # lower-cased, spaces collapsed
+    category = models.CharField(max_length=40)
+    kind = models.CharField(max_length=8, blank=True, default="")  # "" = either, else expense | income
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [models.UniqueConstraint(fields=["user", "contains"], name="uniq_budget_catrule_text")]
+
+
 class BudgetLimit(models.Model):
     """A member's monthly limit for one category."""
 
