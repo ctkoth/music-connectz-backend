@@ -406,6 +406,19 @@ def key_voice_ladder():
             for t in (TIER_FREE, TIER_PREMIUM, TIER_STATZ)]
 
 
+# Genre detections a day (genredetect.py). Free at every tier: the picker always works by hand.
+GENRE_DETECT_DAILY = {
+    TIER_FREE: 20,
+    TIER_PREMIUM: 60,
+    TIER_STATZ: 200,
+    TIER_DEBUG: 10 ** 6,
+}
+
+
+def genre_detect_cap(tier):
+    return GENRE_DETECT_DAILY.get(tier, GENRE_DETECT_DAILY[TIER_FREE])
+
+
 # Sentence ConnectZ's brief is not a post. It is the material the writer works
 # FROM — a resume is written from a pasted work history, an essay from the sources
 # it must cite — and the 400 characters a Free member may publish in a post is a

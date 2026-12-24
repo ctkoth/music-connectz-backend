@@ -34,6 +34,7 @@ from .postz import (MoodCatalogView, PostBoostView, PostCostView, PostDeleteView
                     PostJoinView, PostShareView, SubmissionsView, PostProgressionView, DiscoveryFeedView, PostSaleView)
 from .publicz import PublicBrowseView, PublicPostView, PublicProfileView
 from .gallery import GalleryView
+from .genredetect import GenreDetectView
 from .aienergy import AiEnergyView
 from .writecoach import WriteCoachView
 from .ghostboard import GhostBoardView, GhostRankView
@@ -390,6 +391,8 @@ urlpatterns = [
     path("sentencez/inspiration/", SentenceInspirationView.as_view(), name="economy-sentencez-inspiration"),
     path("sentencez/<int:pk>/royalty/", SentenceRoyaltyView.as_view(), name="economy-sentencez-royalty"),
     path("sentencez/<int:pk>/punchline/<int:idx>/rate/", PunchlineRateView.as_view(), name="economy-sentencez-punchline-rate"),
+    # What genre an attached clip is, for the pickers in PostZ and the coach.
+    path("genredetect/", GenreDetectView.as_view(), name="economy-genredetect"),
     path("keyz/", KeyboardView.as_view(), name="economy-keyz"),
     path("keyz/translate/", KeyTranslateView.as_view(), name="economy-keyz-translate"),
     # Voice, both directions. Neither is gated by tier — the allowance is, and
