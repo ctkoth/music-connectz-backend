@@ -159,7 +159,7 @@ class KeyConnectZService : InputMethodService() {
         val holder = keyRows ?: return
         holder.removeAllViews()
         val lines = if (symbols) {
-            listOf("1234567890", "@#$_&-+()/", "*\"':;!?,.")
+            listOf("1234567890", "@#\$_&-+()/", "*\"':;!?,.")
         } else {
             listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         }
