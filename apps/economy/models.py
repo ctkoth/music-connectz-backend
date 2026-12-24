@@ -7471,6 +7471,17 @@ class BodieZLiftNote(models.Model):
         unique_together = (("user", "exercise"),)
 
 
+class BodieZLiftRest(models.Model):
+    """How long this member rests after this lift (bodiez_rest.py). One per member per lift; none means the workout's rest."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bodiez_lift_rests")
+    exercise = models.ForeignKey(BodieZExercise, on_delete=models.CASCADE, related_name="+")
+    seconds = models.PositiveSmallIntegerField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = (("user", "exercise"),)
+
+
 class CalendarEvent(models.Model):
     """A member's own calendar event (calendarz_mine.py): private, names nobody, invites nobody. Deleted with the account."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_events")

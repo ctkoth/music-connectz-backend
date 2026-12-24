@@ -274,6 +274,7 @@ from .views import (
 from .habits import HabitCompleteView, HabitCreateView, HabitListView, HabitScheduleView
 from .bodiez_shared import BodieZRoutinePublishView, BodieZSharedCopyView, BodieZSharedRoutinesView
 from .bodiez_notes import BodieZCalendarView, BodieZLiftNotesView, BodieZLiftNoteView
+from .bodiez_rest import BodieZLiftRestsView, BodieZLiftRestView
 from .bodiez_lifts import BodieZLiftProgressView, BodieZLiftsView, BodieZMeasurementDetailView, BodieZMeasurementsView
 from .calendarz import CalendarView
 from .calendarz_import import CalendarImportView
@@ -903,6 +904,8 @@ urlpatterns = [
     path("bodiez/progress/", BodieZProgressView.as_view(), name="economy-bodiez-progress"),
     path("bodiez/lift-notes/", BodieZLiftNotesView.as_view(), name="economy-bodiez-lift-notes"),
     path("bodiez/exercises/<int:exercise_id>/note/", BodieZLiftNoteView.as_view(), name="economy-bodiez-lift-note"),
+    path("bodiez/lift-rests/", BodieZLiftRestsView.as_view(), name="economy-bodiez-lift-rests"),
+    path("bodiez/exercises/<int:exercise_id>/rest/", BodieZLiftRestView.as_view(), name="economy-bodiez-lift-rest"),
     path("bodiez/calendar/", BodieZCalendarView.as_view(), name="economy-bodiez-calendar"),
     path("bodiez/lifts/", BodieZLiftsView.as_view(), name="economy-bodiez-lifts"),
     path("bodiez/exercises/<int:exercise_id>/progress/", BodieZLiftProgressView.as_view(), name="economy-bodiez-lift-progress"),
