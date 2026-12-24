@@ -287,11 +287,13 @@ class IcsAndPushTests(TestCase):
     def test_push_knows_the_kind_and_gives_it_its_own_daily_allowance(self):
         self.assertIn("event_reminder", push.KINDS)
         u = member("pp")
+        # 1pm in New York, outside the default 22:00-08:00 quiet hours: the test must not depend on the clock
+        afternoon = datetime(2026, 12, 24, 18, 0, tzinfo=dt_tz.utc)
         for _ in range(push.EVENT_DAILY_CAP):
             push.PushLog.objects.create(user=u, kind="event_reminder")
-        self.assertEqual(push.should_send(u, "event_reminder"), "daily cap")
+        self.assertEqual(push.should_send(u, "event_reminder", now=afternoon), "daily cap")
         # and a full day of event reminders never uses up the general allowance
-        self.assertIsNone(push.should_send(u, "message"))
+        self.assertIsNone(push.should_send(u, "message", now=afternoon))
 
     def test_the_hourly_command_runs_and_is_on_the_cron(self):
         from django.core.management import call_command
