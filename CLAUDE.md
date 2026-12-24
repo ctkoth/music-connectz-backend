@@ -5140,5 +5140,6 @@ Release Ready, and the same listen scores every voice and instrument it can hear
 `readpost.py`: `include_track` on the read post. From another member's PUBLIC post (never members-only, private, a
 minor's or a not-mine one; the maker is notified, may delete the repost, and it loses the track when their original is
 deleted or stops being public), or from the member's own upload with "I have their OK" ticked (the terms require the
-rights). Every read post is `not_mine`: no royalty and **no members-only join reward** (it used to pay 150 🍥 a join on
-somebody else's work). A members-only one shows a stranger only the sharer's name and a join button.
+rights). Every read post is `not_mine`: no royalty. **The members-only join reward pays the poster whether or not the content is
+theirs** (Corey, Dec 2026; it was briefly withheld). The cost: it pays for posting other people's tracks, bounded by the
+permission tick, the takedown and the 40-joins-a-day cap. A members-only one shows a stranger only the sharer's name and a join button.

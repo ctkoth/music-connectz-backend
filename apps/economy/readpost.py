@@ -21,8 +21,8 @@ token and nothing else. So:
     - a file the member attached: their own upload, and only with "I have their OK to post this" ticked (the terms say
       you need the rights to what you post). Without the tick nothing is posted.
   A YouTube read links the video, as before.
-* **The post is marked Not my work** (`Post.not_mine`): it carries the disclaimer, no score of the poster's, no
-  royalty and no members-only join reward.
+* **The post is marked Not my work** (`Post.not_mine`): it carries the disclaimer, no score of the poster's and no
+  royalty. A members-only join still pays the poster (Corey: whoever owns the content).
 * **Free; one of the day's submissions** (through `postz.create_post`, one path), and the preview shows the exact text
   before the press, so what it says is what it says.
 
@@ -36,13 +36,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .instruments import profile_for_app
+from .models import RESTRICTED_JOIN_REWARD_SPINAZ
 
 SALT = "mcz.readpost"
 MAX_AGE = 24 * 60 * 60
 
 LINE = "A read of somebody else's track — scored by the AI coach. Not my own performance."
 NOTE = ("It says in the post that this is an AI read of somebody else's track and not your own performance. It doesn't tag them, and it is "
-        "marked Not my work: it earns you no royalty and no join reward. It isn't saved to your progress, and posting it "
+        "marked Not my work: it earns you no royalty. It isn't saved to your progress, and posting it "
         "can't touch your scores.")
 PERMISSION_LABEL = "I have their OK to post this track"
 SHARED = "shared"          # Post.derived["kind"]: a repost of another member's public track
@@ -196,6 +197,7 @@ class ReadPostView(APIView):
         title, description = text_of(snap, label)
         return Response({"title": title, "description": description, "source": snap.get("src"),
                          "track": track_offer(request.user, snap),
+                         "join_reward_spinaz": RESTRICTED_JOIN_REWARD_SPINAZ,
                          "submissions": {"used": submissions_used_today(request.user),
                                          "cap": submission_cap_for(request.user)},
                          "note": NOTE})

@@ -19,7 +19,7 @@ from django.utils import timezone
 from . import songmoods
 
 NOT_MINE_POST_DISCLAIMER = ("Not my work — posted to share, credit and talk about. I did not make or perform this, "
-                            "and it does not count toward my scores or earn me as its author.")
+                            "and it does not count toward my scores or earn me royalties.")
 from .catalog import (SUBMISSION_PACK, SUBMISSION_PACK_ENERGY, SUBMISSION_PACKS_MAX, BOOST_ENERGY, BOOST_HOURS, BOOST_MAX_AHEAD_HOURS, BOOST_SLOTS,
                       POST_ENERGY_FLOOR, edit_window_for)
 from .coachshare import clean_visibility, coach_read_for, for_new_post, legacy_score
@@ -1302,8 +1302,6 @@ class PostJoinView(APIView):
         subject to per-post and per-author daily caps."""
         if join.rewarded or p.author_id == user.id:
             return False
-        if p.not_mine:
-            return False  # somebody else's work: the post says it earns its poster nothing
         if join.active_seconds < JOIN_MIN_ACTIVE_SECONDS:
             return False  # bounce / bot — must show real engagement first
         # One reward per distinct user per post (defeats IP rotation).

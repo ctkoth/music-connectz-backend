@@ -171,9 +171,9 @@ class TrackWithTheReadTests(TestCase):
         self.assertEqual((anon.status_code, anon.data["author"]), (403, "poster"))
         self.assertNotIn("media_url", anon.data)
 
-    def test_a_join_on_somebody_elses_track_pays_nobody(self):
+    def test_a_join_pays_the_poster_whoever_owns_the_track(self):
         pk = self._post(self._tok(), include_track=True, visibility="restricted").data["post_id"]
         friend = APIClient()
         friend.force_authenticate(member("friend"))
         r = friend.post(f"/api/economy/postz/{pk}/join/", {"active_seconds": 60}, format="json")
-        self.assertEqual((r.status_code, r.data["rewarded"]), (200, False))
+        self.assertEqual((r.status_code, r.data["rewarded"], r.data["reward_spinaz"]), (200, True, 150))
