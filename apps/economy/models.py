@@ -10174,6 +10174,8 @@ class BookProgress(models.Model):
     at = models.PositiveIntegerField(default=0)
     of = models.PositiveIntegerField(default=0)
     saved = models.BooleanField(default=False)
+    # The very summary they saved or were in, so a library keeps its words when the member's voice changes later.
+    summary = models.ForeignKey(BookSummary, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     done_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 

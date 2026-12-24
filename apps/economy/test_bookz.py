@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from apps.economy import bookz as B
 from apps.economy.models import (BookProgress, BookSummary, CustomVoice, FoundBook, Transaction, daily_prompt_state,
-                                 membership_for, voice_prefs_for)
+                                 membership_for, profile_for, voice_prefs_for)
 
 URL = "/api/economy/bookz/"
 GOOD = "GENRE: History\n## One\n" + "\n".join(f"Paragraph {i} says something **useful** here." for i in range(4)) + "\n## Two\nThe end."
@@ -102,7 +102,8 @@ class BookZTests(TestCase):
         r, g = self.write()
         prompt = g.call_args.args[1]["contents"][0]["parts"][0]["text"]
         self.assertIn("Lilith", prompt)
-        self.assertIn(B.NO_EMOJI, prompt)
+        self.assertIn(B.WRITE_EMOJI, prompt)
+        self.assertIn(B.CLEAN, prompt)
         self.assertLess(prompt.index("<voice_description>"), prompt.index("RULES:"))
         self.assertEqual(r.data["voice"], "Lilith")
         # a member on another voice does not get Lilith's wording
@@ -114,9 +115,9 @@ class BookZTests(TestCase):
         for p in B.voicez.SURFACES["book"]["presets"]:
             prefs.surface_voices = {"book": f"preset:{p}"}
             prefs.save()
-            res, key, owner = B.voice_for(self.u)
-            self.assertEqual((key, owner), (f"preset:{p}", None))
-            self.assertIn("UNKNOWN", B.prompt_for(B.SHELF["dune"], 5, res))
+            w = B.wording_for(self.u)
+            self.assertEqual((w.key, w.owner), (f"preset:{p}" + (":s" if p == "corey" else ""), None))
+            self.assertIn("UNKNOWN", B.prompt_for(B.SHELF["dune"], 5, w))
 
     def test_your_own_voice_is_yours_alone_and_editing_it_asks_for_new_words(self):
         u, c = self.member("own", "premium")
@@ -193,3 +194,80 @@ class BookZTests(TestCase):
     def test_signed_out_is_refused(self):
         for path in ("", "find/?q=dune", "summary/?book=dune&minutes=5"):
             self.assertIn(APIClient().get(URL + path).status_code, (401, 403))
+
+    def switches(self, u=None, birthday="1990-01-01", **kw):
+        p = profile_for(u or self.u)
+        p.birthday = birthday
+        for k, v in kw.items():
+            setattr(p, f"voice_{k}", v)
+        p.save()
+        return B.wording_for(u or self.u)
+
+    def prompt(self, w):
+        return B.prompt_for(B.SHELF["dune"], 5, w)
+
+    def test_slang_and_explicit_follow_the_members_switches(self):
+        w = self.switches(slang=False, explicit=False)
+        self.assertEqual(w.key, "preset:corey")
+        self.assertNotIn("SLANG:", self.prompt(w))
+        self.assertIn(B.CLEAN, self.prompt(w))
+        w = self.switches(slang=True, explicit=True)
+        self.assertEqual(w.key, "preset:corey:sx")
+        self.assertIn("SLANG:", self.prompt(w))
+        self.assertIn(B.EXPLICIT, self.prompt(w))
+        self.assertEqual(self.c.get(URL).json()["wording"], {"emoji": "heavy", "slang": True, "explicit": True})
+
+    def test_explicit_needs_a_birthday_that_says_eighteen_and_never_reaches_the_child_characters(self):
+        for born in ("", "2015-01-01"):
+            self.assertFalse(self.switches(explicit=True, birthday=born).explicit, born)
+        self.switches(explicit=True)
+        prefs = voice_prefs_for(self.u)
+        for who in ("lilith", "leemy", "polly", "standard"):
+            prefs.surface_voices = {"book": f"preset:{who}"}
+            prefs.save()
+            self.assertIn(B.CLEAN, self.prompt(B.wording_for(self.u)), who)
+
+    def test_an_explicit_summary_is_only_for_members_who_asked_for_one(self):
+        self.switches(explicit=True)
+        self.assertEqual(self.write()[0].status_code, 201)
+        _, c = self.member("clean")
+        self.assertFalse(c.get(URL + "summary/", {"book": "dune", "minutes": 5}).data["ready"])
+        # and not even from the library of the one who saved it, once the switch is off
+        sid = BookSummary.objects.get().id
+        self.assertEqual(self.c.post(URL + "progress/", {"book": "dune", "saved": True, "summary": sid}, format="json").data["summary"], sid)
+        self.switches(explicit=False)
+        self.assertFalse(self.c.get(URL + "summary/", {"book": "dune", "minutes": 5}).data["ready"])
+        self.assertIsNone(self.c.get(URL).json()["mine"][0]["kept"])
+
+    def test_emoji_are_written_once_and_thinned_to_the_members_level(self):
+        text = GOOD.replace("## One", "## 🔥 One").replace("Paragraph 0 says something", "✊🏽 Paragraph 0 says 👨‍👩‍👧 something 5 times 🎯.")
+        self.assertEqual(self.write(text=text)[0].status_code, 201)
+        ask = lambda: self.c.get(URL + "summary/", {"book": "dune", "minutes": 5}).data["lines"]
+        self.assertEqual((ask()[0]["t"], ask()[1]["t"][:1]), ("🔥 One", "✊"))
+        prefs = voice_prefs_for(self.u)
+        prefs.emoji = "light"
+        prefs.save()
+        self.assertEqual(ask()[0]["t"], "🔥 One")
+        self.assertEqual(ask()[1]["t"], "Paragraph 0 says something 5 times. useful here.")
+        self.switches(emoji=False)
+        self.assertEqual(ask()[0]["t"], "One")
+        self.assertEqual(BookSummary.objects.count(), 1)
+
+    def test_a_saved_book_opens_in_the_words_it_was_saved_in(self):
+        sid = self.write()[0].data["id"]
+        self.c.post(URL + "progress/", {"book": "dune", "minutes": 5, "saved": True, "summary": sid}, format="json")
+        self.c.patch("/api/economy/voicez/", {"surface_voices": {"book": "preset:lilith"}}, format="json")
+        d = self.c.get(URL + "summary/", {"book": "dune", "minutes": 5}).data
+        self.assertEqual((d["ready"], d["id"], d["current"], d["voice"], d["your_voice"]), (True, sid, False, "Corey", "Lilith"))
+        self.assertEqual(self.c.get(URL).json()["mine"][0]["kept"]["voice"], "Corey")
+        before = self.left()                                  # the new voice's wording is a new summary, and then it is the one shown
+        self.assertEqual(self.write()[0].status_code, 201)
+        self.assertEqual(self.left(), before - 1)
+        self.assertTrue(self.c.get(URL + "summary/", {"book": "dune", "minutes": 5}).data["current"])
+
+    def test_a_library_cannot_be_pointed_at_somebody_elses_summary_or_past_the_plan(self):
+        u, _ = self.member("own2", "premium")
+        theirs = BookSummary.objects.create(book_key="dune", minutes=5, voice="custom:1:0", owner=u, lines=[])
+        long = BookSummary.objects.create(book_key="dune", minutes=15, voice=B.wording_for(self.u).key, lines=[])
+        for sid in (theirs.id, long.id, 999, "x"):
+            self.assertIsNone(self.c.post(URL + "progress/", {"book": "dune", "saved": True, "summary": sid}, format="json").data["summary"], sid)

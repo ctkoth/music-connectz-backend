@@ -5250,3 +5250,11 @@ total, so a member with 350 entries saw 200 and no sign of the rest; nothing in 
 - `entries_kept` is the whole diary, unchanged by paging or by a filter, so the screen can say "the newest 200 of 350" only when nothing is narrowing
   it. Reading writes nothing and charges nothing. Trashed entries are not in any page (`JournalEntry.objects` still fails closed).
 - Not built: a total for a filtered list ("34 matching" would mean scanning everything on every read), filtering by weather, and a photo grid.
+
+### BookZ: a library, and the voice's slang, emoji and explicit switches
+
+- **`wording_for(user)` is the one place a summary's wording is decided.** Emoji: the member's switch (`Profile.voice_emoji`), then a written voice's own dial or VoiceZ's level. Slang: `voice_slang` for Corey's voice; a member's own voice says it with its register dial. Explicit: `voice_explicit` AND `may_be_explicit` (18+), for Corey's voice and a member's own, **never for the other characters** (Lilith is a teenager, Polly is twelve).
+- **Slang and explicit are part of `BookSummary.voice`** (`preset:corey:sx`), so a shared explicit summary is only ever served to somebody who asked for explicit. Do not serve a summary by book and length alone.
+- **Emoji are not in the key.** They are written once, heavy, and `thin_emoji` cuts them to the member's level when served: three levels, one paid summary.
+- **`BookProgress.summary` is the library's copy.** `kept_for` re-checks it on every read: plan length, owner, and explicit (turning the switch off, or a birthday that no longer earns it, closes it).
+- Shelves added: Music business, Music theory, Singing, Rapping, Marketing, Weightlifting, Drawing (56 books). Nine of their covers were matched on the edition's title, year and language and not looked at, because the host that serves them was blocked where they were chosen: how-to-make-it-in-the-new-music-business, the-song-machine, how-music-works, the-rap-year-book, contagious, building-a-storybrand, bigger-leaner-stronger, figure-drawing-for-all-it-s-worth, drawing-the-head-and-hands.
