@@ -1191,7 +1191,8 @@ class PostsView(APIView):
             p.moods = songmoods.pack(songmoods.clean_list(d.get("moods")))
             fields.append("moods")
         if "not_mine" in d:
-            p.not_mine = bool(d.get("not_mine"))
+            # A repost of another member's track can never be re-claimed as the poster's own.
+            p.not_mine = bool(d.get("not_mine")) or (p.derived or {}).get("kind") == "shared"
             fields.append("not_mine")
         if "skills_used" in d:
             new_skills = [str(x)[:60] for x in (d.get("skills_used") or [])
@@ -1301,6 +1302,8 @@ class PostJoinView(APIView):
         subject to per-post and per-author daily caps."""
         if join.rewarded or p.author_id == user.id:
             return False
+        if p.not_mine:
+            return False  # somebody else's work: the post says it earns its poster nothing
         if join.active_seconds < JOIN_MIN_ACTIVE_SECONDS:
             return False  # bounce / bot — must show real engagement first
         # One reward per distinct user per post (defeats IP rotation).
@@ -1347,12 +1350,18 @@ class PostDeleteView(APIView):
         if not p:
             return Response({"detail": "post not found"}, status=status.HTTP_404_NOT_FOUND)
         mine = p.author_id == request.user.id
-        if not mine and not is_owner(request.user):
+        derived = p.derived if isinstance(p.derived, dict) else {}
+        # A repost of MY track with a coach read: mine to take down.
+        my_track = derived.get("kind") == "shared" and derived.get("author_id") == request.user.id
+        if not mine and not my_track and not is_owner(request.user):
             return Response({"detail": "That isn't your post."},
                             status=status.HTTP_403_FORBIDDEN)
         title = p.title
         author = p.author
-        if not mine:
+        if not mine and my_track:
+            notify(author, "system", f"@{request.user.username} removed \"{title[:80]}\", which used their track.",
+                   actor=request.user)
+        elif not mine:
             notify(author, "post",
                    f"🗑️ @{request.user.username} removed your post \"{title}\" as platform owner.",
                    actor=request.user)

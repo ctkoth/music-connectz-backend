@@ -94,3 +94,86 @@ class UploadStorageRaisingTests(TestCase):
                        format="multipart")
         self.assertEqual(r.status_code, 503)
         self.assertIn("nothing was kept or charged", r.data["detail"])
+
+
+class TrackWithTheReadTests(TestCase):
+    """The track can ride with the read: another member's public post, or the member's own attached file."""
+
+    def setUp(self):
+        self.u, self.maker = member("poster"), member("maker")
+        self.c = APIClient()
+        self.c.force_authenticate(self.u)
+        self.src = Post.objects.create(author=self.maker, title="My verse", visibility="public",
+                                       media_url="/api/economy/media/1/verse.mp3", media_type="audio")
+
+    def _tok(self, source=None, user=None):
+        return R.door(user or self.u, "singz", {"score": 7, "verdict": "Warm."},
+                      source or {"kind": "post", "post_id": self.src.pk, "title": "My verse",
+                                 "author": "maker"})["token"]
+
+    def _post(self, tok, **body):
+        return self.c.post("/api/singz/read/post/", {"token": tok, **body}, format="json")
+
+    def test_a_public_posts_track_goes_with_it_and_the_maker_is_told(self):
+        r = self._post(self._tok(), include_track=True)
+        self.assertEqual(r.status_code, 201, r.content)
+        p = Post.objects.get(pk=r.data["post_id"])
+        self.assertEqual((p.media_url, p.media_type, p.not_mine), (self.src.media_url, "audio", True))
+        self.assertEqual(p.derived["author_id"], self.maker.pk)
+        self.assertTrue(self.maker.notifications.filter(item_id=f"post:{p.pk}").exists())
+
+    def test_without_the_tick_no_track_but_still_not_mine(self):
+        p = Post.objects.get(pk=self._post(self._tok()).data["post_id"])
+        self.assertEqual((p.media_url, p.not_mine, p.derived), ("", True, {}))
+
+    def test_the_maker_can_remove_the_repost_and_a_stranger_cannot(self):
+        pk = self._post(self._tok(), include_track=True).data["post_id"]
+        other = APIClient()
+        other.force_authenticate(member("bystander"))
+        self.assertEqual(other.delete(f"/api/economy/postz/{pk}/delete/").status_code, 403)
+        other.force_authenticate(self.maker)
+        self.assertEqual(other.delete(f"/api/economy/postz/{pk}/delete/").status_code, 200)
+
+    def test_the_track_goes_when_the_original_does(self):
+        pk = self._post(self._tok(), include_track=True).data["post_id"]
+        self.src.visibility = "private"
+        self.src.save(update_fields=["visibility"])
+        self.assertEqual(Post.objects.get(pk=pk).media_url, "")
+
+    def test_deleting_the_original_takes_the_track_too(self):
+        pk = self._post(self._tok(), include_track=True).data["post_id"]
+        self.src.delete()
+        self.assertEqual(Post.objects.get(pk=pk).media_url, "")
+
+    def test_a_members_only_original_is_never_copied(self):
+        self.src.visibility = "restricted"
+        self.src.save()
+        r = self._post(self._tok(), include_track=True)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(Post.objects.count(), 1)
+
+    def test_an_attached_file_needs_the_permission_tick_and_to_be_mine(self):
+        from .models import Upload
+        up = Upload.objects.create(user=self.u, file="uploads/1/friend.mp3", name="friend.mp3",
+                                   content_type="audio/mpeg", size_bytes=3)
+        theirs = Upload.objects.create(user=self.maker, file="uploads/2/other.mp3", name="other.mp3",
+                                       content_type="audio/mpeg", size_bytes=3)
+        tok = self._tok({"kind": "file", "label": "friend"})
+        url = f"/api/economy/media/{up.pk}/friend.mp3"
+        self.assertEqual(self._post(tok, include_track=True, media_url=url).status_code, 400)
+        self.assertEqual(self._post(tok, include_track=True, permission=True,
+                                    media_url=f"/api/economy/media/{theirs.pk}/other.mp3").status_code, 400)
+        r = self._post(tok, include_track=True, permission=True, media_url=url, visibility="restricted")
+        self.assertEqual(r.status_code, 201, r.content)
+        anon = APIClient().get(f"/api/economy/public/posts/{r.data['post_id']}/")
+        if anon.status_code == 404:
+            anon = APIClient().get(f"/api/postz/{r.data['post_id']}/")
+        self.assertEqual((anon.status_code, anon.data["author"]), (403, "poster"))
+        self.assertNotIn("media_url", anon.data)
+
+    def test_a_join_on_somebody_elses_track_pays_nobody(self):
+        pk = self._post(self._tok(), include_track=True, visibility="restricted").data["post_id"]
+        friend = APIClient()
+        friend.force_authenticate(member("friend"))
+        r = friend.post(f"/api/economy/postz/{pk}/join/", {"active_seconds": 60}, format="json")
+        self.assertEqual((r.status_code, r.data["rewarded"]), (200, False))

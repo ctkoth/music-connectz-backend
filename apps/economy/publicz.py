@@ -192,6 +192,14 @@ class PublicPostView(APIView):
         if not p:
             return Response({"detail": "post not found"}, status=status.HTTP_404_NOT_FOUND)
         if not can_view_post(p, request.user):
+            # A members-only post of somebody else's track is shared to bring friends in, so a stranger
+            # is told it exists and who posted it, and nothing about what is in it. Every other hidden
+            # post stays a 404.
+            if p.visibility == "restricted" and p.not_mine:
+                return Response({"detail": f"@{p.author.username} shared a track and its coach read with members. "
+                                           "Join free to hear it.",
+                                 "members_only": True, "author": p.author.username},
+                                status=status.HTTP_403_FORBIDDEN)
             # 404, not 403 — confirming a private post exists is itself a leak.
             return Response({"detail": "post not found"}, status=status.HTTP_404_NOT_FOUND)
         resp = Response(public_post_dict(p, request.user))

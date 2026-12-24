@@ -5134,3 +5134,11 @@ Release Ready, and the same listen scores every voice and instrument it can hear
   kept as `<app>.<type>`, never a file name. A plan's amount is stored from Dec 2026 (`StripeSubscription.amount_cents`); before that it is
   null and shown as not recorded, never $0. **Who else may open them is the owner's `platform_charts` visibility; what those people get is
   not a setting**: totals only, nobody but the owner named, nothing fewer than `MIN_PEOPLE` members did. The privacy policy says so.
+
+## A coach read of somebody else's track can carry the track (Corey)
+
+`readpost.py`: `include_track` on the read post. From another member's PUBLIC post (never members-only, private, a
+minor's or a not-mine one; the maker is notified, may delete the repost, and it loses the track when their original is
+deleted or stops being public), or from the member's own upload with "I have their OK" ticked (the terms require the
+rights). Every read post is `not_mine`: no royalty and **no members-only join reward** (it used to pay 150 🍥 a join on
+somebody else's work). A members-only one shows a stranger only the sharer's name and a join button.

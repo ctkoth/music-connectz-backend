@@ -13,9 +13,16 @@ token and nothing else. So:
   good for a day, and bound to the member and the coach that made it (the lookshare pattern).
 * **The post says what it is**, in the post: "A read of somebody else's track — scored by the AI coach. Not my own
   performance." Nobody reads it as the member's own score, and nothing of the member's is measured by posting it.
-* **It never carries the other person's recording**, and it does not tag them: naming a stranger's work next to a number
-  is allowed, notifying them about it is not ours to do on a member's behalf. The post links the original when it is a
-  YouTube address (rebuilt from the id) or a PostZ post (its own page).
+* **The track rides with it only when the member ticks it** (`include_track`, Corey: post other people's tracks with
+  their read, so friends come and join). Two sources, two rules:
+    - another member's PUBLIC post: the server takes the recording off that post itself. Never a members-only or private
+      one, never a minor's. The maker is told, can delete the repost, and it loses the track the moment their original
+      is deleted or stops being public.
+    - a file the member attached: their own upload, and only with "I have their OK to post this" ticked (the terms say
+      you need the rights to what you post). Without the tick nothing is posted.
+  A YouTube read links the video, as before.
+* **The post is marked Not my work** (`Post.not_mine`): it carries the disclaimer, no score of the poster's, no
+  royalty and no members-only join reward.
 * **Free; one of the day's submissions** (through `postz.create_post`, one path), and the preview shows the exact text
   before the press, so what it says is what it says.
 
@@ -34,8 +41,11 @@ SALT = "mcz.readpost"
 MAX_AGE = 24 * 60 * 60
 
 LINE = "A read of somebody else's track — scored by the AI coach. Not my own performance."
-NOTE = ("It says in the post that this is an AI read of somebody else's track and not your own performance. It carries "
-        "no recording and doesn't tag them. It isn't saved to your progress, and posting it can't touch your scores.")
+NOTE = ("It says in the post that this is an AI read of somebody else's track and not your own performance. It doesn't tag them, and it is "
+        "marked Not my work: it earns you no royalty and no join reward. It isn't saved to your progress, and posting it "
+        "can't touch your scores.")
+PERMISSION_LABEL = "I have their OK to post this track"
+SHARED = "shared"          # Post.derived["kind"]: a repost of another member's public track
 DOOR_NOTE = ("Post the coach's read of this track — to show the person it is about, or anyone. Free. You see exactly what "
              "it will say first, and it counts as one of today's submissions.")
 
@@ -76,6 +86,72 @@ def _open(user, app_key, token):
     if not isinstance(snap, dict) or snap.get("u") != user.pk or snap.get("app") != app_key:
         return None
     return snap
+
+
+def track_of(src_post):
+    """(url, "audio"|"video") of a post's recording, or ("", "")."""
+    items = [(src_post.media_url, src_post.media_type)]
+    items += [(i.get("url"), i.get("type")) for i in (src_post.items or []) if isinstance(i, dict)]
+    for url, kind in items:
+        kind = str(kind or "").split("/")[0]
+        if url and kind in ("audio", "video"):
+            return str(url)[:500], kind
+    return "", ""
+
+
+def source_track(user, post_id):
+    """(post, url, kind, why_not) for reposting another member's track."""
+    from .models import Post, is_minor
+    p = Post.objects.select_related("author").filter(pk=post_id or 0).first()
+    if p is None or p.visibility != "public":
+        return None, "", "", "Only a public post's track can go with it. The post will link to it instead."
+    if p.not_mine:
+        return None, "", "", "That post is itself somebody else's track, so it isn't copied again."
+    if is_minor(p.author):
+        return None, "", "", "Their track stays on their own post. The post will link to it instead."
+    url, kind = track_of(p)
+    if not url:
+        return None, "", "", "That post has no recording to include."
+    return p, url, kind, ""
+
+
+def track_offer(user, snap):
+    """What the screen may offer: the recording to go with the read, or the reason it can't."""
+    src = snap.get("src") or {}
+    kind = src.get("kind")
+    if kind == "post":
+        post, _url, _kind, why = source_track(user, src.get("post_id"))
+        return {"kind": "post", "available": post is not None, "needs_permission": False,
+                "note": why or f"Their track plays in your post. @{post.author.username} is told and can remove it."}
+    if kind == "file":
+        return {"kind": "file", "available": True, "needs_permission": True, "permission_label": PERMISSION_LABEL,
+                "note": "The file is saved as one of your uploads, counts toward your storage, and plays in the post."}
+    return {"kind": kind, "available": False, "needs_permission": False, "note": "The post links the video."}
+
+
+def withdraw(source):
+    """Take the recording back off every repost of `source` (deleted, or no longer public)."""
+    from .models import Post
+    Post.objects.filter(derived__kind=SHARED, derived__id=source.pk).update(media_url="", media_type="")
+
+
+def _on_delete(sender, instance, **kwargs):
+    withdraw(instance)
+
+
+def _on_save(sender, instance, created=False, update_fields=None, **kwargs):
+    if created or instance.visibility == "public":
+        return
+    if update_fields is None or "visibility" in update_fields:
+        withdraw(instance)
+
+
+def connect():
+    """The maker's own delete, or making the post non-public, takes the track off every repost."""
+    from django.db.models.signals import post_save, pre_delete
+    from .models import Post
+    pre_delete.connect(_on_delete, sender=Post, dispatch_uid="mcz_readpost_delete")
+    post_save.connect(_on_save, sender=Post, dispatch_uid="mcz_readpost_save")
 
 
 def text_of(snap, label):
@@ -119,6 +195,7 @@ class ReadPostView(APIView):
         label = profile_for_app(self.app_key)["label"]
         title, description = text_of(snap, label)
         return Response({"title": title, "description": description, "source": snap.get("src"),
+                         "track": track_offer(request.user, snap),
                          "submissions": {"used": submissions_used_today(request.user),
                                          "cap": submission_cap_for(request.user)},
                          "note": NOTE})
@@ -135,11 +212,42 @@ class ReadPostView(APIView):
             vis = "public"
         label = profile_for_app(self.app_key)["label"]
         title, description = text_of(snap, label)
-        post, _info, err = create_post(request.user, {"title": title, "description": description,
-                                                      "genre": snap.get("genre") or "", "visibility": vis})
+        body = {"title": title, "description": description, "genre": snap.get("genre") or "", "visibility": vis,
+                "not_mine": True}
+        source = None
+        if str(d.get("include_track") or "").lower() in ("1", "true", "yes", "on"):
+            src = snap.get("src") or {}
+            if src.get("kind") == "post":
+                source, url, kind, why = source_track(request.user, src.get("post_id"))
+                if source is None:
+                    return Response({"detail": why}, status=status.HTTP_409_CONFLICT)
+            elif src.get("kind") == "file":
+                if str(d.get("permission") or "").lower() not in ("1", "true", "yes", "on"):
+                    return Response({"detail": f"Tick \u201c{PERMISSION_LABEL}\u201d to include the track. "
+                                               "Nothing was posted."}, status=status.HTTP_400_BAD_REQUEST)
+                from .crosspost import upload_behind
+                url = str(d.get("media_url") or "")[:500]
+                up = upload_behind(url, [request.user])
+                kind = str(getattr(up, "content_type", "") or "").split("/")[0]
+                if up is None or kind not in ("audio", "video"):
+                    return Response({"detail": "Attach the track from your own uploads. Nothing was posted."},
+                                    status=status.HTTP_400_BAD_REQUEST)
+            else:
+                return Response({"detail": "This read has no track to include."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            body["media_url"], body["media_type"] = url, kind
+        post, _info, err = create_post(request.user, body)
         if err:
-            body, code = err
-            return Response(body, status=code)
+            refused, code = err
+            return Response(refused, status=code)
+        if source is not None:
+            post.derived = {"id": source.pk, "kind": SHARED, "title": source.title[:160],
+                            "author": source.author.username, "author_id": source.author_id}
+            post.save(update_fields=["derived"])
+            from .models import notify
+            notify(source.author, "system",
+                   f"@{request.user.username} posted your track \u201c{source.title[:80]}\u201d with a coach read. "
+                   "Open it — you can remove it.", actor=request.user, item_id=f"post:{post.pk}")
         base = (getattr(settings, "FRONTEND_URL", "") or "https://musicconnectz.net").rstrip("/")
         return Response({"post_id": post.pk, "url": f"/p/{post.pk}", "link": f"{base}/p/{post.pk}"},
                         status=status.HTTP_201_CREATED)
