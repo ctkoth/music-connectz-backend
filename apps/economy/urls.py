@@ -113,6 +113,7 @@ from .battlez import (BattlesView, BattleChallengeView, BattleDetailView, Battle
                       BattleEnterView, BattleRespondView, BattleSettleView,
                       BattleWagerView, MoneyBattleVoteView)
 from .opportunitiez import OpportunitieZView
+from .bookz import BookFindView, BookProgressView, BookSummaryView, BookZView
 from .breathz import BreathZView
 from .support import SupportAnswerView, SupportQueueView, SupportReplyView, SupportView
 from .healthz import ConditionDetailView, ConditionView, HealthZView, SleepDetailView, SleepView
@@ -331,6 +332,10 @@ urlpatterns = [
     path("sentencez/", SentenceView.as_view(), name="economy-sentencez"),
     path("creditz/", CreditOutcomesView.as_view(), name="economy-creditz"),
     path("energy/buy/", EnergyBuyView.as_view(), name="economy-energy-buy"),
+    path("bookz/", BookZView.as_view(), name="economy-bookz"),
+    path("bookz/find/", BookFindView.as_view(), name="economy-bookz-find"),
+    path("bookz/summary/", BookSummaryView.as_view(), name="economy-bookz-summary"),
+    path("bookz/progress/", BookProgressView.as_view(), name="economy-bookz-progress"),
     path("breathz/", BreathZView.as_view(), name="economy-breathz"),
     path("support/", SupportView.as_view(), name="economy-support"),
     path("support/queue/", SupportQueueView.as_view(), name="economy-support-queue"),

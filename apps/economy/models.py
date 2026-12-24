@@ -10116,3 +10116,46 @@ class MemberStep(models.Model):
     class Meta:
         ordering = ("-at",)
         indexes = [models.Index(fields=["user", "-at"])]
+
+
+class FoundBook(models.Model):
+    """A book BookZ matched on Open Library that isn't on its own shelves (bookz.py). Facts about the book, no member's data."""
+    key = models.CharField(max_length=80, unique=True)
+    title = models.CharField(max_length=200)
+    author = models.CharField(max_length=200, blank=True, default="")
+    year = models.CharField(max_length=20, blank=True, default="")
+    genre = models.CharField(max_length=40, default="Other")
+    cover = models.BigIntegerField(null=True, blank=True)
+
+
+class BookSummary(models.Model):
+    """One finished BookZ summary. `owner` is null when it is in a platform voice (everyone's), or the member whose own
+    VoiceZ voice it is worded in (theirs alone, and it goes with their account)."""
+    book_key = models.CharField(max_length=80)
+    minutes = models.PositiveSmallIntegerField()
+    voice = models.CharField(max_length=40)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
+                              related_name="book_summaries")
+    lines = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        # The voice key names the custom voice's row, so it is already one member's: no owner in the constraint
+        # (a null there would switch uniqueness off for every shared summary).
+        constraints = [models.UniqueConstraint(fields=["book_key", "minutes", "voice"], name="book_summary_unique")]
+
+
+class BookProgress(models.Model):
+    """Where one member is in one book: the line they reached, whether they finished, whether they saved it."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="book_progress")
+    book_key = models.CharField(max_length=80)
+    minutes = models.PositiveSmallIntegerField(default=5)
+    at = models.PositiveIntegerField(default=0)
+    of = models.PositiveIntegerField(default=0)
+    saved = models.BooleanField(default=False)
+    done_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+        constraints = [models.UniqueConstraint(fields=["user", "book_key"], name="book_progress_unique")]

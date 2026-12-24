@@ -122,7 +122,7 @@ class ApiTests(TestCase):
         for k in ("voice", "options", "always_on", "presets", "voices", "surfaces", "limits", "dials",
                   "custom_paused", "preview_cost_cents", "free_today", "caps"):
             self.assertIn(k, d)
-        self.assertEqual({s["key"] for s in d["surfaces"]}, {"coach", "writer", "occ", "guide"})
+        self.assertEqual({s["key"] for s in d["surfaces"]}, {"coach", "writer", "occ", "guide", "book"})
         self.assertEqual(d["limits"]["voices"], 12, "StatZ keeps 12 voices (Corey, Nov 2026)")
         self.assertFalse(d["limits"]["unlimited"])
 

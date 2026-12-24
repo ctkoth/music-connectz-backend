@@ -128,6 +128,7 @@ def _rows():
         ("Organise", "journals", "JournalZ journals beside your main one", "journalz", "journalz-journals", _lim("journals"), "", "tier_limits:journals"),
         ("Organise", "journal_templates", "JournalZ templates of your own", "journalz", "journalz-templates", _lim("journal_templates"), "", "tier_limits:journal_templates"),
         ("Organise", "budget_goals", "BudgetZ savings goals", "budgetz", "budgetz-goals", _lim("budget_goals"), "", "tier_limits:budget_goals"),
+        ("Learn", "bookz_minutes", "Longest BookZ summary", "bookz", "bookz-shelves", _lim("bookz_minutes"), "min", "tier_limits:bookz_minutes"),
         ("Organise", "note_folders", "SentenceZ folders for your notes", "sentencez", "sentencez-folders", _lim("note_folders"), "", "tier_limits:note_folders"),
         ("Organise", "note_links", "SentenceZ notes shared as a link", "sentencez", "sentencez-share", _lim("note_links"), "", "tier_limits:note_links"),
         ("Organise", "note_versions", "SentenceZ earlier versions kept of each note", "sentencez", "sentencez-versions", _lim("note_versions"), "", "tier_limits:note_versions"),

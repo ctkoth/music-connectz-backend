@@ -5178,3 +5178,15 @@ somebody else's work). A members-only one shows a stranger only the sharer's nam
 - **One outstanding snooze per task, the latest wins, claimed before it is sent**: the sweep's second pass (`_sweep_snoozed`) clears `snoozed_until` with one conditional update, so two cron runs send one. As with the reminder, a failed send is lost, not repeated.
 - **Anything that makes it meaningless clears it or ignores it**: the task done or trashed or its reminder off (the pass skips it), and a new mode or hour (`apply` clears it with `reminded_for`). A save that leaves the reminder alone keeps it.
 - It shares the day's `TASK_DAILY_CAP` push allowance like the reminder it follows. **Not built:** a typed snooze time, several reminders on one task, a clock-time reminder on an undated task, and snoozing from the notification itself (the bell opens Lilith, where the buttons are).
+
+## BookZ: any book in 5, 10 or 15 minutes, worded in the member's VoiceZ voice and read out by their own device
+
+`bookz.py`, `bookz_catalog.py` (96 books, 12 genres), `bookz_covers.json`, models `FoundBook`, `BookSummary`, `BookProgress` (migration 0334, additive), `test_bookz.py`. Routes under `/api/economy/bookz/`.
+
+- **The tier buys length, never whether**: `TIER_LIMITS["bookz_minutes"]` is Free 5, Premium 10, StatZ 15 (Corey's numbers). Every plan can have every book.
+- **A summary is written once and shared.** Writing costs one AI run; after that anybody whose plan reaches that length hears it free in the same preset voice. A CUSTOM voice's summary is its owner's only, and an edited voice starts fresh (fingerprint).
+- **Wording is VoiceZ (surface `book`), sound is the device's** (`speechSynthesis`), so listening never reaches the server or a meter.
+- **A book the model does not know answers UNKNOWN, 422, uncharged**, never a made-up summary. The caveat that AI can be wrong is served and shown. Summaries are in the model's own words, never the book's text.
+- **The client never supplies a title.** It sends a key; the server reads the book from the shelf or back from Open Library. Search lists the EDITION that matched, because a work carries its original title ("O Alquimista").
+- **Covers are looked at before they go in.** `tools/bookz_covers.py` suggests ids and writes nothing into the app: picked blind it chose a Spanish SPQR and a Korean/English bilingual Baskervilles. 19 of the 96 are served only through archive.org, which the build box could not reach; those were chosen from their English edition records and not seen.
+- **Not checked:** a real Gemini run (no key here), so how close a real summary lands to its minutes is unmeasured.
