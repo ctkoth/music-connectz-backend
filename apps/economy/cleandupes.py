@@ -1,11 +1,11 @@
 """Clean ConnectZ's duplicate finder: open on every plan, a few times a day.
 
 The finder runs in the Windows app on the member's own files and nothing about them is sent here. What the server holds is
-only the number: **a tier says how OFTEN, never whether** — Free 3, Premium 6, StatZ 12 scans in a rolling 24 hours
+only the number: **a tier says how OFTEN, never whether** — Free 6, Premium 12, StatZ unlimited scans in a rolling 24 hours
 (`catalog.TIER_LIMITS["clean_dupe_runs"]`, Corey's numbers). It costs no ⚡, 🍥 or 🏷️, and the screen reads `state()` BEFORE
 the button is pressed, because a limit is a price.
 
-* **A scan counts when it has finished.** The screen asks `GET` first (to say "2 of 3 left today" and to refuse before any
+* **A scan counts when it has finished.** The screen asks `GET` first (to say "2 of 6 left today" and to refuse before any
   work), scans, then `POST`s to record it. A cancelled or failed scan is never posted, so it costs nothing.
 * **The record is the gate.** `POST` refuses past the number, writing nothing, so a client that skipped the check still
   cannot run more — it can only run one it will not be shown results for, and the screen says why.

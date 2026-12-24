@@ -106,9 +106,10 @@ class TheEndpointTests(TestCase):
 
     def test_the_tier_limit_still_holds(self):
         lim = membership_for(self.u)
-        for i in range(3):
-            self.c.post(URL, {"post_id": self.post.id,
-                              "url": f"https://vimeo.com/12345{i}789"}, format="json")
+        for i in range(6):
+            r = self.c.post(URL, {"post_id": self.post.id,
+                                  "url": f"https://vimeo.com/12345{i}789"}, format="json")
+            self.assertEqual(r.status_code, 201, r.content)
         r = self.c.post(URL, {"post_id": self.post.id,
                               "url": "https://vimeo.com/999888777"}, format="json")
         self.assertEqual(r.status_code, 403, r.content)
