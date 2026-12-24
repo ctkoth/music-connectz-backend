@@ -89,6 +89,16 @@ FEATURES = [
                  "Chrome or Edge. Tidy! 🐒",
         "polly": "🧹 Clean ConnectZ can show you what's filling your computer now, and find files you have twice. It keeps your "
                  "music sessions whole, so nothing you made gets lost. It works in Chrome or Edge. ❄️"}},
+    {"key": "singz_singalong", "tab": "singz", "live": _at(2026, 12, 28), "lines": {
+        "standard": "🎶 New in SingZ: Sing along. Follow a melody and see your pitch drawn on it, note by note. Use a built-in tune "
+                    "or your own. Free.",
+        "corey": "🎶 You can feel when you're off, but now you can see it. Sing along in SingZ draws your pitch right on the melody, "
+                 "shows you the hard part, and lets you run it again. Bring your own tune or use ours. Free. 🔥",
+        "lilith": "Pitch can feel like something you either have or you don't. Sing along in SingZ lets you see it, note by note, on "
+                  "a built-in tune or one of your own, and nobody else hears it. It's free. 🌙",
+        "leemy": "🎶 SingZ: Sing along. The melody scrolls, you sing, your pitch is drawn on it. Built-in tunes or your own file. Free. 🐒",
+        "polly": "🎶 There's a sing along in SingZ now. The notes float past and you can see your voice drawing a little line on "
+                 "them. You can use one of our tunes or your own. It's free. ❄️"}},
 ]
 
 
