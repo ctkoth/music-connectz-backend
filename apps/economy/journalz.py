@@ -50,6 +50,7 @@ from rest_framework.views import APIView
 from django.contrib.auth import get_user_model
 
 from .catalog import TIER_LIMITS, higher_tiers_keep, journal_limits_for, over_char_limit
+from . import journalz_trash as trash
 from .features import can_use, gate_detail
 from .instruments import profile_for_app
 from .models import (
@@ -645,6 +646,8 @@ class JournalZView(APIView):
             "streak": streak_days(request.user),
             "days_kept": mine_all.values("day").distinct().count(),
             "entries_kept": mine_all.count(),
+            # How many are in the Trash (restorable), so the screen can offer the door only when there is something behind it.
+            "trash_n": JournalEntry.everything.filter(author=request.user, trashed_at__isnull=False).count(),
             "tags": [{"tag": t, "count": n} for t, n in
                      sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))[:40]],
             "moods": [{"key": k, "label": v} for k, v in JOURNAL_MOODS],
@@ -884,20 +887,25 @@ class JournalEntryView(APIView):
         return Response(entry_dict(e, request.user, share_cost=share_quote(request.user)))
 
     def delete(self, request, pk):
+        """Moves the entry to the Trash (restorable for a month); `?forever=1` deletes it for good, as it always did."""
         e = JournalEntry.objects.filter(pk=pk, author=request.user).first()
         if not e:
             return Response({"detail": "entry not found"}, status=status.HTTP_404_NOT_FOUND)
         day, post_id = str(e.day), e.shared_post_id
-        e.delete()
-        return Response({
-            "deleted": True, "id": pk, "day": day,
-            # Deleting the diary entry does not unpublish the post it became —
-            # said plainly, because a member who assumes it does has just left
-            # something public they meant to take down.
-            "shared_post_id": post_id,
-            "note": ("The post you published from this entry is still up — "
-                     "delete it in PostZ if you want it gone." if post_id else ""),
-        })
+        # Deleting the diary entry does not unpublish the post it became — said plainly, because a member who assumes it
+        # does has just left something public they meant to take down.
+        post_note = ("The post you published from this entry is still up — "
+                     "delete it in PostZ if you want it gone." if post_id else "")
+        if (request.query_params.get("forever") or "").lower() in ("1", "true", "yes"):
+            e.delete()
+            return Response({"deleted": True, "id": pk, "day": day, "shared_post_id": post_id, "note": post_note})
+        pushed = trash.move_to_trash(e)
+        e.refresh_from_db()
+        note = f"Moved to the Trash. You can restore it for {trash.TRASH_DAYS} days. {post_note}"
+        if pushed:
+            note += f" The Trash holds {trash.MAX_TRASHED}, so the oldest {pushed} left it for good."
+        return Response({"deleted": True, "trashed": True, "id": pk, "day": day, "shared_post_id": post_id,
+                         "purge_at": trash.purge_at(e).isoformat(), "pushed_out": pushed, "note": note.strip()})
 
 
 class JournalShareView(APIView):

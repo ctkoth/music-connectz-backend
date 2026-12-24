@@ -18,6 +18,7 @@ from .questz import QuestBoardView, QuestClaimView
 from .journalz import (JournalDetailView, JournalsView, JournalCostView, JournalEntryView, JournalExportView,
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_remind import JournalReminderView
+from .journalz_trash import JournalTrashEntryView, JournalTrashView
 from .journalz_insight import JournalOnThisDayView, JournalCalendarView, JournalStatsView, JournalTagsView, JournalWhereView
 from .partcredit import PartCreditCrewView, PartCreditDetailView, PartCreditWorkView, PartCreditsView
 from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
@@ -733,6 +734,8 @@ urlpatterns = [
     path("partcredit/<int:pk>/", PartCreditDetailView.as_view(), name="economy-partcredit-detail"),
     path("journalz/templates/", JournalTemplatesView.as_view(), name="economy-journalz-templates"),
     path("journalz/templates/<int:pk>/", JournalTemplateDetailView.as_view(), name="economy-journalz-template"),
+    path("journalz/trash/", JournalTrashView.as_view(), name="economy-journalz-trash"),
+    path("journalz/trash/<int:pk>/", JournalTrashEntryView.as_view(), name="economy-journalz-trash-entry"),
     path("journalz/<int:pk>/", JournalEntryView.as_view(), name="economy-journalz-entry"),
     path("journalz/<int:pk>/share/", JournalShareView.as_view(), name="economy-journalz-share"),
     # QuestZ — the Energy on-ramp for members who have no reach yet.

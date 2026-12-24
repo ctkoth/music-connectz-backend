@@ -5142,3 +5142,16 @@ minor's or a not-mine one; the maker is notified, may delete the repost, and it 
 deleted or stops being public), or from the member's own upload with "I have their OK" ticked (the terms require the
 rights). Every read post is `not_mine`: no royalty and **no members-only join reward** (it used to pay 150 🍥 a join on
 somebody else's work). A members-only one shows a stranger only the sharer's name and a join button.
+## JournalZ wave 7: a Trash for entries — deleting is not the end, and every reader is blind to what is in it
+
+`journalz_trash.py`, `JournalEntry.trashed_at` (migration 0331, additive, a nullable indexed column), `GET/DELETE journalz/trash/`, `POST/DELETE journalz/trash/<id>/`. `DELETE journalz/<id>/` moves the entry to the Trash;
+`?forever=1` is the old hard delete. SentenceZ's notes already had a Trash; the one screen holding a member's own words did not.
+
+- **It fails CLOSED, the Incognito way.** `JournalEntry.objects` is `VisibleEntryManager` and excludes trashed rows; `JournalEntry.everything` does not. About twenty places read entries (diary, calendar, stats, tags, where, On this day, export, lookback, streaks,
+  the coach, Lilith's verified actions, tagged-in readers) and none was audited one by one: a trashed entry is simply not there. The opt-ins are `journalz.py` (the delete and the Trash count), `journalz_trash.py`, `account.py` (the member's own data export carries
+  it with `trashed_at`: it is their data) and `dupez.py` (a delete destroys trashed rows, so the preview counts them). `test_journalz_trash` lists them and fails if another file uses `everything`, and crawls every journal read endpoint, as the author and as a tagged
+  member, for a trashed entry's title, tag and place. Cascades use the plain base manager, so deleting an account still takes its Trash.
+- **Sharing is cut, not undone.** People an entry was shared with read through `objects`, so a trashed entry is a 404 to them and the "tagged in" list, and it is readable again on restore. A post published from it STAYS up (as with a hard delete) and the answer says so.
+- **30 days (`TRASH_DAYS`), swept when the owner next looks, no cron; at most `MAX_TRASHED` (100)**, the 101st pushes the OLDEST out for good and the answer says so (an unbounded Trash would be a loop of create-and-trash). Both numbers are the engine's, not a tier's, so no LadderZ row.
+- **Restoring is never refused.** The plan's entries-a-day number limits what a member may WRITE; refusing a restore would tell them they cannot have their own words back. Cost, said plainly: trash and restore can carry one day past its number.
+- Free, spends and earns nothing (a test fails if the module names a spend primitive). `GET journalz/` carries `trash_n` so a screen offers the door only when something is behind it.

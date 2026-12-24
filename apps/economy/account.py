@@ -59,10 +59,10 @@ class AccountExportView(APIView):
             # This is the free floor under the Premium `journalz_export`, and
             # that gate's own refusal says so: what Premium buys is a formatted
             # file, never access to a member's own words.
-            "journal": list(JournalEntry.objects.filter(author=u).values(
+            "journal": list(JournalEntry.everything.filter(author=u).values(
                 "id", "day", "title", "body", "mood", "weather", "tags", "people",
                 "place_name", "place_lat", "place_lng", "items", "visibility",
-                "starred", "journal__name", "created_at")),
+                "starred", "journal__name", "created_at", "trashed_at")),
             "ratings_given": list(ItemRating.objects.filter(user=u).values("item_id", "score")),
             "comments": list(SocialComment.objects.filter(user=u).values("item_id", "body", "created_at")),
         })

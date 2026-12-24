@@ -6333,6 +6333,19 @@ class JournalTemplate(models.Model):
         return f"{self.name} <{self.owner}>"
 
 
+class VisibleEntryManager(models.Manager):
+    """`JournalEntry.objects`: every entry EXCEPT the ones in the Trash.
+
+    The Trash fails CLOSED, as Incognito does. About twenty places read entries (the diary, calendar, stats, export, the coach,
+    streaks, Lilith's verified actions, tagged-in readers); auditing each to ask "would this show something the member deleted?" is
+    a claim nobody keeps true as code is added. So a trashed entry is simply not in `objects`, and a path nobody thought about
+    cannot show it. The few that must see it (the Trash itself, restore, the account's own export, the duplicate preview, the
+    purge) opt in with `JournalEntry.everything`. Cascades use the plain base manager, so a trashed entry still goes with its account.
+    """
+    def get_queryset(self):
+        return super().get_queryset().filter(trashed_at__isnull=True)
+
+
 class JournalEntry(models.Model):
     """One day, written down. Private by default — see the module note above."""
 
@@ -6392,6 +6405,11 @@ class JournalEntry(models.Model):
     starred = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
+    # When the member deleted it. Set means "in the Trash": restorable until the purge, and invisible to every reader but the Trash.
+    trashed_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    objects = VisibleEntryManager()
+    everything = models.Manager()
 
     class Meta:
         ordering = ("-day", "-created_at")
