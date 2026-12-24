@@ -60,6 +60,13 @@ class BookZTests(TestCase):
         self.assertEqual([(x["minutes"], x["open"], x["tier"]) for x in d["lengths"]],
                          [(5, True, "free"), (10, False, "premium"), (15, False, "statz")])
 
+    def test_every_concept_belongs_to_a_shelf_book_and_names_an_app(self):
+        d = self.c.get(URL).json()
+        self.assertEqual(set(d["concepts"]) - {b["key"] for b in d["books"]}, set())
+        for rows in d["concepts"].values():
+            self.assertTrue(rows and all(all(r[k] for k in ("idea", "do", "tab", "app")) for r in rows))
+        self.assertNotIn("the-bible", d["concepts"])
+
     def test_the_tier_buys_how_long(self):
         for name, tier, top in (("f", "free", 5), ("p", "premium", 10), ("s", "statz", 15)):
             _, c = self.member(name, tier)

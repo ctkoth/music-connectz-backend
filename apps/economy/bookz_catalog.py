@@ -7,6 +7,75 @@ import json
 from pathlib import Path
 
 SHELVES = [
+    ("Music", [
+        ("This Is Your Brain on Music", "Daniel J. Levitin", "2006"),
+        ("How Music Works", "David Byrne", "2012"),
+    ]),
+    ("Music theory", [
+        ("Music Theory for Dummies", "Michael Pilhofer and Holly Day", "2007"),
+        ("Alfred's Essentials of Music Theory", "Andrew Surmani, Karen Farnum Surmani and Morton Manus", "1998"),
+        ("Tonal Harmony", "Stefan Kostka and Dorothy Payne", "1984"),
+        ("The Jazz Theory Book", "Mark Levine", "1995"),
+        ("Music Theory for Computer Musicians", "Michael Hewitt", "2008"),
+    ]),
+    ("Songwriting", [
+        ("Writing Better Lyrics", "Pat Pattison", "1995"),
+        ("How to Write One Song", "Jeff Tweedy", "2020"),
+        ("Tunesmith", "Jimmy Webb", "1998"),
+        ("Songwriters on Songwriting", "Paul Zollo", "1991"),
+        ("The Craft and Business of Songwriting", "John Braheny", "1988"),
+    ]),
+    ("Music business", [
+        ("All You Need to Know About the Music Business", "Donald S. Passman", "1991"),
+        ("How to Make It in the New Music Business", "Ari Herstand", "2016"),
+        ("Music, Money and Success", "Jeffrey Brabec and Todd Brabec", "1994"),
+        ("This Business of Music", "Sidney Shemel and M. William Krasilovsky", "1964"),
+        ("The Plain and Simple Guide to Music Publishing", "Randall D. Wixen", "2005"),
+    ]),
+    ("Music history", [
+        ("A History of Western Music", "Donald Jay Grout", "1960"),
+        ("The Rest Is Noise", "Alex Ross", "2007"),
+        ("The Music of Black Americans", "Eileen Southern", "1971"),
+        ("Can't Stop Won't Stop", "Jeff Chang", "2005"),
+        ("Deep Blues", "Robert Palmer", "1981"),
+        ("The History of Jazz", "Ted Gioia", "1997"),
+    ]),
+    ("Singing", [
+        ("The Contemporary Singer", "Anne Peckham", "2000"),
+        ("Set Your Voice Free", "Roger Love", "1999"),
+    ]),
+    ("Rapping", [
+        ("How to Rap", "Paul Edwards", "2009"),
+        ("Decoded", "Jay-Z", "2010"),
+    ]),
+    ("Production and mixing", [
+        ("Mixing Secrets for the Small Studio", "Mike Senior", "2011"),
+        ("The Mixing Engineer's Handbook", "Bobby Owsinski", "1999"),
+    ]),
+    ("Art", [
+        ("The Story of Art", "E.H. Gombrich", "1950"),
+        ("Ways of Seeing", "John Berger", "1972"),
+    ]),
+    ("Drawing", [
+        ("Drawing on the Right Side of the Brain", "Betty Edwards", "1979"),
+        ("Figure Drawing for All It's Worth", "Andrew Loomis", "1943"),
+    ]),
+    ("Marketing", [
+        ("This Is Marketing", "Seth Godin", "2018"),
+    ]),
+    ("Religion and spirituality", [
+        ("The World's Religions", "Huston Smith", "1958"),
+        ("The Varieties of Religious Experience", "William James", "1902"),
+        ("The Bible", "", ""),
+        ("The Qur'an", "", "7th century"),
+        ("The Bhagavad Gita", "", ""),
+        ("Tao Te Ching", "Attributed to Laozi", ""),
+        ("The Dhammapada", "", ""),
+    ]),
+    ("Politics", [
+        ("Reflections on the Revolution in France", "Edmund Burke", "1790"),
+        ("Rights of Man", "Thomas Paine", "1791"),
+    ]),
     ("Self-improvement", [
         ("Atomic Habits", "James Clear", "2018"),
         ("The 7 Habits of Highly Effective People", "Stephen R. Covey", "1989"),
@@ -54,6 +123,7 @@ SHELVES = [
         ("SPQR", "Mary Beard", "2015"),
         ("The Silk Roads", "Peter Frankopan", "2015"),
         ("A People's History of the United States", "Howard Zinn", "1980"),
+        ("A Patriot's History of the United States", "Larry Schweikart and Michael Allen", "2004"),
         ("The Warmth of Other Suns", "Isabel Wilkerson", "2010"),
         ("1776", "David McCullough", "2005"),
     ]),

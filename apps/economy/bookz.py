@@ -33,6 +33,7 @@ from rest_framework.views import APIView
 
 from . import voicez
 from .bookz_catalog import COVERS, GENRES, SHELVES
+from .bookz_concepts import APPS, CONCEPTS
 from .catalog import PUBLIC_TIERS, TIER_LIMITS, ai_cost, limits_for
 from .deadline import Deadline, Expired
 from .gemini import _bill, _key, generate_content
@@ -245,6 +246,7 @@ class BookZView(APIView):
         known = {**SHELF, **found}
         return Response({
             "genres": GENRES, "books": list(SHELF.values()),
+            "concepts": {k: [{"idea": i, "do": do, "tab": t, "app": APPS[t]} for i, do, t in v] for k, v in CONCEPTS.items()},
             "found": [found[k] for k in ready if k in found],
             "ready": ready,
             "lengths": [{"minutes": m, "open": m <= top,
