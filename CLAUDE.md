@@ -5249,3 +5249,17 @@ total, so a member with 350 entries saw 200 and no sign of the rest; nothing in 
 - `entries_kept` is the whole diary, unchanged by paging or by a filter, so the screen can say "the newest 200 of 350" only when nothing is narrowing
   it. Reading writes nothing and charges nothing. Trashed entries are not in any page (`JournalEntry.objects` still fails closed).
 - Not built: a total for a filtered list ("34 matching" would mean scanning everything on every read), filtering by weather, and a photo grid.
+
+## Lilith wave 15: the Logbook, a tick you can take back, and open tasks that production was hiding
+
+`lilith_logbook.py`, `LilithTask.reopened` (migration 0338, additive), `GET lilith/logbook/?offset=&q=`, `POST lilith/tasks/<id>/reopen/`; the board carries `logbook` ({total, more, next_offset, page_size, note}) and every row `can_reopen` and `reopened`.
+
+- **The bug: in production, 500 finished tasks emptied the board.** It read one list `[:500]` ordered by `done_at`. Postgres sorts NULL last and SQLite sorts it first, so on Postgres the OPEN tasks were the ones cut off, and the suite (SQLite) could
+  never show it. Reproduced on a real Postgres: Today came back empty with a task in it. Open tasks are read whole now (the plan bounds them) and finished ones 50 at a time. **An order on a nullable column must say `nulls_last` / `nulls_first`,
+  and a slice after such an order is where it loses data.** `OPEN_ORDER` is the one order for open tasks (`lilith_order` uses it too).
+- **Reopening is free, takes nothing back and pays nothing again.** The first tick's 🍥 and XP stay; `reopened` makes the next tick pay nothing, count toward no combo or sweep and keep no routine, and the row's `pays` says 0 before it is pressed.
+  A repeat is switched off on the reopened one because its copy already exists. A task Lilith ticked from the records is a 409: the thing really happened and she would tick it again.
+- **Three smaller holes closed.** The bin on a finished task always answered an error; it goes to the Trash now and comes back to the Logbook, never to the to-do list. Adding a task with the Logbook or Trash tab open filed it there unfinished; it goes to
+  the Inbox (`heal` brings back the ones already stuck). PATCH could move a finished task to another list, or an open one into the Logbook; it can't. A finished automatic task put in the Trash no longer counts as one the member refused.
+- Free at every tier; no plan number. `test_lilith_logbook` runs on both databases (`DATABASE_URL=postgres://… manage.py test`), and only Postgres proves the first one.
+- Not built: pasting a list as several tasks, duplicating a task, moving a finished task straight into a project.

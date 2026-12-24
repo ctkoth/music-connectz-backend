@@ -7898,6 +7898,8 @@ class LilithTask(models.Model):
     snoozed_until = models.DateTimeField(null=True, blank=True)
     # True for a copy a repeat made. It pays no 🍥: a copy nobody typed is automation, and automation may not mint.
     from_repeat = models.BooleanField(default=False)
+    # Wave 15 (lilith_logbook.py): ticked once and taken back. It was paid then, so ticking it again pays nothing.
+    reopened = models.BooleanField(default=False)
     # Wave 13 (lilith_evening.py): a Today task marked for the evening. Cleared when it leaves Today.
     evening = models.BooleanField(default=False)
     # Wave 4 (lilith_when.py): count the next one from the day it was ticked, and the last day a copy may land on.
