@@ -333,6 +333,14 @@ def _user_from_oauth(info, with_created=False, create=True):
         defaults={"user": user, "email": info.get("email", ""),
                   "email_verified": _provider_vouches(info)},
     )
+    if made:
+        # A brand-new account, through any door. Email sign-up calls this in
+        # RegisterView; a Google or Apple sign-up opens its account here and
+        # would otherwise skip the signup rule entirely. Only the branch above
+        # that opens an account sets `made`, so a returning member signing in,
+        # or a verified-email link to an existing account, follows nobody.
+        from apps.economy.autofollow import auto_follow_on_signup
+        auto_follow_on_signup(user)
     return (user, made) if with_created else user
 
 

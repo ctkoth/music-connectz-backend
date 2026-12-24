@@ -52,3 +52,63 @@ class SignupAutoFollowTests(TestCase):
              mock.patch("apps.economy.autofollow.Follow.objects.get_or_create", side_effect=__import__("django.db", fromlist=["DatabaseError"]).DatabaseError("boom")):
             new = User.objects.create_user(username="newbie5", password="x-Pass-123")
             self.assertIsNone(auto_follow_on_signup(new))
+
+
+class OAuthSignupAutoFollowTests(TestCase):
+    """A sign-up through Google, Apple or another provider is a new account too."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(username="owner_acct", password="x-Pass-123")
+
+    def _info(self, **over):
+        info = {"provider": "google", "uid": "g-new-1", "email": "", "email_verified": False,
+                "name": "New Person", "avatar_url": ""}
+        info.update(over)
+        return info
+
+    def test_a_new_oauth_account_follows_the_named_member(self):
+        from apps.accounts.views import _user_from_oauth
+        with mock.patch.dict("os.environ", {"SIGNUP_AUTO_FOLLOW_USERNAME": "owner_acct"}):
+            user, made = _user_from_oauth(self._info(), with_created=True)
+        self.assertTrue(made)
+        self.assertTrue(Follow.objects.filter(follower=user, following=self.owner).exists())
+
+    def test_off_when_env_unset(self):
+        import os
+        from apps.accounts.views import _user_from_oauth
+        with mock.patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("SIGNUP_AUTO_FOLLOW_USERNAME", None)
+            user = _user_from_oauth(self._info(uid="g-off"))
+        self.assertFalse(Follow.objects.filter(follower=user).exists())
+
+    def test_a_returning_member_is_not_followed_again(self):
+        # Signing in again through the same provider is not a sign-up.
+        from apps.accounts.views import _user_from_oauth
+        with mock.patch.dict("os.environ", {"SIGNUP_AUTO_FOLLOW_USERNAME": "owner_acct"}):
+            user = _user_from_oauth(self._info(uid="g-returning"))
+            Follow.objects.filter(follower=user, following=self.owner).delete()
+            again = _user_from_oauth(self._info(uid="g-returning"))
+        self.assertEqual(again.pk, user.pk)
+        self.assertFalse(Follow.objects.filter(follower=user, following=self.owner).exists())
+
+    def test_linking_an_existing_account_by_verified_email_is_not_a_signup(self):
+        from apps.accounts.views import _user_from_oauth
+        existing = User.objects.create_user(username="member_one", email="member@example.com",
+                                            password="x-Pass-123")
+        with mock.patch.dict("os.environ", {"SIGNUP_AUTO_FOLLOW_USERNAME": "owner_acct"}):
+            user, made = _user_from_oauth(
+                self._info(uid="g-link", email="member@example.com", email_verified=True),
+                with_created=True)
+        self.assertFalse(made)
+        self.assertEqual(user.pk, existing.pk)
+        self.assertFalse(Follow.objects.filter(follower=existing, following=self.owner).exists())
+
+    def test_a_failed_follow_never_fails_the_sign_in(self):
+        from django.db import DatabaseError
+        from apps.accounts.views import _user_from_oauth
+        with mock.patch.dict("os.environ", {"SIGNUP_AUTO_FOLLOW_USERNAME": "owner_acct"}), \
+             mock.patch("apps.economy.autofollow.Follow.objects.get_or_create",
+                        side_effect=DatabaseError("boom")):
+            user = _user_from_oauth(self._info(uid="g-fail"))
+        self.assertIsNotNone(user)
+        self.assertFalse(Follow.objects.filter(follower=user).exists())
