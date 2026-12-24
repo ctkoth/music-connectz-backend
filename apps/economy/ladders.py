@@ -80,7 +80,7 @@ def _rows():
         ("PostZ & profile", "soundcloud_import", "SoundCloud tracks imported", "profilez", "", _lim("soundcloud_import"), "", "tier_limits:soundcloud_import"),
         ("PostZ & profile", "releases", "Tracks released a month (DistributeZ)", "distributez", "distributez-releases", _from(PER_MONTH), "", "releasez.PER_MONTH"),
         ("Make", "clean_modes", "Clean ConnectZ ways to choose what goes", "cleanconnectz", "cleanconnectz:main", _lim("clean_modes"), "", "tier_limits:clean_modes"),
-        ("Make", "clean_dupe_runs", "Clean ConnectZ duplicate scans a day (Windows app)", "cleanconnectz", "cleanconnectz:main", _lim("clean_dupe_runs"), "", "tier_limits:clean_dupe_runs"),
+        ("Make", "clean_dupe_runs", "Clean ConnectZ duplicate scans a day", "cleanconnectz", "cleanconnectz:main", _lim("clean_dupe_runs"), "", "tier_limits:clean_dupe_runs"),
         ("Make", "daw_pitch_tenths", "Arsenal pitch: how far a part of a semitone may go, in tenths (3 = ±0.3)", "arsenal", "", _lim("daw_pitch_tenths"), "", "tier_limits:daw_pitch_tenths"),
         ("Make", "daw_pitch_runs", "Arsenal pitch changes a day (its own count, apart from the other Pro Tools edits)", "arsenal", "", _lim("daw_pitch_runs"), "", "tier_limits:daw_pitch_runs"),
         ("Make", "coach_opus_monthly", "Opus-written coach takes included a month (no PromptZ)", "singz", "", _lim("coach_opus_monthly"), "", "tier_limits:coach_opus_monthly"),

@@ -78,6 +78,17 @@ FEATURES = [
         "leemy": "💬 VideoZ: captions. Paste lyrics, press play, tap each line. SRT and VTT files open too. Free. 🐒",
         "polly": "💬 You can put your words on your video in VideoZ now. Paste them and tap along with the song, or open an SRT "
                  "or VTT file. It's free. Maybe someone will sing with you. ❄️"}},
+    {"key": "cleanconnectz_space", "tab": "cleanconnectz", "live": _at(2026, 12, 27), "lines": {
+        "standard": "🧹 New in Clean ConnectZ: see what is taking your space, find duplicate files, and your music sessions are kept "
+                    "whole. On a computer, in Chrome or Edge.",
+        "corey": "🧹 Your drive is full and you don't know why. Clean ConnectZ shows you now, finds the duplicates, and keeps your "
+                 "music sessions whole so no beat loses its sounds. On a computer, in Chrome or Edge.",
+        "lilith": "A full drive can feel like a lot. Clean ConnectZ shows what is taking the space now, finds duplicate files, and "
+                  "keeps your music sessions whole. On a computer, in Chrome or Edge. 🌙",
+        "leemy": "🧹 Clean ConnectZ: space by kind and folder. Duplicates found. Music sessions kept whole. On a computer, in "
+                 "Chrome or Edge. Tidy! 🐒",
+        "polly": "🧹 Clean ConnectZ can show you what's filling your computer now, and find files you have twice. It keeps your "
+                 "music sessions whole, so nothing you made gets lost. It works in Chrome or Edge. ❄️"}},
 ]
 
 
