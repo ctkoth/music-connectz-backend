@@ -5284,3 +5284,12 @@ the clock had one target for the whole workout, so a heavy squat and a curl rest
 - **The page is one row per attachment**, own live entries only (`JournalEntry.objects`, so the Trash is out), newest day first, 36 at a time, in the entry's own order. Counts are the whole diary's (or the shelf's) whatever kind or page is asked for. Scripts are words, not media.
 - **`missing` is the upload's own mark**, read for the page in one query and only for the member's own uploads; storage is never asked. Junk `kind`, `offset` or `journal` is a 400. Free, writes nothing.
 - Not built: thumbnails (the grid loads the full files, lazily), a map.
+
+## New features are announced to everybody, in the voice each member picked (Corey, Dec 2026)
+
+`whatsnew.py`, `FeatureNotice` (migration 0340), kind `whatsnew`, hourly `announce_features` (in `render.yaml`). **Shipping a new app or a feature a member would thank you for being told about means adding a row to `whatsnew.FEATURES` in the same change.** Fixes and small changes do not go in it.
+
+- Once each, at most one a day, in list order, never before `live` (set it an hour or two after the merge, so the screen is up), and not to somebody in their first day. The row in `FeatureNotice` is claimed before anybody is told.
+- **Worded in the voice the member picked for App guides in VoiceZ**, Corey until they pick: `lines` holds standard, corey, lilith, leemy and polly, written by hand, so nothing is charged and no model runs. A member's own custom voice has no hand-written line and reads as standard. A test holds every voice to the same numbers and the same "free" as standard.
+- In the bell for everyone, pushed by default, its own switch in notification settings. `item_id` is `new:<key>:<tab>`; the bell and the phone both open that app. Rows are created one at a time because the push hangs off the save signal and a bulk insert sends none.
+- Only these notices speak in the chosen voice so far. Reminders and the rest keep their plain wording.

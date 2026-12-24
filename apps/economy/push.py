@@ -78,6 +78,7 @@ KINDS = {
     "event_reminder": ("Your calendar event reminders", True),
     "lilith_done": ("Lilith ticking your tasks for you", True),
     "welcome": ("Reminders to get started (your first two weeks)", True),
+    "whatsnew": ("New apps and features, at most one a day", True),
     "newpost": ("Every new post from every member", False),
     "join": ("Someone joined your restricted post", False),
     "like": ("Likes", False),
@@ -87,7 +88,7 @@ KINDS = {
 TITLES = {
     "rate": "New rating", "comment": "New comment", "message": "New message",
     "pay": "Payment", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
-    "task_reminder": "Task reminder", "event_reminder": "Event reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post",
+    "task_reminder": "Task reminder", "event_reminder": "Event reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post", "whatsnew": "New on Music ConnectZ",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
     "system": "Music ConnectZ",
 }
@@ -141,6 +142,9 @@ def url_for(n):
         return "/sonday"
     if item.startswith("lilith:"):
         return "/lilith"
+    if item.startswith("new:"):                       # new:<key>:<tab>; an app's address is its key without the last z
+        tab = item.rsplit(":", 1)[1]
+        return f"/{tab[:-1] if tab.endswith('z') else tab}"
     if n.actor_id and n.kind in ("follow", "like"):
         return f"/u/{n.actor.username}"
     return "/"
