@@ -9,6 +9,8 @@ from rest_framework.test import APIClient
 from apps.economy import bookz as B
 from apps.economy.models import (BookProgress, BookSummary, CustomVoice, FoundBook, Transaction, daily_prompt_state,
                                  membership_for, profile_for, voice_prefs_for)
+from apps.economy.politicz import POLITICS_GROUPS
+from apps.economy.religionz import RELIGION_GROUPS
 
 URL = "/api/economy/bookz/"
 GOOD = "GENRE: History\n## One\n" + "\n".join(f"Paragraph {i} says something **useful** here." for i in range(4)) + "\n## Two\nThe end."
@@ -182,6 +184,21 @@ class BookZTests(TestCase):
         self.assertEqual(BookProgress.objects.count(), 0)
         for bad in ({"at": "x"}, {"minutes": 7}):
             self.assertEqual(self.c.post(P, {"book": "dune", **bad}, format="json").status_code, 400)
+
+    def test_every_faith_and_outlook_the_platform_lists_has_a_book(self):
+        topics = {t["key"]: t for t in self.c.get(URL).json()["topics"]}
+        for prefix, groups in (("religion", RELIGION_GROUPS), ("politics", POLITICS_GROUPS)):
+            for key, _, leaves in groups:
+                self.assertEqual([r["label"] for r in topics[f"{prefix}:{key}"]["rows"]], [label for _, label in leaves])
+        for t in topics.values():
+            for r in t["rows"]:
+                self.assertTrue(r["books"], r["label"])
+                self.assertLessEqual(set(r["books"]), set(B.SHELF), r["label"])
+
+    def test_faith_politics_and_health_are_reported_and_never_preached_or_prescribed(self):
+        p = B.prompt_for(B.SHELF["the-quran"], 5, B.wording_for(self.u))
+        self.assertIn("never endorse, mock, rank", p.lower())
+        self.assertIn("never a diagnosis", p)
 
     def test_a_stranger_sees_the_shelves_and_the_plans_and_no_summary(self):
         self.write()

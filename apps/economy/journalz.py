@@ -965,6 +965,7 @@ class JournalShareView(APIView):
         e = self._entry(request, pk)
         if not e:
             return Response({"detail": "entry not found"}, status=status.HTTP_404_NOT_FOUND)
+        from .journalz_media import has_several
         skills = [s for s in (x.strip() for x in
                               (request.query_params.get("skills") or "").split(",")) if s]
         already = set(e.mentions.values_list("user__username", flat=True))
@@ -978,6 +979,10 @@ class JournalShareView(APIView):
             "place_shared": e.place_name or "",
             "coordinates_shared": bool(e.place_exact and e.place_lat is not None),
             "currently": e.visibility,
+            # Several of a kind publish together as an album, because a post otherwise carries one of each. Said here
+            # so the member knows before pressing; it used to be a refusal naming a box this screen does not have.
+            "album": has_several(e.items),
+            "attachments": len(e.items or []),
             "warn": ("This entry is private. Publishing it changes that — the "
                      "words leave your diary and the entry is marked shared."
                      if e.is_private else ""),
@@ -1001,6 +1006,7 @@ class JournalShareView(APIView):
             return Response({"detail": "Publishing to just yourself is what the entry "
                                        "already is. Pick public or members only."},
                             status=status.HTTP_400_BAD_REQUEST)
+        from .journalz_media import has_several
         media = entry_media(e)
         body = e.body or ""
         if e.place_name:
@@ -1013,6 +1019,7 @@ class JournalShareView(APIView):
             "media_type": next((k for k in ("audio", "video", "image") if media.get(k)), ""),
             "media_url": next((media[k] for k in ("audio", "video", "image") if media.get(k)), ""),
             "items": e.items or [],
+            "is_album": has_several(e.items),
         })
         if err:
             # The entry is untouched when the post refuses — the daily submission

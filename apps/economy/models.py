@@ -2557,6 +2557,7 @@ class Notification(models.Model):
         ("message", "Message"), ("system", "System"), ("habit_reminder", "Habit reminder"),
         ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
         ("welcome", "New-member reminder"), ("newpost", "New post"), ("event_reminder", "Calendar event reminder"),
+        ("whatsnew", "Something new to use"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -2568,6 +2569,13 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+
+
+class FeatureNotice(models.Model):
+    """A new feature that has been announced, once, to everybody (`whatsnew.py`). The row is the lock and the record."""
+    key = models.CharField(max_length=40, unique=True)
+    sent_at = models.DateTimeField()
+    told = models.PositiveIntegerField(default=0)
 
 
 # ---- BugZ 🐞 — find something broken, say so, get paid when it's fixed.

@@ -33,12 +33,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import voicez
-from .bookz_catalog import COVERS, GENRES, SHELVES
+from .bookz_catalog import COURSES, COVERS, FAITHS, GENRES, OUTLOOKS, SHELVES
 from .catalog import PUBLIC_TIERS, TIER_LIMITS, ai_cost, limits_for
 from .deadline import Deadline, Expired
 from .gemini import _bill, _key, generate_content
 from .models import (PROMPT_ALLOWANCE, TIER_FREE, BookProgress, BookSummary, CustomVoice, FoundBook, can_afford_ai,
                      daily_prompt_covers, daily_prompt_state, may_be_explicit, membership_for, profile_for, voice_prefs_for)
+from .politicz import POLITICS_GROUPS
+from .religionz import RELIGION_GROUPS
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +256,10 @@ def prompt_for(book, minutes, w):
         f"- {DEPTH[minutes]}\n"
         "- Nonfiction ends with what the listener can do with it. Fiction tells the whole story, ending included, then its themes.\n"
         "- Written for the ear: no lists, symbols, markdown inside a paragraph or stage directions.\n"
+        "- A book about a faith or politics: say what the book or tradition teaches or argues, as its own view. Never endorse, "
+        "mock, rank or argue with it, and no joke, slang or swearing about what anybody holds sacred, whatever the voice.\n"
+        "- A book about health, body or mind: what the book says, never a diagnosis or a dose, and never telling the listener to "
+        "start or stop a treatment. Its last paragraph says to take their own case to a doctor or other professional.\n"
         "- Entirely in your own words. Never quote the book or closely imitate its sentences.",
     ])
 
@@ -328,6 +334,20 @@ def lengths_for(top):
              "tier": next(t for t in PUBLIC_TIERS if TIER_LIMITS[t]["bookz_minutes"] >= m)} for m in LENGTHS]
 
 
+def topics():
+    """The shelves cut finer than a genre, for the picker: each faith family, the political outlooks, the college courses.
+    The labels are ReligionZ's and PoliticZ's own, so a tradition reads the same here as where it is declared."""
+    def rows(pairs, books):
+        return [{"label": label, "books": [slug(t) for t in books[k]]} for k, label in pairs]
+    return [
+        *({"group": "Religion", "key": f"religion:{k}", "label": label, "rows": rows(leaves, FAITHS)}
+          for k, label, leaves in RELIGION_GROUPS),
+        *({"group": "Politics", "key": f"politics:{k}", "label": label, "rows": rows(leaves, OUTLOOKS)}
+          for k, label, leaves in POLITICS_GROUPS),
+        {"group": "College", "key": "college", "label": "College courses", "rows": rows([(c, c) for c in COURSES], COURSES)},
+    ]
+
+
 class BookPublicView(APIView):
     """GET, no account: what BookZ is made of, for the page a shared link opens (/book). The shelves and what each plan
     hears, read off the same constants the gate uses. It says nothing about any member and never serves a summary."""
@@ -358,7 +378,7 @@ class BookZView(APIView):
             key__in={k for k in ready if k not in SHELF} | {p.book_key for p in mine if p.book_key not in SHELF})}
         known = {**SHELF, **found}
         return Response({
-            "genres": GENRES, "books": list(SHELF.values()),
+            "genres": GENRES, "books": list(SHELF.values()), "topics": topics(),
             "found": [found[k] for k in ready if k in found],
             "ready": ready,
             "lengths": lengths_for(top),

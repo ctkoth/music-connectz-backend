@@ -1,0 +1,132 @@
+"""Tell members when there is something new to use (Corey: "notify users of new features like BookZ when made").
+
+`FEATURES` is the list, oldest first, and it is the whole of what a new app or a big feature needs: **add a row in the same
+change that ships it.** The hourly cron (`announce_features`) does the rest.
+
+- **Once each, for everybody.** `FeatureNotice` is the lock (its key is unique and the row is made before anybody is told), so
+  two runs at once cannot announce a feature twice. The cost, as with every notice here: a run that dies halfway is not repeated.
+- **At most one a day** (`GAP_HOURS`), in list order. Several things often ship together, and a phone that buzzes four times for
+  them is one that gets muted.
+- **Not before `live`**, so nobody is sent to a screen that is still deploying.
+- **Only what a member would open.** Fixes and small changes do not belong here: the test for a row is whether somebody who
+  was told would thank you for it.
+- **Not to somebody in their first day**, who is being shown everything as it is.
+- In the bell for everyone, and pushed to phones that allow it; its own switch in notification settings turns it off.
+- **In the voice the member picked** (VoiceZ, App guides): `lines` holds one per platform voice, written by hand (`line_for`).
+  Each is a claim about the code, says the same facts as `standard`, and names the limit when there is one.
+- It pays and costs nothing.
+"""
+from datetime import datetime, timedelta, timezone as tz
+
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+KIND = "whatsnew"
+GAP_HOURS = 20
+SETTLE_HOURS = 24
+
+
+def _at(y, m, d, h=0):
+    return datetime(y, m, d, h, tzinfo=tz.utc)
+
+
+# key (never reuse one), the tab its button opens, when the screen is up, and what is said in each voice.
+FEATURES = [
+    {"key": "bookz", "tab": "bookz", "live": _at(2026, 12, 24), "lines": {
+        "standard": "📖 New: BookZ. Any book in 5, 10 or 15 minutes, read out loud to you. Your plan sets how long.",
+        "corey": "📖 BookZ is live. I always had more books than hours, so pick a book, take 5, 10 or 15 minutes, and it "
+                 "reads you the heart of it. Your plan sets how long. 🎧",
+        "lilith": "BookZ is new. If a pile of unread books has been weighing on you, pick one and it reads you the main "
+                  "ideas in 5, 10 or 15 minutes. Your plan sets how long. 🌙",
+        "leemy": "📖 New app: BookZ. Pick a book, pick a length, press Listen. 5, 10 or 15 minutes. Your plan sets which. Tails up! 🐒",
+        "polly": "📖 There's a new place called BookZ. It reads you the short version of a book, in 5, 10 or 15 minutes. "
+                 "Your plan sets how long. Maybe one will feel like a friend. ❄️"}},
+    {"key": "sentencez_import", "tab": "sentencez", "live": _at(2026, 12, 25, 2), "lines": {
+        "standard": "📝 New in SentenceZ: bring in your Word, Markdown and text files. Each one becomes a note. Free.",
+        "corey": "📝 All those lyrics sitting in old Word files? Bring them home. SentenceZ opens Word, Markdown and text "
+                 "now, and each file becomes its own note. Free. 🔥",
+        "lilith": "The words you left in old files can come with you now. SentenceZ opens Word, Markdown and text, and each "
+                  "one becomes a note. It's free. 🌙",
+        "leemy": "📝 SentenceZ: file import. Word, Markdown, text. One file, one note. Originals untouched. Free. 🐒",
+        "polly": "📝 SentenceZ can open your Word, Markdown and text files now, and each one turns into its own note. It's "
+                 "free. Maybe there's an old song in there that missed you. ❄️"}},
+    {"key": "journalz_pictures", "tab": "journalz", "live": _at(2026, 12, 25, 2), "lines": {
+        "standard": "📔 New in JournalZ: add several pictures to one entry, and see every picture you've kept on one page. Free.",
+        "corey": "📔 One picture never told the whole day. JournalZ takes several on one entry now, and every one you've "
+                 "kept sits on one page, so you can watch your own story build. Free.",
+        "lilith": "Some days need more than one picture. JournalZ lets you add several to an entry now, and look back at all "
+                  "of them on one page. Private unless you choose otherwise, and free. 🌙",
+        "leemy": "📔 JournalZ: several pictures per entry. All of them on one page, sorted by month. Free. Good order. 🐒",
+        "polly": "📔 You can put lots of pictures on one JournalZ entry now, and there's a page with all of them together, "
+                 "like a little snow globe of your days. It's free. ❄️"}},
+    {"key": "videoz_greenscreen", "tab": "videoz", "live": _at(2026, 12, 24), "lines": {
+        "standard": "🎬 New in VideoZ: green screen. Take the background out of your video and put anything behind you. Free.",
+        "corey": "🎬 Green screen just landed in VideoZ. Pull the background out, put yourself anywhere, and nobody has to "
+                 "know it was your kitchen. Free. 🔥",
+        "lilith": "You don't need the perfect room to make the video you see in your head. VideoZ has green screen now, so "
+                  "you can put anything behind you. It's free. 🌙",
+        "leemy": "🎬 VideoZ: green screen. Pick the colour, background gone, put your own behind. Free. 🐒",
+        "polly": "🎬 VideoZ has green screen now, so you could be anywhere. What if you sang under the northern lights? "
+                 "It's free. ❄️"}},
+    {"key": "videoz_captions", "tab": "videoz", "live": _at(2026, 12, 26), "lines": {
+        "standard": "💬 New in VideoZ: captions. Paste your lyrics, tap along to time them, or open an SRT or VTT file. Free.",
+        "corey": "💬 Lyric videos, right in VideoZ. Paste your words, play the song, tap as each line lands. Got an SRT or VTT "
+                 "file already? It opens those too. Free. 🔥",
+        "lilith": "Some people will hear your song with the sound off first. VideoZ can put your words on screen now: paste them "
+                  "and tap along, or open an SRT or VTT file. It's free. 🌙",
+        "leemy": "💬 VideoZ: captions. Paste lyrics, press play, tap each line. SRT and VTT files open too. Free. 🐒",
+        "polly": "💬 You can put your words on your video in VideoZ now. Paste them and tap along with the song, or open an SRT "
+                 "or VTT file. It's free. Maybe someone will sing with you. ❄️"}},
+    {"key": "cleanconnectz_space", "tab": "cleanconnectz", "live": _at(2026, 12, 27), "lines": {
+        "standard": "🧹 New in Clean ConnectZ: see what is taking your space, find duplicate files, and your music sessions are kept "
+                    "whole. On a computer, in Chrome or Edge.",
+        "corey": "🧹 Your drive is full and you don't know why. Clean ConnectZ shows you now, finds the duplicates, and keeps your "
+                 "music sessions whole so no beat loses its sounds. On a computer, in Chrome or Edge.",
+        "lilith": "A full drive can feel like a lot. Clean ConnectZ shows what is taking the space now, finds duplicate files, and "
+                  "keeps your music sessions whole. On a computer, in Chrome or Edge. 🌙",
+        "leemy": "🧹 Clean ConnectZ: space by kind and folder. Duplicates found. Music sessions kept whole. On a computer, in "
+                 "Chrome or Edge. Tidy! 🐒",
+        "polly": "🧹 Clean ConnectZ can show you what's filling your computer now, and find files you have twice. It keeps your "
+                 "music sessions whole, so nothing you made gets lost. It works in Chrome or Edge. ❄️"}},
+]
+
+
+def line_for(feature, user):
+    """The notice in the voice this member picked for App guides in VoiceZ (Corey until they pick).
+
+    Written by hand, like the app cards: nothing is charged and no model runs. A voice a member made themselves has no
+    hand-written line, so it reads as standard.
+    """
+    from .voicez import resolve
+    r = resolve(user, "guide")
+    lines = feature["lines"]
+    return lines.get(r.key if r.kind == "preset" else "standard") or lines["standard"]
+
+
+def run_due(now=None):
+    """Announce the next feature if one is due. Returns (key, how many were told), or ("", 0)."""
+    from .models import FeatureNotice, Notification
+    now = now or timezone.now()
+    if FeatureNotice.objects.filter(sent_at__gt=now - timedelta(hours=GAP_HOURS)).exists():
+        return "", 0
+    sent = set(FeatureNotice.objects.values_list("key", flat=True))
+    f = next((f for f in FEATURES if f["key"] not in sent and f["live"] <= now), None)
+    if not f:
+        return "", 0
+    try:
+        with transaction.atomic():
+            row = FeatureNotice.objects.create(key=f["key"], sent_at=now)
+    except IntegrityError:
+        return "", 0
+    who = get_user_model().objects.filter(is_active=True, date_joined__lte=now - timedelta(hours=SETTLE_HOURS))
+    told = 0
+    for u in list(who):
+        # One at a time, not in bulk: a bulk insert sends no signal, and the push to a phone hangs off that signal.
+        try:
+            Notification.objects.create(user=u, kind=KIND, text=line_for(f, u)[:280], item_id=f"new:{f['key']}:{f['tab']}")
+            told += 1
+        except Exception:       # an account deleted mid-run is not a reason to stop telling the rest
+            continue
+    FeatureNotice.objects.filter(pk=row.pk).update(told=told)
+    return f["key"], told

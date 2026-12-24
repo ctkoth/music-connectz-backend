@@ -14,10 +14,17 @@ def keep_what_was_heard(apps, schema_editor):
             Progress.objects.filter(pk=p.pk).update(summary=s)
 
 
+def rename_genres(apps, schema_editor):
+    """Two shelves got clearer names; a book found by search carries its shelf's name in the row."""
+    Found = apps.get_model("economy", "FoundBook")
+    for old, new in (("Self-improvement", "Self-help"), ("Health", "Physical health")):
+        Found.objects.filter(genre=old).update(genre=new)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("economy", "0339_bodiez_lift_rest"),
+        ("economy", "0340_whatsnew"),
     ]
 
     operations = [
@@ -33,4 +40,5 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.RunPython(keep_what_was_heard, migrations.RunPython.noop),
+        migrations.RunPython(rename_genres, migrations.RunPython.noop),
     ]
