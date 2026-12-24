@@ -5,12 +5,35 @@
          builds declare it (the SkillZ and IntelligenceZ builds contain no health code at all). -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The KeyConnectZ keyboard's speech input. Asked for once, from the keyboard's own link screen, and only when the
+         member presses the mic key: the app never records in the background. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
     <application>
+        <!-- The KeyConnectZ keyboard, chosen in Settings > Keyboards. It is an input method, so the system binds it
+             with its own permission; the member enables it, the app cannot. -->
+        <service
+            android:name=".keyboard.KeyConnectZService"
+            android:exported="true"
+            android:label="@string/keyconnectz_ime_label"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/keyconnectz_ime" />
+        </service>
+        <!-- Links the keyboard to the member's account and asks for the microphone. Not exported: only the keyboard
+             opens it, and it is not a launcher entry. -->
+        <activity
+            android:name=".keyboard.KeyboardLinkActivity"
+            android:exported="false"
+            android:label="@string/keyconnectz_link_label" />
         <activity
             android:name=".HealthLinkActivity"
             android:exported="true"

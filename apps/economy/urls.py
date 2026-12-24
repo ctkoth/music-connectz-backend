@@ -141,6 +141,7 @@ from .mixz_ai import MixAIView
 from .mixz_stage import MixStageView
 from .panez import PaneZView
 from .intelligence_royalty import IntelligenceTargetsView, IntelligenceUseDetailView, IntelligenceUsesView
+from .keyboardlink import KeyboardLinkView, KeyboardPairView, KeyboardStateView
 from .keyconnectz import (KeyboardView, KeySpeakView, KeyTranscribeView,
                           KeyTranslateView)
 from .playlistz import (PlaylistCollaboratorsView, PlaylistDetailView,
@@ -394,6 +395,10 @@ urlpatterns = [
     # GET keyz/ publishes it before either button is pressed.
     path("keyz/transcribe/", KeyTranscribeView.as_view(), name="economy-keyz-transcribe"),
     path("keyz/speak/", KeySpeakView.as_view(), name="economy-keyz-speak"),
+    # The KeyConnectZ keyboard on a phone: pair from the member's account, link with a code, unlink.
+    path("keyz/keyboard/pair/", KeyboardPairView.as_view(), name="economy-keyz-keyboard-pair"),
+    path("keyz/keyboard/link/", KeyboardLinkView.as_view(), name="economy-keyz-keyboard-link"),
+    path("keyz/keyboard/state/", KeyboardStateView.as_view(), name="economy-keyz-keyboard-state"),
     path("wallet/add/", AddFundsView.as_view(), name="economy-wallet-add"),
     path("owner/moderate/", OwnerModerateView.as_view(), name="economy-owner-moderate"),
     path("owner/grant/", OwnerGrantView.as_view(), name="economy-owner-grant"),

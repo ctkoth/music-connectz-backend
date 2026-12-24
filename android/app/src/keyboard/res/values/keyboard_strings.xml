@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyconnectz_ime_label">KeyConnectZ keyboard</string>
+    <string name="keyconnectz_link_label">Link KeyConnectZ keyboard</string>
+</resources>

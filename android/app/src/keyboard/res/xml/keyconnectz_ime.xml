@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The KeyConnectZ keyboard. Settings shows the label and the settings screen below; the keyboard itself is the
+     KeyConnectZService class in net.musicconnectz.app.keyboard. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="net.musicconnectz.app.keyboard.KeyboardLinkActivity"
+    android:supportsSwitchingToNextInputMethod="true" />

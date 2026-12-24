@@ -10070,3 +10070,18 @@ class MemberStep(models.Model):
     class Meta:
         ordering = ("-at",)
         indexes = [models.Index(fields=["user", "-at"])]
+
+
+class KeyboardLink(models.Model):
+    """A phone running the KeyConnectZ keyboard, linked to one member's account. One per member, like HealthLink.
+
+    The keyboard holds a long random token and the server keeps only its hash, so a stolen database row is not a
+    credential. The short pairing code is typed once and cleared on use (ten minutes, single use). `last_used_at` is
+    touched at most hourly so the member can see when the phone last reached the server."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="keyboard_link")
+    code_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    code_expires = models.DateTimeField(null=True, blank=True)
+    token_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    linked_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)

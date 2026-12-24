@@ -30,6 +30,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .gemini import _key as gemini_key, generate_content
+from .keyboardlink import KEYBOARD_AUTH  # the keyboard's own token, beside the member's login
 from .catalog import (
     KEY_VOICE_CLIP_MAX_MB,
     KEY_VOICE_CLIP_MAX_SECONDS,
@@ -153,6 +154,8 @@ class KeyboardView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    # A phone running the keyboard reaches these with its own token as well as the member's login.
+    authentication_classes = KEYBOARD_AUTH
     # Multipart for the wallpaper, JSON for the settings — one view serves
     # both halves of the keyboard, so it has to accept both.
     parser_classes = [MultiPartParser, FormParser, JSONParser]
@@ -325,6 +328,8 @@ class KeyTranslateView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    # A phone running the keyboard reaches these with its own token as well as the member's login.
+    authentication_classes = KEYBOARD_AUTH
 
     def post(self, request):
         d = request.data or {}
@@ -476,6 +481,8 @@ class KeyTranscribeView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    # A phone running the keyboard reaches these with its own token as well as the member's login.
+    authentication_classes = KEYBOARD_AUTH
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
@@ -619,6 +626,8 @@ class KeySpeakView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    # A phone running the keyboard reaches these with its own token as well as the member's login.
+    authentication_classes = KEYBOARD_AUTH
 
     def post(self, request):
         d = request.data or {}

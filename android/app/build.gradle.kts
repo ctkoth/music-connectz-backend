@@ -168,6 +168,10 @@ android {
     sourceSets {
         getByName("mcz").java.srcDir("src/health/java")
         getByName("bodiez").java.srcDir("src/health/java")
+        // The KeyConnectZ keyboard is compiled into Music ConnectZ only. BodieZ, IntelligenceZ and SkillZ do not get
+        // an input method or the microphone permission.
+        getByName("mcz").java.srcDir("src/keyboard/java")
+        getByName("mcz").res.srcDir("src/keyboard/res")
     }
 }
 
@@ -222,4 +226,9 @@ dependencies {
         add(cfg, "androidx.activity:activity-ktx:1.9.3")
         add(cfg, "androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     }
+}
+
+// The KeyConnectZ keyboard keeps its account token encrypted on the phone. Music ConnectZ only.
+dependencies {
+    add("mczImplementation", "androidx.security:security-crypto:1.1.0-alpha06")
 }
