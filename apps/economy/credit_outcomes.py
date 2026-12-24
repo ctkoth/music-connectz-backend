@@ -124,6 +124,13 @@ CREDIT_OUTCOMES = {
         "outcomes": ["tangible", "learnable", "understandable", "braggable"],
         "lands_in": ["sentenceconnectz", "postz"],
         "free_way": {"label": "A daily free prompt covers a read; writing in SentenceZ is always free.", "tab": "sentencez"}},
+    "bookz": {
+        "resource": "promptz", "label": "BookZ summary",
+        "buys": "A summary of the book you picked, worded in your VoiceZ voice, to read or hear as often as you like. "
+                "In a platform voice it is then free for every member whose plan reaches its length.",
+        "outcomes": ["learnable", "understandable", "tangible"],
+        "lands_in": ["bookz", "journalz"],
+        "free_way": {"label": "A daily free prompt covers one; anything under Ready to hear is always free.", "tab": "bookz"}},
     "sentencez": {
         "resource": "promptz", "label": "Sentence ConnectZ",
         "buys": "A written piece, or five ranked suggestions for a weak area, kept in your library.",
