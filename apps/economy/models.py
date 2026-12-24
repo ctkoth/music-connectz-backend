@@ -7485,6 +7485,8 @@ class CalendarEvent(models.Model):
     # CalendarZ wave 3 (calendarz_remind.py): ONE reminder per event. `reminded_for` is the occurrence day already told.
     remind = models.CharField(max_length=7, blank=True, default="")          # "" | morning | hour | hours3 | day
     reminded_for = models.DateField(null=True, blank=True)
+    # CalendarZ wave 4 (calendarz_import.py): a fingerprint of the file's UID, so importing the same file again adds nothing.
+    ext_id = models.CharField(max_length=40, blank=True, default="", db_index=True)
 
     class Meta:
         ordering = ["day", "start_time", "id"]
