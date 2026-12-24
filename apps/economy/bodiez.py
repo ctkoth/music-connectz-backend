@@ -1499,6 +1499,9 @@ def session_summary(sess):
                         "previous_kg": round(max(past.values()), 2)})
 
     vs_last = _vs_last(sess, sets, total, exercises, vol)
+    from .bodiez_rest import own_target
+    report = _report(sess, sets)
+    report["rest_own_target_seconds"] = own_target(sess.user, sets, report["rest_target_seconds"])
     end = sess.ended_at or timezone.now()
     coaches = list(StudentRelationship.objects.filter(student=sess.user)
                    .values_list("coach__username", flat=True))
@@ -1518,7 +1521,7 @@ def session_summary(sess):
         "exercises": sorted(exercises, key=lambda e: e["name"]),
         "records": records, "firsts": sorted(firsts),
         "vs_last": vs_last,
-        "report": _report(sess, sets),
+        "report": report,
         "superset_pairs": list(sess.superset_pairs or []),
         "coaches": coaches,
     }

@@ -5272,3 +5272,14 @@ total, so a member with 350 entries saw 200 and no sign of the rest; nothing in 
   the Inbox (`heal` brings back the ones already stuck). PATCH could move a finished task to another list, or an open one into the Logbook; it can't. A finished automatic task put in the Trash no longer counts as one the member refused.
 - Free at every tier; no plan number. `test_lilith_logbook` runs on both databases (`DATABASE_URL=postgres://… manage.py test`), and only Postgres proves the first one.
 - Not built: pasting a list as several tasks, duplicating a task, moving a finished task straight into a project.
+
+## BodieZ wave: a rest time that belongs to a lift
+
+`bodiez_rest.py`, `BodieZLiftRest` (migration 0339, additive), `GET bodiez/lift-rests/`, `PUT bodiez/exercises/<id>/rest/ {seconds}`, and `rest_own_target_seconds` in the session summary's `report`. Strong, Hevy and Jefit all have it; here
+the clock had one target for the whole workout, so a heavy squat and a curl rested the same.
+
+- **The member's own number, never suggested.** None set means the routine's goal decides, as before. Null or blank gives the lift back to the workout's rest. Whole seconds, 5 to 900; anything else is a 400 and the old one stays.
+- **It belongs to the lift, not a routine**, so it holds in a custom session too. Traded away: one lift cannot rest differently in two routines. It never travels with a published or shared routine.
+- **The report compares like with like** (`own_target`): the rest measured on a set was taken after the set BEFORE it, so it answers to that earlier lift. None when no rest was the member's own, or when some rest has nothing to be compared with.
+- Free at every tier, no plan number, moves no record, rating or badge (`MeasuresNothingTests` walks the source for readers). Summary costs one more query; the SessionZ list costs none.
+- Not built: a separate rest for warm-up sets, a rest per routine, timed holds (a plank is still logged as reps).
