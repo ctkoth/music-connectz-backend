@@ -7490,6 +7490,8 @@ class CalendarEvent(models.Model):
     reminded_for = models.DateField(null=True, blank=True)
     # CalendarZ wave 4 (calendarz_import.py): a fingerprint of the file's UID, so importing the same file again adds nothing.
     ext_id = models.CharField(max_length=40, blank=True, default="", db_index=True)
+    # CalendarZ wave 5: where it is, in the member's own words. Text only: nothing is looked up or sent anywhere.
+    location = models.CharField(max_length=120, blank=True, default="")
 
     class Meta:
         ordering = ["day", "start_time", "id"]

@@ -27,6 +27,7 @@ from .models import CalendarEvent, membership_for
 MAX_EVENTS_PER_MEMBER = 500
 TITLE_MAX = 120
 NOTE_MAX = 300
+LOCATION_MAX = 120
 NOTE = ("Your own events are private to you: nobody is told and nobody is invited. Free. "
         f"You can keep up to {MAX_EVENTS_PER_MEMBER}; past that only a new one is held and every one you have stays.")
 
@@ -135,6 +136,11 @@ def clean(data, existing=None):
         if len(n) > NOTE_MAX:
             return None, f"A note is at most {NOTE_MAX} characters."
         out["note"] = n
+    if "location" in data:
+        loc = " ".join(str(data.get("location") or "").replace("<", " ").replace(">", " ").split())
+        if len(loc) > LOCATION_MAX:
+            return None, f"A place is at most {LOCATION_MAX} characters."
+        out["location"] = loc
     if "repeat" in data:
         r = str(data.get("repeat") or "").strip().lower()
         if r and r not in REPEAT_KEYS:
@@ -184,7 +190,7 @@ def clean(data, existing=None):
 def event_dict(e):
     return {"id": e.id, "title": e.title, "day": e.day.isoformat(),
             "start_time": e.start_time.strftime("%H:%M") if e.start_time else "",
-            "end_time": e.end_time.strftime("%H:%M") if e.end_time else "", "note": e.note,
+            "end_time": e.end_time.strftime("%H:%M") if e.end_time else "", "note": e.note, "location": e.location,
             "repeat": e.repeat, "repeat_until": e.repeat_until.isoformat() if e.repeat_until else "",
             "skips": sorted(e.skips or []), "remind": e.remind}
 
@@ -205,6 +211,7 @@ def mine_events(me, start, end, make):
             else:
                 ev = make("mine", ident, e.title, d, open_in={"tab": "calendarz", "target": "calendarz"})
             ev["note"] = e.note
+            ev["location"] = e.location
             ev["mine"] = True
             ev["event_id"] = e.id
             if e.remind:
@@ -375,6 +382,8 @@ def to_ics(events, stamp=None):
         desc = " · ".join(x for x in [e.get("note", ""), ", ".join(f"@{w}" for w in e.get("who", []))] if x)
         if desc:
             lines.append(f"DESCRIPTION:{_esc(desc)}")
+        if e.get("location"):
+            lines.append(f"LOCATION:{_esc(e['location'])}")
         if e.get("alarm_seconds") is not None:
             lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_esc(e['title'])}",
                       f"TRIGGER;RELATED=START:{_duration(e['alarm_seconds'])}", "END:VALARM"]

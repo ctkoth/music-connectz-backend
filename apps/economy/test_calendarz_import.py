@@ -150,9 +150,9 @@ class WhatCarriesThrough(Base):
         d = self.preview(ics(["UID:t@x", "SUMMARY:T", "DTSTART;TZID=Mars/Olympus:20270105T093000"]))
         self.assertEqual(d["unknown_zone"], 1)
 
-    def test_a_note_carries_location_and_description_and_is_cut_to_the_limit(self):
+    def test_the_place_is_its_own_field_and_the_note_is_the_description_cut_to_the_limit(self):
         e = self.one("DTSTART;VALUE=DATE:20270105", "LOCATION:The loft", "DESCRIPTION:Bring\\nthe amp\\, please")
-        self.assertEqual(e.note, "At The loft. Bring the amp, please")
+        self.assertEqual((e.location, e.note), ("The loft", "Bring the amp, please"))
         CalendarEvent.objects.all().delete()
         d = self.preview(ics(["UID:t@x", "SUMMARY:" + "x" * 200, "DTSTART;VALUE=DATE:20270105", "DESCRIPTION:" + "y" * 400]))
         self.assertEqual(d["shortened"], 1)

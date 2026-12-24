@@ -36,7 +36,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .calendarz_mine import (MAX_EVENTS_PER_MEMBER, MAX_OCCURRENCES, NOTE_MAX, TITLE_MAX, is_occurrence, occurrences)
+from .calendarz_mine import (LOCATION_MAX, MAX_EVENTS_PER_MEMBER, MAX_OCCURRENCES, NOTE_MAX, TITLE_MAX, is_occurrence, occurrences)
 from .models import CalendarEvent
 
 MAX_BYTES = 1_000_000
@@ -245,8 +245,10 @@ def _event(block, tz, c, reasons):
     if len(title) > TITLE_MAX:
         title, short = title[:TITLE_MAX].rstrip(), True
     desc = " ".join(_unesc(one("DESCRIPTION")[1]).split())
-    loc = " ".join(_unesc(one("LOCATION")[1]).split())
-    note = f"At {loc}. {desc}".strip() if loc else desc
+    loc = " ".join(_unesc(one("LOCATION")[1]).replace("<", " ").replace(">", " ").split())
+    if len(loc) > LOCATION_MAX:
+        loc, short = loc[:LOCATION_MAX].rstrip(), True
+    note = desc
     if len(note) > NOTE_MAX:
         note, short = note[:NOTE_MAX].rstrip(), True
     if short:
@@ -270,7 +272,7 @@ def _event(block, tz, c, reasons):
                     if is_occurrence(probe, d) and d.isoformat() not in skips:
                         skips.append(d.isoformat())
     start_s = st.strftime("%H:%M") if st else ""
-    return {"uid": uid, "title": title, "day": day, "start_time": st, "end_time": en, "note": note, "repeat": repeat,
+    return {"uid": uid, "title": title, "day": day, "start_time": st, "end_time": en, "note": note, "location": loc, "repeat": repeat,
             "repeat_until": until, "skips": skips[:366], "ext_id": _fingerprint(uid, title, day, start_s)}
 
 
@@ -343,7 +345,7 @@ class CalendarImportView(APIView):
                 if made >= room or r["ext_id"] in have:
                     continue
                 CalendarEvent.objects.create(
-                    user=request.user, title=r["title"], day=r["day"], start_time=r["start_time"], end_time=r["end_time"], note=r["note"],
+                    user=request.user, title=r["title"], day=r["day"], start_time=r["start_time"], end_time=r["end_time"], note=r["note"], location=r["location"],
                     repeat=r["repeat"], repeat_until=r["repeat_until"], skips=r["skips"], ext_id=r["ext_id"])
                 made += 1
         return Response({**summary, "added": made})
