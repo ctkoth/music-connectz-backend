@@ -29,6 +29,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
+from django.db.models import F
 from django.utils import timezone
 
 # The choice tuples live in models.py beside the columns they define, exactly
@@ -39,6 +40,7 @@ from . import lilith_when as _W  # noqa: E402
 from . import lilith_remind as _R  # noqa: E402
 from . import lilith_evening as _E  # noqa: E402
 from . import lilith_projects as _P  # noqa: E402
+from . import lilith_logbook as _L  # noqa: E402
 from .models import (BUCKETS, KINDS, LilithPayout, LilithRoutine,  # noqa: E402
                      LilithSponsorship, LilithTask, SOURCES)
 
@@ -307,6 +309,11 @@ def complete(task):
         return {"already": True, "spinaz": 0, "energy": 0, "xp": 0}
     task.done_at, task.bucket = now, "logbook"
 
+    # Ticked before and reopened: that tick already paid, so this one closes the task and nothing else (lilith_logbook).
+    if task.reopened:
+        return {"already": False, "spinaz": 0, "energy": 0, "xp": 0, "said": VOICE["done_one"],
+                "note": "It was paid the first time you ticked it.", **_next_copy(task)}
+
     xp = XP_FOR.get(task.kind, 10)
     spinaz = energy = 0
     note = ""
@@ -342,16 +349,21 @@ def complete(task):
     out.update(_combo_and_sweep(task.user))
     if task.routine_id:
         out["routine"] = keep_routine(task.routine)
-    if task.repeat:
-        try:
-            nxt = _W.spawn_next(task)
-        except Exception:               # the tick has already happened; a copy must never undo it
-            nxt = None
-        if nxt:
-            out["next"] = {"id": nxt.pk, "title": nxt.title, "start": nxt.start.isoformat()}
-        elif _W.ended(task):
-            out["repeat_ended"] = _W.end_sentence(task)
+    out.update(_next_copy(task))
     return out
+
+
+def _next_copy(task):
+    """What ticking a repeating task left behind: the next one, or why there is none."""
+    if not task.repeat:
+        return {}
+    try:
+        nxt = _W.spawn_next(task)
+    except Exception:               # the tick has already happened; a copy must never undo it
+        nxt = None
+    if nxt:
+        return {"next": {"id": nxt.pk, "title": nxt.title, "start": nxt.start.isoformat()}}
+    return {"repeat_ended": _W.end_sentence(task)} if _W.ended(task) else {}
 
 
 def _combo_and_sweep(user):
@@ -859,7 +871,8 @@ def _task_dict(t, progress=None):
         # What ticking THIS one pays, on the row, before it is ticked. A board
         # that stated one average price for six different sources would be
         # stating a price nobody can check.
-        "pays": {"spinaz": SELF_TASK_SPINAZ if t.source == "self" and not t.from_repeat else PLATFORM_TASK_SPINAZ if t.source == "platform" and t.action else 0,
+        "reopened": t.reopened, "can_reopen": bool(t.done_at and t.bucket != "trash" and not _L.why_not(t)),
+        "pays": {"spinaz": 0, "energy": 0, "xp": 0} if t.reopened else {"spinaz": SELF_TASK_SPINAZ if t.source == "self" and not t.from_repeat else PLATFORM_TASK_SPINAZ if t.source == "platform" and t.action else 0,
                  "energy": 0,
                  "xp": XP_FOR.get(t.kind, 10)},
         # The cross-pollination half: a task that names an action carries the
@@ -949,6 +962,7 @@ def board(user):
     # every call is idempotent.)
     purge_trash(user)
     _W.release_due(user)
+    _L.heal(user)
     swept, progress = sweep(user)
     # StatZ: Lilith adds today's automatic tasks before the board is drawn (lilith_auto).
     from . import lilith_auto
@@ -957,11 +971,14 @@ def board(user):
     except Exception:           # an automation must never take the board down
         auto_added = []
 
-    tasks = list(LilithTask.objects.filter(user=user).prefetch_related("checks").select_related("project__area", "heading", "area")[:500])
-    open_list = [t for t in tasks if not t.done_at and t.bucket != "trash"]
+    # Open and finished are read apart, and open is never cut: see lilith_logbook for what one list did in production.
+    open_list = list(_L.full(_L.open_rows(user)).order_by(*_L.OPEN_ORDER))
+    trashed = list(_L.full(LilithTask.objects.filter(user=user, bucket="trash")).order_by(F("trashed_at").desc(nulls_last=True), "-id")[:200])
+    finished, logbook = _L.page(user)
     buckets = {key: [] for key, _ in BUCKETS}
-    for t in tasks:
+    for t in open_list + trashed:
         buckets.setdefault(t.bucket, []).append(_task_dict(t, progress))
+    buckets["logbook"] = [_task_dict(t) for t in finished]
 
     routines = list(live_routines(user))
     trashed_routines = list(LilithRoutine.objects.filter(user=user, trashed_at__isnull=False))
@@ -971,6 +988,7 @@ def board(user):
         "tier": tier,
         "limits": limits,
         "buckets": buckets,
+        "logbook": logbook,
         "kinds": [{"key": k, "label": v, "xp": XP_FOR.get(k, 10)} for k, v in KINDS],
         "bucket_labels": [{"key": k, "label": v} for k, v in BUCKETS],
         "routines": [_routine_dict(r, progress) for r in routines],
@@ -980,7 +998,7 @@ def board(user):
         "actions": A.catalogue(),
         "suggested": _suggested(user, routines),
         "auto": lilith_auto.state(user, auto_added),
-        "starters": starters_for(user, [t for t in tasks if t.bucket != "trash"], routines),
+        "starters": starters_for(user, open_list, routines),
         "rewards": rewards_table(),
         "engage": _engage_state(user),
         # The caps, as counters rather than rules, so a member can see how
@@ -1063,7 +1081,8 @@ class LilithTaskListView(APIView):
             }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
         kind = d.get("kind") if d.get("kind") in _KIND_KEYS else "standard"
-        bucket = d.get("bucket") if d.get("bucket") in _BUCKET_KEYS else "inbox"
+        # A new task is never born finished or thrown away, whichever tab was open when it was typed.
+        bucket = d.get("bucket") if d.get("bucket") in _BUCKET_KEYS - {"logbook", "trash"} else "inbox"
         # A member may not declare their own task a `platform` one — that is
         # the flag that decides what it pays, and a client that could set it
         # could set its own price.
@@ -1137,6 +1156,10 @@ class LilithTaskDetailView(APIView):
         if "move" in d:
             from . import lilith_order
             return lilith_order.move(request.user, t, d["move"])
+        # Only ticking files a task in the Logbook, and only Reopen takes one out of it.
+        if d.get("bucket") in _BUCKET_KEYS and d["bucket"] != "trash" and (t.done_at or d["bucket"] == "logbook"):
+            return Response({"detail": "A finished task stays in the Logbook. Reopen it to do it again." if t.done_at
+                             else "Tick a task to send it to the Logbook."}, status=400)
         fields = []
         if "title" in d and str(d["title"]).strip():
             t.title = str(d["title"]).strip()[:140]
@@ -1542,7 +1565,13 @@ class LilithMoveView(APIView):
             if not t:
                 return Response({"detail": "No such task."}, status=404)
             if t.done_at:
-                return Response({"detail": "A finished task is history — it stays in the Logbook."}, status=400)
+                # The Trash and back is all that moves a finished task; Reopen is what puts it back to do.
+                if to == "trash" or t.bucket == "trash":
+                    binned = to == "trash"
+                    t.bucket, t.trashed_at = ("trash", timezone.now()) if binned else ("logbook", None)
+                    t.save(update_fields=["bucket", "trashed_at"])
+                    return Response({"moved": "trash" if binned else "logbook", "task": _task_dict(t)})
+                return Response({"detail": "A finished task is history — it stays in the Logbook. Reopen it to do it again."}, status=400)
             if to in _BUCKET_KEYS and to != "logbook":
                 if to != "trash" and t.bucket == "trash" and open_tasks(request.user).count() >= limits["active_tasks"]:
                     return Response({"detail": f"{limits['active_tasks']} open tasks is this tier's ceiling — "

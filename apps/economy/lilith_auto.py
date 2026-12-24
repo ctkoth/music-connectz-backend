@@ -75,7 +75,7 @@ def run(user):
     if budget <= 0:
         return []
     have = set(open_tasks(user).values_list("template", flat=True))
-    refused = set(LilithTask.objects.filter(user=user, bucket="trash").values_list("template", flat=True))
+    refused = set(LilithTask.objects.filter(user=user, bucket="trash", done_at__isnull=True).values_list("template", flat=True))
     rested = set(LilithTask.objects.filter(user=user, done_at__gte=now - timedelta(days=REST_DAYS)).values_list("template", flat=True))
     routines = [r.template for r in live_routines(user)]
     added = []

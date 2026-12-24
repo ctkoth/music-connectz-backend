@@ -17,7 +17,7 @@ def keep_what_was_heard(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("economy", "0337_calendar_event_location"),
+        ("economy", "0338_lilith_task_reopened"),
     ]
 
     operations = [

@@ -7,6 +7,7 @@ heading, open, not in the Trash) and renumbers the group 0..n-1, so rows that ne
 """
 from rest_framework.response import Response
 
+from .lilith_logbook import OPEN_ORDER
 from .models import LilithTask
 
 WAYS = ("up", "down")
@@ -18,7 +19,7 @@ def group(user, t):
     # the rows exactly as the member sees them and nothing jumps.
     return list(LilithTask.objects.filter(
         user=user, bucket=t.bucket, project_id=t.project_id, heading_id=t.heading_id,
-        done_at__isnull=True).order_by("position", "done_at", "due", "-created_at", "id"))
+        done_at__isnull=True).order_by("position", *OPEN_ORDER))
 
 
 def move(user, t, way):
