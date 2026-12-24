@@ -77,6 +77,12 @@ MOOD_LABEL = dict(JOURNAL_MOODS)
 # are free at every tier.
 PAGE = 200
 
+# What an entry's attachments can be filtered by: the PostZ slot names, which is what `items[].type` holds.
+HAS_KINDS = ("image", "audio", "video", "text")
+HAS_LABELS = {"image": "a picture", "audio": "a recording", "video": "a video", "text": "a script"}
+OLDER_NOTE = ("Entries come newest first, %d at a time. Older ones are one press away; nothing is skipped "
+              "and nothing is counted again.") % PAGE
+
 # The QuestZ daily an entry completes. Named here so the composer can quote the
 # reward before anything is written, and imported by questz.py so the number
 # lives in exactly one place.
@@ -612,18 +618,43 @@ class JournalZView(APIView):
         # only looks at the top of the pile is worse than no search.
         tag = (q.get("tag") or "").strip().lstrip("#").lower()
         person = (q.get("person") or "").strip().lstrip("@").lower()
-        if tag or person:
+        # Entries that carry a picture, a recording, a video or a script. Junk is refused for the same reason a
+        # junk shelf is: "entries with a hologram" answered with everything would read as if all of them had one.
+        has = (q.get("has") or "").strip().lower()
+        if has and has not in HAS_KINDS:
+            return Response({"detail": "has must be one of: " + ", ".join(HAS_KINDS) + "."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        # Where to start. Newest first, so 0 is the top and each press of "older" asks for the next page.
+        # A junk offset is refused, not read as 0: it would hand the same page back and a loop would never end.
+        raw_off = q.get("offset")
+        offset = 0
+        if raw_off not in (None, ""):
+            if not str(raw_off).isdigit():
+                return Response({"detail": "offset must be a whole number, 0 or more."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            offset = int(raw_off)
+        # One more than a page is read, only to learn whether there is another page. It is never served.
+        want = offset + PAGE + 1
+        if tag or person or has:
+            seen = 0
             entries = []
             for e in qs.iterator(chunk_size=200):
                 if tag and tag not in (e.tags or []):
                     continue
                 if person and person not in [str(x).lower() for x in (e.people or [])]:
                     continue
+                if has and not any(isinstance(i, dict) and i.get("type") == has for i in (e.items or [])):
+                    continue
+                seen += 1
+                if seen <= offset:
+                    continue
                 entries.append(e)
-                if len(entries) >= PAGE:
+                if len(entries) > PAGE:
                     break
         else:
-            entries = list(qs[:PAGE])
+            entries = list(qs[offset:want])
+        more = len(entries) > PAGE
+        entries = entries[:PAGE]
 
         # Read ONCE for the page, like the coach's price on the PostZ feed: it
         # reads the wallet and every row's share door quotes it.
@@ -643,6 +674,13 @@ class JournalZView(APIView):
             "entries": rows,
             "view": view,
             "count": len(rows),
+            # Paging: `more` says there is an older page, `next_offset` is where it starts. `older_note` is the sentence.
+            "offset": offset,
+            "more": more,
+            "next_offset": offset + len(rows) if more else None,
+            "page_size": PAGE,
+            "older_note": OLDER_NOTE,
+            "has_kinds": [{"key": k, "label": HAS_LABELS[k]} for k in HAS_KINDS],
             "streak": streak_days(request.user),
             "days_kept": mine_all.values("day").distinct().count(),
             "entries_kept": mine_all.count(),

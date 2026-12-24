@@ -5231,3 +5231,21 @@ Corey asked for Free at 300MB. It already was, from `4791cc1`, and the check is 
 - **Search found no note before this.** `matches` read only title, people and kind, so a word typed into a note (or now a place) found nothing even though the sentence on screen said search reads "what the event says". It reads `note` and `location` where the event has them (the other apps' events carry neither and are unchanged). Every typed word must still appear somewhere.
 - Free, no plan number (a field on an event, not a count of things a member makes), spends and earns nothing.
 - Not built, on purpose: a map or directions link, travel time, and a colour per event (decoration, and a closed list of colours is a design decision for Corey).
+
+## JournalZ wave 8: older entries, and entries with a picture, recording, video or script
+
+`journalz.py` (`JournalZView.get`), no migration. The list used to stop at the newest `PAGE` (200) entries and the count above it said the true
+total, so a member with 350 entries saw 200 and no sign of the rest; nothing in the screen could reach the other 150 except the calendar one day at a time.
+
+- **`offset` walks the whole diary, newest first, once each.** The reply carries `offset`, `more`, `next_offset` (None when there is no more) and
+  `page_size`. One extra row is read only to learn whether another page exists and is never served. A junk offset (`-1`, `abc`, `1.5`) is a 400, not
+  read as 0: it would hand back the same page and a loop on "more" would never end. An offset past the end is an empty page, not an error; blank is 0.
+- **`has=image|audio|video|text` filters on the attachment's own `type`** (`HAS_KINDS`, the PostZ slot names), served as `has_kinds` with labels so a screen
+  types none. An entry with several attachments matches any of its kinds. Junk is a 400 for the reason a junk shelf is: "entries with a hologram"
+  answered with everything would read as if all of them had one.
+- **Both are applied BEFORE the page is cut**, in the same scan the tag and person filters already use (the column is JSON, SQLite has no containment
+  operator and production is Postgres). So a rare kind is found from anywhere in the diary and not only in the newest 200, and `offset` pages over
+  the FILTERED list, not the whole diary (`test_journalz_paging` pins both: the only recording is the oldest of twelve).
+- `entries_kept` is the whole diary, unchanged by paging or by a filter, so the screen can say "the newest 200 of 350" only when nothing is narrowing
+  it. Reading writes nothing and charges nothing. Trashed entries are not in any page (`JournalEntry.objects` still fails closed).
+- Not built: a total for a filtered list ("34 matching" would mean scanning everything on every read), filtering by weather, and a photo grid.
