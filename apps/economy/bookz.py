@@ -25,6 +25,7 @@ import zlib
 import requests
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -32,7 +33,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import voicez
-from .bookz_catalog import COVERS, GENRES, SHELVES
+from .bookz_catalog import COVERS, GENRES, SCRIPTURE, SHELVES
 from .bookz_concepts import APPS, CONCEPTS
 from .catalog import PUBLIC_TIERS, TIER_LIMITS, ai_cost, limits_for
 from .deadline import Deadline, Expired
@@ -73,7 +74,7 @@ SHELF = {}
 for _genre, _books in SHELVES:
     for _t, _a, _y in _books:
         SHELF[slug(_t)] = {"key": slug(_t), "title": _t, "author": _a, "year": _y, "genre": _genre,
-                           "cover": COVERS.get(slug(_t))}
+                           "cover": COVERS.get(slug(_t)), "neutral": slug(_t) in SCRIPTURE}
 
 
 # ---- finding a book
@@ -88,7 +89,7 @@ def _clean_doc(d):
     cover = ed.get("cover_i") or d.get("cover_i")
     return {"key": key, "title": title, "author": ", ".join(str(a) for a in (d.get("author_name") or [])[:2])[:200],
             "year": str(d.get("first_publish_year") or "")[:20], "genre": OTHER,
-            "cover": cover if isinstance(cover, int) and cover > 0 else None}
+            "cover": cover if isinstance(cover, int) and cover > 0 else None, "neutral": slug(title) in SCRIPTURE}
 
 
 def search_books(q, limit=12):
@@ -101,7 +102,8 @@ def search_books(q, limit=12):
 
 
 def _found_dict(f):
-    return {"key": f.key, "title": f.title, "author": f.author, "year": f.year, "genre": f.genre, "cover": f.cover}
+    return {"key": f.key, "title": f.title, "author": f.author, "year": f.year, "genre": f.genre, "cover": f.cover,
+            "neutral": slug(f.title) in SCRIPTURE}
 
 
 def book_for(key):
@@ -127,9 +129,14 @@ def find_known(q):
 
 
 # ---- the voice
-def voice_for(user):
+NEUTRAL = "preset:standard"
+
+
+def voice_for(user, book=None):
     """(resolved, cache key, owner). A platform voice's summary is everyone's; a member's own voice is theirs. The key
-    carries a fingerprint of a custom voice, so editing the voice asks for a new wording instead of serving the old one."""
+    carries a fingerprint of a custom voice, so editing the voice asks for a new wording instead of serving the old one. Scripture is always the neutral voice, whatever was picked."""
+    if book and book["neutral"]:
+        return voicez.Resolved("book", "preset", "standard", voicez.PRESET_LABEL["standard"]), NEUTRAL, None
     res = voicez.resolve(user, "book")
     if not res.is_custom:
         return res, f"preset:{res.key}", None
@@ -236,14 +243,16 @@ class BookZView(APIView):
     def get(self, request):
         res, vkey, owner = voice_for(request.user)
         top = max_minutes(request.user)
-        ready = {}
-        for key, m in (BookSummary.objects.filter(voice=vkey, owner=owner, minutes__lte=top)
-                       .order_by("minutes").values_list("book_key", "minutes")):
-            ready.setdefault(key, []).append(m)
+        rows = list(BookSummary.objects.filter(Q(voice=vkey, owner=owner) | Q(voice=NEUTRAL, owner=None), minutes__lte=top)
+                    .order_by("minutes").values_list("book_key", "minutes", "voice"))
         mine = list(BookProgress.objects.filter(user=request.user)[:200])
         found = {f.key: _found_dict(f) for f in FoundBook.objects.filter(
-            key__in={k for k in ready if k not in SHELF} | {p.book_key for p in mine if p.book_key not in SHELF})}
+            key__in={k for k, _, _ in rows if k not in SHELF} | {p.book_key for p in mine if p.book_key not in SHELF})}
         known = {**SHELF, **found}
+        ready = {}
+        for key, m, voice in rows:
+            if voice == (NEUTRAL if known.get(key, {}).get("neutral") else vkey):
+                ready.setdefault(key, []).append(m)
         return Response({
             "genres": GENRES, "books": list(SHELF.values()),
             "concepts": {k: [{"idea": i, "do": do, "tab": t, "app": APPS[t]} for i, do, t in v] for k, v in CONCEPTS.items()},
@@ -309,7 +318,7 @@ class BookSummaryView(APIView):
         book, minutes, bad = self._ask(request, request.query_params)
         if bad:
             return bad
-        res, vkey, owner = voice_for(request.user)
+        res, vkey, owner = voice_for(request.user, book)
         s = BookSummary.objects.filter(book_key=book["key"], minutes=minutes, voice=vkey, owner=owner).first()
         return Response({"book": book, **(summary_dict(s, res.label) if s else {"ready": False, "voice": res.label})})
 
@@ -319,7 +328,7 @@ class BookSummaryView(APIView):
         book, minutes, bad = self._ask(request, request.data or {})
         if bad:
             return bad
-        res, vkey, owner = voice_for(u)
+        res, vkey, owner = voice_for(u, book)
         where = {"book_key": book["key"], "minutes": minutes, "voice": vkey, "owner": owner}
         s = BookSummary.objects.filter(**where).first()
         if s:

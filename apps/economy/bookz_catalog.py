@@ -200,5 +200,15 @@ SHELVES = [
 ]
 GENRES = [g for g, _ in SHELVES]
 
+# Holy books, by title key, as shelved or as search commonly returns them. They are always told in the neutral voice:
+# a character, or a member's own voice, is not put between anybody and their scripture.
+SCRIPTURE = {
+    "the-bible", "bible", "holy-bible", "the-holy-bible", "the-new-testament", "new-testament", "the-old-testament",
+    "old-testament", "the-qur-an", "qur-an", "quran", "the-quran", "the-holy-quran", "the-holy-qur-an", "holy-quran", "holy-qur-an",
+    "koran", "the-koran", "the-bhagavad-gita", "bhagavad-gita", "tao-te-ching", "dao-de-jing", "the-dhammapada", "dhammapada",
+    "the-torah", "torah", "tanakh", "the-talmud", "talmud", "the-upanishads", "upanishads", "the-vedas", "guru-granth-sahib",
+    "the-book-of-mormon", "book-of-mormon",
+}
+
 _FILE = Path(__file__).with_name("bookz_covers.json")
 COVERS = json.loads(_FILE.read_text()) if _FILE.exists() else {}

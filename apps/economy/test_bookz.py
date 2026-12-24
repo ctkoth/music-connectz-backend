@@ -116,6 +116,26 @@ class BookZTests(TestCase):
         _, c = self.member("other")
         self.assertFalse(c.get(URL + "summary/", {"book": "dune", "minutes": 5}).data["ready"])
 
+    def test_scripture_is_always_told_in_the_neutral_voice(self):
+        u, c = self.member("own", "premium")
+        cv = CustomVoice.objects.create(user=u, name="Night Owl", bio="A late radio host.", spec={}, sample="")
+        for who, choice in ((self.c, "preset:lilith"), (c, f"custom:{cv.pk}")):
+            self.assertEqual(who.patch("/api/economy/voicez/", {"surface_voices": {"book": choice}}, format="json").status_code, 200)
+        r, g = self.write(book="the-bible")
+        prompt = g.call_args.args[1]["contents"][0]["parts"][0]["text"]
+        self.assertIn(B.HOUSE["standard"], prompt)
+        self.assertNotIn("Lilith", prompt)
+        self.assertEqual(r.data["voice"], "Standard")
+        # one telling, shared by everybody whatever voice they picked, and another book stays in theirs
+        self.assertEqual(c.get(URL).json()["ready"], {"the-bible": [5]})
+        self.assertTrue(c.get(URL + "summary/", {"book": "the-bible", "minutes": 5}).data["ready"])
+        BookSummary.objects.create(book_key="dune", minutes=5, voice="preset:standard", lines=[])
+        self.assertEqual(self.c.get(URL).json()["ready"], {"the-bible": [5]})
+        # a copy found by search is held to the same rule
+        self.assertTrue(B._clean_doc({**DOC, "title": "The Holy Bible"})["neutral"])
+        self.assertEqual({k for k, b in B.SHELF.items() if b["neutral"]},
+                         {"the-bible", "the-qur-an", "the-bhagavad-gita", "tao-te-ching", "the-dhammapada"})
+
     def test_every_offered_voice_makes_a_prompt(self):
         prefs = voice_prefs_for(self.u)
         for p in B.voicez.SURFACES["book"]["presets"]:
