@@ -87,12 +87,14 @@ class DestinationListTests(TestCase):
     # ---- a SoundCloud post is a player, not a file ----
     SC_EMBED = {"type": "soundcloud", "url": "https://w.soundcloud.com/player/?url=x",
                 "title": "Hook", "sc_id": "1"}
+    # A hand-added player has no SoundCloud id, so nothing can be fetched for it.
+    SC_HAND = {"type": "soundcloud", "url": "https://w.soundcloud.com/player/?url=x", "title": "Hook"}
 
     def test_your_soundcloud_post_opens_the_coach_for_your_own_copy(self):
         """The door is live, and says what it is BEFORE the tap: no audio on the post,
         so the coach opens on the recorder instead of handing over a post id that
         would be refused."""
-        p = self.post_with(embeds=[self.SC_EMBED])
+        p = self.post_with(embeds=[self.SC_HAND])
         for app in COACH_APPS:
             d = find(self.dests(p), app)
             self.assertTrue(d["available"])
@@ -101,6 +103,12 @@ class DestinationListTests(TestCase):
             self.assertIn("never the audio file", d["what"])
             self.assertIn("isn't written on this post", d["what"])
             self.assertEqual(d["cost"]["resource"], "promptz")    # the price is still quoted first
+
+    def test_your_imported_track_can_be_coached_from_soundcloud(self):
+        d = find(self.dests(self.post_with(embeds=[self.SC_EMBED])), "singz")
+        self.assertEqual(d["action"], "coach_soundcloud")
+        self.assertIn("soundcloud_post_id", d["carry"])
+        self.assertEqual(d["cost"]["resource"], "promptz")
 
     def test_somebody_elses_soundcloud_post_stays_shut_with_the_reason(self):
         p = self.post_with(embeds=[self.SC_EMBED], author=self.them)

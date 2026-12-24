@@ -5249,3 +5249,13 @@ total, so a member with 350 entries saw 200 and no sign of the rest; nothing in 
 - `entries_kept` is the whole diary, unchanged by paging or by a filter, so the screen can say "the newest 200 of 350" only when nothing is narrowing
   it. Reading writes nothing and charges nothing. Trashed entries are not in any page (`JournalEntry.objects` still fails closed).
 - Not built: a total for a filtered list ("34 matching" would mean scanning everything on every read), filtering by weather, and a photo grid.
+
+## Coach this track: the one place SoundCloud audio is fetched
+
+`apps/economy/soundcloud_coach.py`. SoundCloud allowed it on soundcloud/api#647 for the member's OWN track, after their
+tap, on their own authorisation, fetched once, never stored, never used for training. Change any of those and the
+permission no longer covers it. The coach view takes `soundcloud_post_id` + `{code, redirect_uri, code_verifier}` and
+then treats the audio as a freshly attached take (same price), with `keep` ignored.
+
+**Never run against SoundCloud.** Tests mock `requests`. Unverified: the `/streams` field names, whether the HLS
+addresses serve this app, and whether Gemini reads the joined AAC segments. Try one real track before telling members.

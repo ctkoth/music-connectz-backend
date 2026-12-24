@@ -491,7 +491,24 @@ def _soundcloud_coach_door(app_key, profile, post, mine, price, dims):
         "gain": {"what": "a scored take with a drill to run next"},
         "cost": price,
     }
-    if mine:
+    # An imported track knows its SoundCloud id, so its author can have it
+    # fetched once with their own authorisation (soundcloud_coach.py).
+    imported = any(isinstance(e, dict) and e.get("type") == "soundcloud" and e.get("sc_id")
+                   for e in (post.embeds or []))
+    if mine and imported:
+        row.update({
+            "action": "coach_soundcloud",
+            "own_copy": False,
+            "carry": {"soundcloud_post_id": post.id},
+            "label": f"Coach this track in {profile['label']}",
+            "radar": False,
+            "what": (f"SoundCloud asks you to allow it once. The {profile['coach']} hears your "
+                     f"track and scores it out of 10 on {dims}. We keep no copy of the audio "
+                     "and no SoundCloud permission. The score is yours; it isn't written "
+                     "on this post." + _take_energy_line(post)),
+            "needs": [],
+        })
+    elif mine:
         row.update({
             "label": f"Coach your copy in {profile['label']}",
             "radar": False,
@@ -511,6 +528,13 @@ def _soundcloud_coach_door(app_key, profile, post, mine, price, dims):
                       "SoundCloud serves a player, never the file"],
         })
     return row
+
+
+def _take_energy_line(post):
+    """The ⚡ a fetched take also uses, said before the tap (never a wall)."""
+    from .vocalcoach import coach_take_energy
+    n = coach_take_energy(post.author)
+    return f" Also uses up to {n} ⚡ if you have it." if n else ""
 
 
 def _owns(post, user):

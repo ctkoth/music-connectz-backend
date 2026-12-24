@@ -1471,6 +1471,18 @@ class SingZCoachView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         post = stored = link = None
         f = request.FILES.get("take")
+        # "Coach this track": the member's own SoundCloud track, fetched once
+        # for this request and then treated as a take they just attached.
+        sc_post = request.data.get("soundcloud_post_id")
+        deadline = None
+        if sc_post not in (None, ""):
+            if reference:
+                return Response({"detail": "Only your own tracks can be fetched from SoundCloud."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            deadline = Deadline(COACH_BUDGET_SECONDS)
+            f, err = self._take_from_soundcloud(request, sc_post, deadline)
+            if err:
+                return err
         if not f and str(request.data.get("link") or "").strip():
             # A reel or video by its address (YouTube, Shorts included). Somebody
             # else's track goes through the reference door, same as a file.
@@ -1606,7 +1618,8 @@ class SingZCoachView(APIView):
                 user=request.user,
                 listeners=listeners_for(post) or listeners_for(
                     post_for_upload(getattr(f, "instance", None), request.user)),
-                deadline=Deadline(COACH_BUDGET_SECONDS),
+                # One budget: a slow SoundCloud fetch is not added on top.
+                deadline=deadline or Deadline(COACH_BUDGET_SECONDS),
                 my_part=(None if whole_song else
                          clean_part(data.get("my_part"), data.get("part_from"), data.get("part_to"))),
                 link_part=(link or {}).get("part"),
@@ -1704,7 +1717,7 @@ class SingZCoachView(APIView):
         # (one that came from a post or a journal entry is already stored there).
         from . import takekeep
         _kept, _kept_note = (takekeep.keep_take(request.user, f)
-                             if takekeep.wants_keep(data.get("keep")) and stored is None and not getattr(f, "instance", None)
+                             if takekeep.wants_keep(data.get("keep")) and deadline is None and stored is None and not getattr(f, "instance", None)
                              else (None, ""))
         _row = takescorez.record(
             request.user, self.app_key, payload,
@@ -1951,6 +1964,30 @@ class SingZCoachView(APIView):
         return Response({**payload, "cost_cents": charged, "reference": True,
                          "exports": [read_door] if read_door else [],
                          "saved": False, "take_score_id": None, "share_url": ""})
+
+    def _take_from_soundcloud(self, request, raw, deadline):
+        """(file, error_response) for the member's own SoundCloud post."""
+        from . import soundcloud_coach
+        from .models import Post, owns_post
+        post = Post.objects.filter(pk=raw).first() if str(raw).isdigit() else None
+        if post is None or not owns_post(post, request.user):
+            return None, Response({"detail": "That isn't one of your posts."},
+                                  status=status.HTTP_404_NOT_FOUND)
+        embed = next((e for e in (post.embeds or []) if isinstance(e, dict)
+                      and e.get("type") == "soundcloud" and e.get("sc_id")), None)
+        if embed is None:
+            return None, Response({"detail": "That post has no imported SoundCloud track."},
+                                  status=status.HTTP_400_BAD_REQUEST)
+        # Refuse what we can BEFORE the single-use authorisation is spent.
+        if not _key():
+            return None, Response({"detail": "The vocal coach isn't configured."},
+                                  status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        try:
+            return soundcloud_coach.fetch_own_track(
+                embed["sc_id"], request.data,
+                max_bytes=cap_for(request.user)[0] * 1024 * 1024, deadline=deadline), None
+        except soundcloud_coach.Refused as exc:
+            return None, Response({"detail": exc.detail}, status=exc.status)
 
     def _take_from_post(self, request):
         """(post, file, content_type, error_response) for a post-sourced take.
