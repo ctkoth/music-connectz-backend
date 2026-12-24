@@ -5274,3 +5274,13 @@ the clock had one target for the whole workout, so a heavy squat and a curl rest
 - **The report compares like with like** (`own_target`): the rest measured on a set was taken after the set BEFORE it, so it answers to that earlier lift. None when no rest was the member's own, or when some rest has nothing to be compared with.
 - Free at every tier, no plan number, moves no record, rating or badge (`MeasuresNothingTests` walks the source for readers). Summary costs one more query; the SessionZ list costs none.
 - Not built: a separate rest for warm-up sets, a rest per routine, timed holds (a plank is still logged as reps).
+
+## JournalZ wave 9: several attachments on an entry, publishing them, and every picture on one page
+
+`journalz_media.py`, `GET journalz/media/?kind=image|video|audio&journal=&offset=` (`test_journalz_media.py`), and `album` / `attachments` on the share quote. No migration: it reads the `items` entries already hold.
+
+- **The plan's attachment number could not be reached.** The composer added one of each kind and the card drew only the first, so extra pictures were kept and never seen. Both ends are fixed in the frontend; the server always allowed it.
+- **An entry with two pictures could not be published**: `create_post` refused it, naming an album tick JournalZ does not have. Sharing sends `is_album` when there are several of a kind (`has_several`), and the quote says so before the press. One of each is still not an album.
+- **The page is one row per attachment**, own live entries only (`JournalEntry.objects`, so the Trash is out), newest day first, 36 at a time, in the entry's own order. Counts are the whole diary's (or the shelf's) whatever kind or page is asked for. Scripts are words, not media.
+- **`missing` is the upload's own mark**, read for the page in one query and only for the member's own uploads; storage is never asked. Junk `kind`, `offset` or `journal` is a 400. Free, writes nothing.
+- Not built: thumbnails (the grid loads the full files, lazily), a map.

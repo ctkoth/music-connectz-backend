@@ -19,6 +19,7 @@ from .journalz import (JournalDetailView, JournalsView, JournalCostView, Journal
                        JournalLookbackView, JournalShareView, JournalZView)
 from .journalz_remind import JournalReminderView
 from .journalz_trash import JournalTrashEntryView, JournalTrashView
+from .journalz_media import JournalMediaView
 from .journalz_insight import JournalOnThisDayView, JournalCalendarView, JournalStatsView, JournalTagsView, JournalWhereView
 from .partcredit import PartCreditCrewView, PartCreditDetailView, PartCreditWorkView, PartCreditsView
 from .journalz_prompts import JournalPromptsView, JournalTemplateDetailView, JournalTemplatesView
@@ -738,6 +739,7 @@ urlpatterns = [
     path("journalz/onthisday/", JournalOnThisDayView.as_view(), name="economy-journalz-onthisday"),
     path("journalz/calendar/", JournalCalendarView.as_view(), name="economy-journalz-calendar"),
     path("journalz/where/", JournalWhereView.as_view(), name="economy-journalz-where"),
+    path("journalz/media/", JournalMediaView.as_view(), name="economy-journalz-media"),
     path("journalz/stats/", JournalStatsView.as_view(), name="economy-journalz-stats"),
     path("journalz/tags/", JournalTagsView.as_view(), name="economy-journalz-tags"),
     path("journalz/prompts/", JournalPromptsView.as_view(), name="economy-journalz-prompts"),
