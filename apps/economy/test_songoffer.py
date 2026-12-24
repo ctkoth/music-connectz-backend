@@ -98,6 +98,31 @@ class OfferTests(Base):
         self.assertIsNone(Membership.objects.get(user=self.me).report_offer_ends)
 
 
+    def answer(self, a):
+        return self.c.post("/api/songz/offer/", {"answer": a}, format="json")
+
+    def test_turning_down_an_upgrade_starts_the_one_clock_and_asking_again_never_moves_it(self):
+        d = self.answer("not_now").json()
+        self.assertTrue(d["now"] < d["offer"]["ends_at"])
+        self.assertEqual(self.answer("not_now").json()["offer"]["ends_at"], d["offer"]["ends_at"])
+        self.assertEqual(self.c.get(self.url).json()["offer"]["ends_at"], d["offer"]["ends_at"])
+        Membership.objects.filter(user=self.me).update(report_offer_ends=timezone.now() - timedelta(minutes=1))
+        self.assertIsNone(self.answer("not_now").json()["offer"])
+
+    def test_turning_down_the_offer_ends_it_for_good_at_the_checkout_too(self):
+        self.answer("not_now")
+        self.assertIsNone(self.answer("no").json()["offer"])
+        self.assertIsNone(self.answer("not_now").json()["offer"])
+        self.assertEqual(self.buy(offer=True)[0].status_code, 409)
+        self.assertNotIn("discounts", self.buy()[1].call_args.kwargs)
+
+    def test_a_no_before_any_offer_and_a_paid_plan_and_a_bad_answer_start_nothing(self):
+        self.answer("no")
+        self.assertEqual(self.answer("maybe").status_code, 400)
+        self.tier("statz")
+        self.assertIsNone(self.answer("not_now").json()["offer"])
+        self.assertIsNone(Membership.objects.get(user=self.me).report_offer_ends)
+
 class KeepTests(Base):
     def test_a_report_opened_on_premium_stays_open_after_the_plan_ends(self):
         other = self.song([])

@@ -1,6 +1,7 @@
 """The report offer: 30% off the first StatZ payment, for 8 hours, once per member (Corey's numbers).
 
-It starts when a Free member first sees a song report with something locked in it, and never starts again: a clock that
+It starts when a Free member first sees a song report with something locked in it, or first turns down an upgrade
+prompt, and never starts again: a clock that
 came back with every song would be a deadline that doesn't end. The end is one stored time, so a reload cannot move it,
 and the checkout reads that same time. A screen that still shows the price after the end gets a 409 and the real price,
 never a quiet full charge.
@@ -66,9 +67,33 @@ def checkout_args(stripe, offer):
     return {"discounts": [{"coupon": COUPON}], "expires_at": int(ends.timestamp())}
 
 
+def decline(user):
+    """The member said no to the offer itself: end it now, for good. It cannot start again (`start` only fills a null)."""
+    from .models import Membership
+    now = timezone.now()
+    Membership.objects.filter(user=user, report_offer_ends__gt=now).update(report_offer_ends=now)
+
+
 class SongOfferView(APIView):
-    """GET /api/songz/offer/ — my live report offer, or null. Reading it never starts one."""
+    """/api/songz/offer/ — my live offer, or null.
+
+    GET never starts one. POST {"answer": "not_now"} is a Free member turning down an upgrade prompt: it starts the same
+    one clock, if it never ran. POST {"answer": "no"} turns the offer itself down and ends it. `now` is the server's
+    clock, so a phone set to the wrong time still counts down to the real end."""
     permission_classes = [IsAuthenticated]
 
+    def _reply(self, user):
+        return Response({"offer": state(user), "now": timezone.now().isoformat()})
+
     def get(self, request):
-        return Response({"offer": state(request.user)})
+        return self._reply(request.user)
+
+    def post(self, request):
+        answer = request.data.get("answer")
+        if answer == "not_now":
+            start(request.user)
+        elif answer == "no":
+            decline(request.user)
+        else:
+            return Response({"detail": "answer must be not_now or no"}, status=400)
+        return self._reply(request.user)
