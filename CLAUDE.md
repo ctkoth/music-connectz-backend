@@ -5190,3 +5190,15 @@ somebody else's work). A members-only one shows a stranger only the sharer's nam
 - **The client never supplies a title.** It sends a key; the server reads the book from the shelf or back from Open Library. Search lists the EDITION that matched, because a work carries its original title ("O Alquimista").
 - **Covers are looked at before they go in.** `tools/bookz_covers.py` suggests ids and writes nothing into the app: picked blind it chose a Spanish SPQR and a Korean/English bilingual Baskervilles. 19 of the 96 are served only through archive.org, which the build box could not reach; those were chosen from their English edition records and not seen.
 - **Not checked:** a real Gemini run (no key here), so how close a real summary lands to its minutes is unmeasured.
+
+## BodieZ wave: RPE on a set — how hard it felt, in the member's own number, and it measures nothing
+
+`BodieZSet.rpe` (migration 0335, additive: a nullable `DecimalField(3, 1)`), `bodiez._clean_rpe`, `RPE_NOTE`, `rpe` on `POST sessions/<id>/sets/`, `PATCH sessions/<id>/sets/<set_id>/ {rpe?, kind?}`,
+past-session create and `PUT .../sets/` through `clean_set_rows` (now a 7-tuple), `rpe` on every set dict, `rpe_steps` + `rpe_note` on `GET bodiez/exercises/`, and `rpe_avg` / `rpe_sets` per session on `GET bodiez/exercises/<id>/progress/`. Strong and Jefit both have it.
+
+- **Declared, optional, 1 to 10 in halves.** Blank is "didn't say"; 0, 10.5, 7.3, a bool or text is a 400 with `RPE_PROBLEM` and nothing is written (a past or edited workout is refused whole, naming the set). Nothing is inferred and nothing is carried over: the logger blanks it after every set and "Repeat last set" does not copy it, because a number carried forward is one the member never gave for that set.
+- **It is read by nothing that measures, and a test walks the source to keep it so** (`test_bodiez_rpe.RpeMeasuresNothingTests`). The substance rule: a number a member can type is not a measurement, so no record, Brolic, plan completion, `vs_last`, goal or badge may read it, and Brolic / records / summary volume are asserted identical at RPE 1, 10 and none. The only reader besides the set writers is `bodiez_lifts.lift_progress`, which AVERAGES it for that lift's own screen.
+- **The average says how many sets it covers** (`rpe_sets`) and is `None`, never 0, when no set in the session gave one. A warm-up's number is left out with the warm-up (lift progress already excludes warm-ups). It is an average of what the member said, labelled as such; it is not a fatigue score or a recovery number.
+- **A set edit that never mentions `rpe` keeps what is stored** (`RPE_UNSET`): an older client re-saving a workout must not wipe every RPE a newer one wrote. Sending `rpe: null` clears it.
+- **Cost: none, and said.** Free at every tier, spends and earns nothing, no plan number (it is a field on a set, not a count of things a member makes).
+- Not built, on purpose: RPE-based load suggestions ("next time try 62.5 kg"), which would be a model of the member's body from a number they typed, and an RPE-weighted volume or readiness score.

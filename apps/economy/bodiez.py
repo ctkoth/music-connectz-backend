@@ -418,6 +418,36 @@ def _clean_kind(raw):
     return raw if raw in SET_KINDS else None
 
 
+# How hard a set felt, in the member's own words (a number). Declared, never inferred, and it measures nothing:
+# a member who types 10 on every set has said so, and no rating, record, badge or plan check reads it.
+RPE_MIN, RPE_MAX = Decimal("1"), Decimal("10")
+RPE_STEP = Decimal("0.5")
+RPE_NOTE = ("RPE is how hard a set felt, 1 to 10 in halves: 10 is nothing left, 8 is about two more reps in the tank. "
+            "It is your own number, optional and private. It changes no record, rating, badge or plan check, and "
+            "nothing is worked out from it except an average shown on that lift's own progress.")
+RPE_UNSET = object()   # the row did not mention rpe at all (an older client): keep what is stored
+
+
+def _clean_rpe(raw):
+    """(True, Decimal|None) for blank or 1-10 in halves; (False, None) for anything else; (True, RPE_UNSET) when absent."""
+    if raw is RPE_UNSET:
+        return True, RPE_UNSET
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return True, None
+    if isinstance(raw, bool):
+        return False, None
+    try:
+        v = Decimal(str(raw).strip())
+    except Exception:
+        return False, None
+    if not v.is_finite() or v < RPE_MIN or v > RPE_MAX or (v % RPE_STEP) != 0:
+        return False, None
+    return True, v
+
+
+RPE_PROBLEM = "RPE must be blank, or 1 to 10 in steps of a half."
+
+
 def working(sets):
     """The sets that measure something: every set but a warm-up."""
     return [x for x in sets if getattr(x, "kind", "") != WARMUP]
@@ -437,6 +467,7 @@ def _set_dict(s):
             "set_number": s.set_number, "reps": s.reps,
             "weight_kg": float(s.weight_kg) if s.weight_kg is not None else None,
             "one_sided": s.one_sided, "kind": s.kind, "position": s.position,
+            "rpe": float(s.rpe) if s.rpe is not None else None,
             "rest_seconds": s.rest_seconds, "created_at": s.created_at.isoformat()}
 
 
@@ -531,6 +562,7 @@ class BodieZExercisesView(APIView):
         return Response({
             "exercises": [{**_exercise_dict(e), **_done(e), "accessible": accessible(e, access)} for e in rows],
             "set_kinds": [{"key": k, "label": v} for k, v in SET_KINDS.items()], "set_kinds_note": SET_KINDS_NOTE,
+            "rpe_note": RPE_NOTE, "rpe_steps": [float(RPE_MIN + RPE_STEP * i) for i in range(int((RPE_MAX - RPE_MIN) / RPE_STEP) + 1)],
             "demo_credit": credit,
             "access": _access_dict(access),
         })
@@ -1636,7 +1668,7 @@ MAX_PAST_DAYS = 365 * 5
 
 
 def clean_set_rows(user, raw):
-    """Untrusted set rows -> ([(id|None, exercise, reps, weight, side, kind)], None)
+    """Untrusted set rows -> ([(id|None, exercise, reps, weight, side, kind, rpe)], None)
     or ([], "the sentence saying which set and why").
 
     The ONE validator for a list of sets typed in rather than logged live —
@@ -1675,9 +1707,12 @@ def clean_set_rows(user, raw):
         kind = _clean_kind(r.get("kind"))
         if kind is None:
             return [], f"Set {i}: kind must be blank, warmup, drop or failure."
+        ok, rpe = _clean_rpe(r["rpe"] if "rpe" in r else RPE_UNSET)
+        if not ok:
+            return [], f"Set {i}: {RPE_PROBLEM}"
         set_id = r.get("id")
         set_id = set_id if isinstance(set_id, int) and not isinstance(set_id, bool) else None
-        clean.append((set_id, exercises[r["exercise_id"]], reps, weight, side, kind))
+        clean.append((set_id, exercises[r["exercise_id"]], reps, weight, side, kind, rpe))
     return clean, None
 
 
@@ -1740,10 +1775,11 @@ class BodieZPastSessionView(APIView):
         BodieZSession.objects.filter(id=sess.id).update(started_at=when)
         sess.refresh_from_db()
         counts = defaultdict(int)
-        for pos, (_id, ex, reps, weight, side, kind) in enumerate(clean, 1):
+        for pos, (_id, ex, reps, weight, side, kind, rpe) in enumerate(clean, 1):
             counts[ex.id] += 1
             BodieZSet.objects.create(session=sess, exercise=ex, set_number=counts[ex.id], position=pos,
-                                     reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side, kind=kind)
+                                     reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side, kind=kind,
+                                     rpe=None if rpe is RPE_UNSET else rpe)
         out = _session_dict(sess)
         out["summary"] = session_summary(sess)
         return Response(out, status=status.HTTP_201_CREATED)
@@ -2095,13 +2131,14 @@ class BodieZSetsView(APIView):
         counts = defaultdict(int)
         with transaction.atomic():
             kept = set()
-            for pos, (set_id, ex, reps, weight, side, kind) in enumerate(clean, 1):
+            for pos, (set_id, ex, reps, weight, side, kind, rpe) in enumerate(clean, 1):
                 counts[ex.id] += 1
                 row = existing.get(set_id)
                 if row is None or set_id in kept:
                     BodieZSet.objects.create(session=sess, exercise=ex, set_number=counts[ex.id], position=pos,
                                              reps=reps, weight_kg=weight, rest_seconds=None, one_sided=side,
-                                             kind=kind, converted_from_lb=True)
+                                             kind=kind, converted_from_lb=True,
+                                             rpe=None if rpe is RPE_UNSET else rpe)
                     continue
                 kept.add(set_id)
                 # A kept set keeps its measured rest — that was real — unless
@@ -2113,8 +2150,10 @@ class BodieZSetsView(APIView):
                     row.rest_seconds = None
                 row.exercise, row.set_number, row.reps, row.position = ex, counts[ex.id], reps, pos
                 row.weight_kg, row.one_sided, row.kind, row.converted_from_lb = weight, side, kind, True
+                if rpe is not RPE_UNSET:        # a row that never mentioned rpe keeps what it had
+                    row.rpe = rpe
                 row.save(update_fields=["exercise", "set_number", "reps", "weight_kg", "one_sided", "kind",
-                                        "rest_seconds", "converted_from_lb", "position"])
+                                        "rest_seconds", "converted_from_lb", "position", "rpe"])
             BodieZSet.objects.filter(id__in=list(existing.keys() - kept)).delete()
             # A lift taken out of the workout takes its superset with it.
             sess.superset_pairs = prune_pairs(sess.superset_pairs, {ex.id for _, ex, *_ in clean})
@@ -2161,6 +2200,9 @@ class BodieZSetsView(APIView):
         kind = _clean_kind(request.data.get("kind"))
         if kind is None:
             return Response({"detail": "kind must be blank, warmup, drop or failure."}, status=status.HTTP_400_BAD_REQUEST)
+        ok, rpe = _clean_rpe(request.data["rpe"] if "rpe" in request.data else None)
+        if not ok:
+            return Response({"detail": RPE_PROBLEM}, status=status.HTTP_400_BAD_REQUEST)
 
         set_number = sess.sets.filter(exercise=exercise).count() + 1
         prev = sess.sets.order_by("-created_at").first()
@@ -2170,7 +2212,7 @@ class BodieZSetsView(APIView):
         last_pos = sess.sets.aggregate(m=Max("position"))["m"] or 0
         s = BodieZSet.objects.create(session=sess, exercise=exercise, set_number=set_number,
                                       position=last_pos + 1 if last_pos else 0,
-                                      reps=reps, weight_kg=weight_kg, rest_seconds=rest, one_sided=side, kind=kind)
+                                      reps=reps, weight_kg=weight_kg, rest_seconds=rest, one_sided=side, kind=kind, rpe=rpe)
         return Response(_set_dict(s), status=status.HTTP_201_CREATED)
 
 
@@ -2185,8 +2227,8 @@ class BodieZSetDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, session_id, set_id):
-        """{kind} — relabel one set of the open session ("that was a warm-up"). Only the label moves: the reps,
-        weight and measured rest stay as logged. A finished session is relabelled through PUT .../sets/."""
+        """{kind?, rpe?} — relabel one set of the open session ("that was a warm-up") or say how hard it felt. Only
+        the label and the RPE move: the reps, weight and measured rest stay as logged. A finished session is relabelled through PUT .../sets/."""
         sess = BodieZSession.objects.filter(id=session_id, user=request.user).first()
         if sess is None:
             return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
@@ -2196,11 +2238,23 @@ class BodieZSetDetailView(APIView):
         row = sess.sets.select_related("exercise").filter(id=set_id).first()
         if row is None:
             return Response({"detail": "That set isn't in this session."}, status=status.HTTP_404_NOT_FOUND)
-        kind = _clean_kind(request.data.get("kind"))
-        if kind is None:
-            return Response({"detail": "kind must be blank, warmup, drop or failure."}, status=status.HTTP_400_BAD_REQUEST)
-        row.kind = kind
-        row.save(update_fields=["kind"])
+        has_kind, has_rpe = "kind" in request.data, "rpe" in request.data
+        if not (has_kind or has_rpe):
+            return Response({"detail": "Send a kind, an rpe, or both."}, status=status.HTTP_400_BAD_REQUEST)
+        fields = []
+        if has_kind:
+            kind = _clean_kind(request.data.get("kind"))
+            if kind is None:
+                return Response({"detail": "kind must be blank, warmup, drop or failure."}, status=status.HTTP_400_BAD_REQUEST)
+            row.kind = kind
+            fields.append("kind")
+        if has_rpe:
+            ok, rpe = _clean_rpe(request.data.get("rpe"))
+            if not ok:
+                return Response({"detail": RPE_PROBLEM}, status=status.HTTP_400_BAD_REQUEST)
+            row.rpe = rpe
+            fields.append("rpe")
+        row.save(update_fields=fields)
         return Response(_set_dict(row))
 
     def delete(self, request, session_id, set_id):

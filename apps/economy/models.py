@@ -7383,6 +7383,9 @@ class BodieZSet(models.Model):
     # everything that MEASURES (records, Brolic, plan completion, progress, last-time weights) and kept in
     # the session's totals; drop and failure are labels and count as working sets.
     kind = models.CharField(max_length=7, blank=True, default="")
+    # How hard the member SAYS the set was, 1-10 in halves (bodiez.RPE_*). Declared, never inferred, and read by
+    # nothing that measures: not records, Brolic, plan completion or any badge (test_bodiez_rpe walks the source).
+    rpe = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
