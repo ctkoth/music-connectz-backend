@@ -59,7 +59,7 @@ class Base(TestCase):
         self.assertEqual(r.status_code, 201, r.data)
         return HouseVoice.objects.get(key="corey")
 
-    def summary(self, book="dune", minutes=5, voice="preset:corey", owner=None):
+    def summary(self, book="dune", minutes=5, voice="preset:corey:s", owner=None):      # slang is what a new member starts with
         return BookSummary.objects.create(book_key=book, minutes=minutes, voice=voice, owner=owner, lines=LINES)
 
     def heard(self, c=None, book="dune", minutes=5):
@@ -205,7 +205,7 @@ class HearingItTests(Base):
 
     def test_each_wording_of_the_corey_voice_is_its_own_reading(self):
         v = self.give()
-        clean, slang = self.summary(), self.summary(voice="preset:corey:s")
+        clean, slang = self.summary(voice="preset:corey"), self.summary()
         self.assertEqual(set(N.waiting(v)), {clean, slang})
         N.keep(slang, v, MP3, META)
         self.assertEqual((N.for_listener(clean)["state"], N.for_listener(slang)["state"]), ("coming", "ready"))
