@@ -5394,3 +5394,5 @@ outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the
 - **A bug report can be marked fixed from the app.** The +200 🍥 bounty was promised on the screen and only this PATCH pays it, and no
   screen called it. `pay_bug_bounty` claims `paid_at` in one statement, so two presses pay once.
 - **A past SentenceZ read opens** (`writecoach/<id>/`, own rows only): the row always kept the words and the read.
+- **LogZ never shows a code name.** Lilith's payouts were written as "Lilith — daily_engage"; `lilith_taskz.PAID_FOR` words every kind (a test fails
+  if one is missing) and `readable_note` words the lines already written.

@@ -498,3 +498,28 @@ class EveryTierEarnsTests(TestCase):
             E.sweep(u)
             self.assertEqual(wallet_for(u).spinaz, 50, tier)
             self.assertGreater(E.state(u)["toward"]["statz"], E.state(u)["toward"]["premium"])
+
+
+class LedgerWordsTests(TestCase):
+    """LogZ showed members "Lilith — daily_engage"."""
+
+    def test_every_payout_is_worded_and_old_lines_are_too(self):
+        import pathlib
+        import re
+        from . import lilith_engage as E
+        from .models import Transaction
+        src = "".join(pathlib.Path(__file__).with_name(n).read_text() for n in ("lilith_taskz.py", "lilith_engage.py"))
+        kinds = set(re.findall(r'_pay\([\w.]+, "(\w+)"', src)) | {"task_xp", E.KIND} | {
+            v for k, v in vars(LilithPayout).items() if k.startswith("KIND_")}
+        self.assertEqual(kinds - set(L.PAID_FOR), set())
+        for q in E.QUESTS:
+            self.assertIn("daily reward: ", L.paid_note(E.KIND, f"eng:{q['key']}:2026-12-25"))
+        u = member("words")
+        L._pay(u, E.KIND, spinaz=50, ref="eng:post:2026-12-25")
+        Transaction.objects.create(user=u, kind="reward", resource="spinaz", amount=50, amount_cents=0, dev_tax_cents=0, note="Lilith — daily_engage")
+        c = APIClient()
+        c.force_authenticate(u)
+        notes = [e["note"] for e in c.get("/api/economy/logz/").data["entries"]]
+        self.assertIn("Lilith — a daily reward", notes)
+        self.assertFalse([n for n in notes if "_" in n], notes)
+        self.assertEqual(L.readable_note("Bought a beat"), "Bought a beat")

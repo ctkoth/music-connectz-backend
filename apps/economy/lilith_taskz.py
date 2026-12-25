@@ -261,6 +261,37 @@ def _paid_today(user, kind):
     return LilithPayout.objects.filter(user=user, kind=kind, created_at__gte=since).count()
 
 
+# What each payout was for, as LogZ says it, so a member never reads a code name.
+PAID_FOR = {
+    "self_task": "a task you finished",
+    "verified_task": "a task she checked off for you",
+    "routine_milestone": "keeping a routine going",
+    "sponsor_graduation": "helping a new member get going",
+    "help_graduated": "helping a new member get going",
+    "daily_engage": "a daily reward",
+    "collab_beginner": "working with a new member",
+    "task_xp": "a task you finished",
+    "health_keep": "keeping a health routine",
+}
+
+
+def paid_note(kind, ref=""):
+    """"Lilith — daily reward: Get a take scored"."""
+    if kind == "daily_engage":
+        from .lilith_engage import QUESTS, _specs
+        key = str(ref).split(":")[1] if str(ref).count(":") >= 2 else ""
+        action = next((q["action"] for q in QUESTS if q["key"] == key), "")
+        if action in _specs():
+            return f"Lilith — daily reward: {_specs()[action]['label']}"
+    return f"Lilith — {PAID_FOR.get(kind, 'a reward')}"
+
+
+def readable_note(note):
+    """A line written before Dec 25, 2026 carries the kind's code name; this is that line in words."""
+    head, _, kind = str(note or "").partition("Lilith — ")
+    return f"Lilith — {PAID_FOR[kind]}" if not head and kind in PAID_FOR else note
+
+
 def _pay(user, kind, *, spinaz=0, energy=0, xp=0, ref=""):
     """Move the resources and write the row. One place, so the ledger cannot
     disagree with the wallet."""
@@ -270,9 +301,9 @@ def _pay(user, kind, *, spinaz=0, energy=0, xp=0, ref=""):
     # counter-example. A reward written today with no way back to what earned
     # it is one more row for that sweep to fix later.
     if spinaz:
-        award_spinaz(user, spinaz, f"Lilith — {kind}", app_key="lilith", target="lilith:logbook")
+        award_spinaz(user, spinaz, paid_note(kind, ref), app_key="lilith", target="lilith:logbook")
     if energy:
-        award_energy(user, energy, f"Lilith — {kind}", app_key="lilith", target="lilith:logbook")
+        award_energy(user, energy, paid_note(kind, ref), app_key="lilith", target="lilith:logbook")
     if xp:
         _award_xp(user, xp)
     return LilithPayout.objects.create(user=user, kind=kind, spinaz=spinaz,

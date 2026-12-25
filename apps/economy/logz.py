@@ -32,6 +32,7 @@ PAGE = 100
 
 
 def _row(t):
+    from .lilith_taskz import readable_note
     resource = t.resource or Transaction.RES_MONEY
     # Money is stored in cents; everything else is already whole units.
     amount = t.amount if t.amount else t.amount_cents
@@ -46,7 +47,7 @@ def _row(t):
         "display": f"{'+' if amount > 0 else ''}{amount / 100:.2f} 💵"
                    if resource == Transaction.RES_MONEY
                    else f"{'+' if amount > 0 else ''}{amount} {RESOURCE_EMOJI.get(resource, '')}",
-        "note": t.note,
+        "note": readable_note(t.note),
         # Where the movement came from, when the writer said. Blank means
         # nobody said — never guessed from the note.
         "app_key": t.app_key,
