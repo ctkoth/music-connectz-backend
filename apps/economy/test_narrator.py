@@ -203,6 +203,20 @@ class HearingItTests(Base):
         self.assertIsNone(N.for_listener(self.summary("1984", voice="custom:3:abc", owner=self.u)))
         self.assertEqual(N.waiting(HouseVoice.objects.get()).count(), 0)
 
+    def test_each_wording_of_the_corey_voice_is_its_own_reading(self):
+        v = self.give()
+        clean, slang = self.summary(), self.summary(voice="preset:corey:s")
+        self.assertEqual(set(N.waiting(v)), {clean, slang})
+        N.keep(slang, v, MP3, META)
+        self.assertEqual((N.for_listener(clean)["state"], N.for_listener(slang)["state"]), ("coming", "ready"))
+        self.assertIsNone(N.read_books("preset:corey", None, 5))          # the shelf promises only the words this member hears
+        self.assertEqual(N.read_books("preset:corey:s", None, 5)["books"], {"dune": [5]})
+
+    def test_emoji_are_never_handed_to_the_reader(self):
+        s = self.summary()
+        s.lines = [{"h": True, "t": "🔥 One"}, {"h": False, "t": "It burns 🌶️, slowly."}]
+        self.assertEqual([x["t"] for x in N.job_for(None, [s], 60)["items"][0]["lines"]], ["One", "It burns, slowly."])
+
     def test_a_longer_reading_than_the_plan_allows_is_not_on_the_shelf(self):
         v = self.give()
         N.keep(self.summary(minutes=15), v, MP3, META)
