@@ -140,6 +140,18 @@ FEATURES = [
         "polly": "🎛️ The effects can wiggle all by themselves now! Maybe draw some little steps and see what happens? And Trump Toupee "
                  "can play your own clips when you press a pad. It's free. 🐻‍❄️",
     }},
+    {"key": "videoz_kept", "tab": "videoz", "live": _at(2027, 1, 1), "lines": {
+        "standard": "🎬 VideoZ keeps your videos on your device now, so closing the tab loses nothing. New too: a visualizer that moves "
+                    "with your sound, voice-over, and crop. Free.",
+        "corey": "🎬 No more losing an edit because the tab closed. VideoZ holds onto your work now, and it can make a visualizer that "
+                 "moves with your track, so a song never needs to wait on a video. Free. 🔥",
+        "lilith": "Losing something you were making hurts more than people admit. VideoZ keeps your videos now, even if the tab closes. "
+                  "It can also turn a song into something that moves. It's free. 🌙",
+        "leemy": "🎬 VideoZ: your videos stay on this device after you close the tab. Press Visualizer and the bars follow the sound. "
+                 "Press Record and talk over it. Crop is in the panel. Free. 🐒",
+        "polly": "🎬 VideoZ remembers what you were making now, even if you close it! And it can draw wiggly bars that dance to your "
+                 "song. Maybe try the ring one? It's free. 🐻‍❄️",
+    }},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
