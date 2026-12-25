@@ -90,8 +90,10 @@ class MineTests(TestCase):
         self.c.get(URL)                 # the first visit makes the member's own rows
         with CaptureQueriesContext(connection) as few:
             self.c.get(URL)
+        cost = len(few)                 # now: later requests clear the log
+        self.assertGreater(cost, 3)
         for i in range(5):
             BreathTest.objects.create(user=self.u, kind="note", seconds=i + 1, wobble=1)
             self.send("patterns/", OWN)
-        with self.assertNumQueries(len(few)):
+        with self.assertNumQueries(cost):
             self.c.get(URL)
