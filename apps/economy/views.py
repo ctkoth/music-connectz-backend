@@ -992,11 +992,18 @@ class WalletView(APIView):
 
 
 class AddFundsView(APIView):
-    """Add funds — developer tax enforced server-side; net credited to wallet."""
+    """Put money in your own wallet with no payment behind it: OWNER ONLY, for testing.
+
+    It was open to every signed-in member from the first version until December 2026, and the balance it raised is one
+    `payouts.py` sends to a bank. Everybody else adds money by paying: `checkout/stripe/` or `checkout/paypal/`.
+    `owner_purchases.unpaid_funds` lists anybody whose wallet was credited with more than they paid.
+    """
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if not is_owner(request.user):
+            return Response({"detail": "Money is added by card or PayPal. Nothing was added."}, status=status.HTTP_403_FORBIDDEN)
         try:
             amount_cents = int(request.data.get("amount_cents"))
         except (TypeError, ValueError):

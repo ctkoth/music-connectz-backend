@@ -192,12 +192,15 @@ class FoundingView(APIView):
 
 
 class FoundingClaimView(APIView):
-    """Dev/preview: grant the current user founding lifetime StatZ without money.
-    Real purchases come through the Stripe founding checkout + webhook."""
+    """Founding lifetime StatZ with no payment: OWNER ONLY, for testing. It was open to any signed-in member until December
+    2026. Real purchases come through the founding checkout and its webhook."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        from .views import is_owner
+        if not is_owner(request.user):
+            return Response({"detail": "A founding seat is bought in MembershipZ."}, status=status.HTTP_403_FORBIDDEN)
         m = grant_lifetime(request.user)
         if m is None:
             return Response({"detail": "Founding offer is sold out.", **founding_status()}, status=status.HTTP_409_CONFLICT)

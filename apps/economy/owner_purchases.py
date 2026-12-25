@@ -60,6 +60,21 @@ def collect(since):
     return items, cut
 
 
+def unpaid_funds():
+    """[{username, cents}]: wallets credited with more than their owner's completed payments, biggest first.
+
+    `wallet/add/` credited any amount for nothing, to anybody signed in, until December 2026. A payment writes both an "Add
+    funds" line and a completed PaymentIntent for the same net amount, so what the lines hold beyond that was never paid.
+    Worked out from the two tables, never from the line's note, which the caller could type.
+    """
+    from django.db.models import Sum
+    added = dict(Transaction.objects.filter(kind=Transaction.KIND_ADD).values_list("user_id").annotate(n=Sum("amount_cents")))
+    paid = dict(PaymentIntent.objects.filter(status=PaymentIntent.STATUS_COMPLETED).values_list("user_id").annotate(n=Sum("net_cents")))
+    over = {u: n - (paid.get(u) or 0) for u, n in added.items() if (n or 0) > (paid.get(u) or 0)}
+    names = dict(get_user_model().objects.filter(pk__in=over).values_list("pk", "username"))
+    return sorted(({"username": names[u], "cents": c} for u, c in over.items() if u in names), key=lambda r: -r["cents"])
+
+
 class OwnerPurchasesView(APIView):
     """GET owner/purchases/?days=30|90|0"""
     permission_classes = [IsAuthenticated]
@@ -81,4 +96,4 @@ class OwnerPurchasesView(APIView):
             members.append({"username": u.username, "tier": tier_of(u), "count": len(mine),
                             "items": [{**i, "at": i["at"].isoformat()} for i in mine]})
         members.sort(key=lambda m: (-m["count"], m["username"].lower()))
-        return Response({"days": days, "members": members, "cut": cut, "note": NOTE})
+        return Response({"days": days, "members": members, "cut": cut, "note": NOTE, "unpaid": unpaid_funds()})
