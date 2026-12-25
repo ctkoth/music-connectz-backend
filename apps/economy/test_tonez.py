@@ -301,3 +301,39 @@ class BlendAmountTests(TestCase):
         self.assertNotIn("amount", out[1])
         self.assertEqual(out[2]["amount"], 0)
         self.assertNotIn("amount", out[3])
+
+
+class WhatAnEffectHoldsTests(TestCase):
+    """A saved tone used to keep a split's name and lose everything in it."""
+
+    def test_chains_patches_formulas_and_modulators_are_kept(self):
+        verb = {"type": "reverb", "params": {"decay": 2, "mix": 40}}
+        lfo = {"id": "m1", "p": "freq", "shape": "sine", "beats": 4, "depth": 10, "oct": True}
+        steps = {"id": "m2", "p": "@m1", "kind": "steps", "beats": .25, "steps": [100, 0, "x", -50], "depth": 100, "glide": True, "junk": {"a": 1}}
+        inner = {"type": "split", "way": "bands", "params": {"low": 180}, "chains": [[], [verb]]}
+        chain = clean_chain([
+            {"type": "split", "params": {"levelA": -3, "panB": 40, "nope": 1}, "chains": [[inner], [verb, {"type": "vst"}]], "strip": [{"mute": True, "sends": {"b1": 4}}, "junk"]},
+            {"type": "grid", "params": {"level": 0}, "patch": [{"id": "a", "type": "filter", "params": {"freq": 500}, "from": "in", "out": True}, {"id": "b", "type": "split"}]},
+            {"type": "formula", "params": {"a": .5}, "expr": "sin(x*3)"},
+            {"type": "filter", "params": {"freq": 900}, "mods": [lfo, steps, {"depth": 4}]},
+            {"type": "prodelay", "params": {"pingpong": 100, "wobble": 30}},
+        ])
+        self.assertEqual([c["type"] for c in chain], ["split", "grid", "formula", "filter", "prodelay"])
+        self.assertEqual(chain[0]["chains"][0][0]["way"], "bands")
+        self.assertEqual(chain[0]["chains"][0][0]["chains"][1][0]["params"], {"decay": 2.0, "mix": 40.0})
+        self.assertEqual(chain[0]["params"], {"levelA": -3.0, "panB": 40.0})
+        self.assertEqual(chain[0]["strip"], [{"mute": True}, {}])
+        self.assertEqual(len(chain[0]["chains"][1]), 1)
+        self.assertEqual(chain[1]["patch"], [{"type": "filter", "on": True, "params": {"freq": 500.0}, "id": "a", "from": "in", "out": True}])
+        self.assertEqual(chain[2]["expr"], "sin(x*3)")
+        self.assertEqual(chain[3]["mods"][1]["steps"], [100.0, 0.0, -50.0])
+        self.assertEqual([m["p"] for m in chain[3]["mods"]], ["freq", "@m1"])
+        self.assertNotIn("junk", chain[3]["mods"][1])
+        self.assertEqual(chain[4]["params"], {"pingpong": 100.0, "wobble": 30.0})
+
+    def test_a_preset_cannot_be_nested_without_end(self):
+        deep = {"type": "gain", "params": {"db": 1}}
+        for _ in range(12):
+            deep = {"type": "split", "chains": [[deep] * 8] * 4}
+        count = lambda c: sum(1 + sum(count(x) for x in i.get("chains", [])) for i in c)
+        self.assertLessEqual(count(clean_chain([deep] * 8)), 64)
