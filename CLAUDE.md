@@ -58,6 +58,23 @@ cleared.
 
 ---
 
+## The plan numbers as they are now (Dec 25, 2026) — a number quoted lower down is what it was when that section was written
+
+Corey raised the ladders in December. **Read the constant, or `/api/economy/ladders/`, before quoting any of these.** Most
+sections below still say "Free 3, Premium 6, StatZ 12"; the RULES in them stand, the figures are history.
+
+- **6 / 12 / 24**: journals, journal templates, note folders, note links, note versions, Parcel templates and groups, budget
+  goals, category rules, breath patterns, widgets open, embeds a post, custom groups.
+- **6 / 12 / unlimited**: DAW tracks and ImageZ layers (`imagez_layers`), fonts, PaneZ opens, BodieZ on screen and auto-trim, Pro
+  Tools edits, pitch changes, duplicate scans.
+- **Still 3 / 6 / 12**: daily free prompts, releases a month, FaceZ faces, saved tones, characters, Sonday boards, fields and forms,
+  Lilith routines and what follows them (repeating tasks, reminders, projects, areas).
+- **Their own**: dock 5 / 10 / 20, EQ bands 5 / 10 / unlimited, glow colours 5 / 8 / unlimited, album songs 12 / 16 / unlimited, anime
+  shots 3 / 6 / unlimited, BookZ minutes 5 / 10 / 15, characters in a post 1,000 / 3,000 / unlimited, one upload 300 MB / 1 GB / 10 GB, storage
+  2 / 10 / 100 GB.
+
+---
+
 ## Substance before the game layer (Corey's third rule)
 
 **Every skill, score and rating must measure the real thing.** The game layer —
@@ -5367,3 +5384,13 @@ outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the
 
 **`wallet/add/` and `founding/claim/` gave money and founding seats to anybody signed in**, with no payment, from the first version until December 2026, and `payouts.py` sends a balance to a bank. Both are owner-only (`test_no_free_money`). `owner_purchases.unpaid_funds` lists wallets credited with more than their owner paid. **A testing door is owner-only from the day it is written.** Adding money by card (`checkout/stripe/`) now also grants the plan's ⚡, which every screen promised and only the automatic top-up did, and lands back on the screen you left (`back`, a plain tab name).
 
+## Loose ends closed on Dec 25, 2026
+
+- **On this day is free, once.** `journalz/lookback/` sold as Premium what `journalz/onthisday/` gave everybody. The feature row is gone, so
+  the plan table no longer lists it, and so is `pick_unlimited`, which described dock pins that stopped working that way.
+- **The owner can take unpaid wallet money back** (`owner_purchases.take_back`, POST `owner/purchases/`): never more than was unpaid, never
+  more than the wallet holds, refused if the figure the owner saw has moved, and the member is told. The line is a MINUS on
+  `KIND_ADD`, which is what makes the list shrink by exactly that much. **A real refund must not use it.**
+- **A bug report can be marked fixed from the app.** The +200 🍥 bounty was promised on the screen and only this PATCH pays it, and no
+  screen called it. `pay_bug_bounty` claims `paid_at` in one statement, so two presses pay once.
+- **A past SentenceZ read opens** (`writecoach/<id>/`, own rows only): the row always kept the words and the read.

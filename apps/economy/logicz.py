@@ -269,7 +269,7 @@ LOGICZ_TABS = [
              "on a private entry that tells nobody anything.",
      "apps": [
          _app("Entries", "📝", "A day, written down — mood, weather, tags, a place.", True),
-         _app("On This Day", "🕰️", "The same date in every year you've kept. Premium.", True),
+         _app("On This Day", "🕰️", "The same date in every year you've kept. Free.", True),
          _app("Export", "📦", "The whole journal as one file. Premium.", True),
          _app("Publish", "🪧", "Turn an entry into a PostZ — the one thing here that "
                                "tells anybody anything.", True),

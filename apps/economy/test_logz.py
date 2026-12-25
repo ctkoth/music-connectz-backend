@@ -152,11 +152,11 @@ class FeatureGateTests(TestCase):
         # genuinely is gated — otherwise unlocking a feature quietly deletes
         # the only coverage of how every other gate speaks.
         self._tier(TIER_FREE)
-        resp = self.client.get("/api/economy/journalz/lookback/")
+        resp = self.client.get("/api/economy/journalz/export/")
         self.assertEqual(resp.status_code, 403, resp.content)
         self.assertEqual(resp.data["required_tier"], TIER_PREMIUM)
-        self.assertEqual(resp.data["feature"], "journalz_lookback")
-        self.assertIn("On This Day", resp.data["detail"])
+        self.assertEqual(resp.data["feature"], "journalz_export")
+        self.assertIn("Journal export", resp.data["detail"])
         self.assertIn("Premium", resp.data["detail"])
         self.assertTrue(resp.data["blurb"], "a gate must say what it unlocks, not just 'upgrade'")
 

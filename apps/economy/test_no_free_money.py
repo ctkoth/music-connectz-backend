@@ -40,6 +40,64 @@ class NoFreeMoneyTests(APITestCase):
         self.assertEqual(self.client.post("/api/economy/wallet/add/", {"amount_cents": 100}, format="json").status_code, 200)
 
 
+class TakingItBackTests(APITestCase):
+    URL = "/api/economy/owner/purchases/"
+
+    def setUp(self):
+        self.ann = User.objects.create_user("ann", password="pw12345!")
+        self.boss = User.objects.create_superuser("boss", password="pw12345!")
+        _, net = credit_funds(self.ann, 5000)
+        PaymentIntent.objects.create(user=self.ann, provider="stripe", provider_ref="cs_1", amount_cents=5000, net_cents=net, status="completed")
+        _, self.fake = credit_funds(self.ann, 90000)
+        self.paid = net
+        self.client.force_authenticate(user=self.boss)
+
+    def take(self, cents, who="ann"):
+        return self.client.post(self.URL, {"take_back": who, "cents": cents}, format="json")
+
+    def test_only_what_was_never_paid_leaves_and_the_member_is_told(self):
+        row = self.client.get(self.URL).data["unpaid"][0]
+        self.assertEqual((row["cents"], row["removable"]), (self.fake, self.fake))
+        r = self.take(self.fake)
+        self.assertEqual((r.status_code, r.data["unpaid"]), (200, []))
+        self.assertEqual(wallet_for(self.ann).money_cents, self.paid)
+        self.assertIn("without a payment", self.ann.notifications.first().text)
+        self.client.force_authenticate(user=self.ann)
+        self.assertIn("never paid in", str(self.client.get("/api/economy/logz/").data["entries"][0]))
+
+    def test_pressing_twice_takes_it_once(self):
+        self.take(self.fake)
+        self.assertEqual(self.take(self.fake).status_code, 409)
+        self.assertEqual(wallet_for(self.ann).money_cents, self.paid)
+
+    def test_never_below_zero_and_never_a_figure_that_moved(self):
+        w = wallet_for(self.ann)
+        w.money_cents = 700
+        w.save()
+        self.assertEqual(self.take(self.fake).status_code, 409)              # what the screen showed before the wallet moved
+        self.assertEqual(wallet_for(self.ann).money_cents, 700)
+        self.assertEqual(self.take(700).status_code, 200)
+        self.assertEqual(wallet_for(self.ann).money_cents, 0)
+        left = self.client.get(self.URL).data["unpaid"][0]
+        self.assertEqual((left["cents"], left["removable"]), (self.fake - 700, 0))
+
+    def test_a_wallet_that_was_paid_for_cannot_be_touched(self):
+        bob = User.objects.create_user("bob")
+        _, net = credit_funds(bob, 2000)
+        PaymentIntent.objects.create(user=bob, provider="stripe", provider_ref="cs_2", amount_cents=2000, net_cents=net, status="completed")
+        self.assertEqual(self.take(net, "bob").status_code, 409)
+        self.assertEqual(wallet_for(bob).money_cents, net)
+
+    def test_members_cannot(self):
+        self.client.force_authenticate(user=self.ann)
+        self.assertEqual(self.take(100).status_code, 403)
+        self.assertEqual(self.take(True).status_code, 403)
+
+    def test_junk_amounts(self):
+        for bad in (0, -5, "100", 1.5, None, True):
+            self.assertEqual(self.take(bad).status_code, 400, bad)
+
+
 class AddingMoneyTests(APITestCase):
     def setUp(self):
         self.ann = User.objects.create_user("ann", password="pw12345!")

@@ -43,6 +43,11 @@ class WriteCoachTests(TestCase):
         self.assertEqual(WriteScore.objects.get().scores["punchlines"], 4)
         self.assertEqual(r.data["xp_awarded"], 25)
         self.assertEqual(len(self.c.get("/api/economy/writecoach/").data["history"]), 1)
+        one = self.c.get(f"/api/economy/writecoach/{r.data['id']}/")
+        self.assertEqual((one.data["text"], len(one.data["dimensions"])), ("my bars\nmore bars", 5))
+        other = APIClient()
+        other.force_authenticate(User.objects.create_user("nosy", "n@e.com", "pw12345678"))
+        self.assertEqual(other.get(f"/api/economy/writecoach/{r.data['id']}/").status_code, 404)
 
     @patch("apps.economy.writecoach._key", return_value="k")
     @patch("apps.economy.gemini.requests.post", return_value=reply(score=None))

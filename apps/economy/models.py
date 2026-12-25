@@ -2641,11 +2641,15 @@ def pay_bug_bounty(bug, by=None):
     """
     if bug.paid_at or bug.status != BugReport.STATUS_SQUASHED:
         return False
+    # Claimed in one statement before anything is paid, so two presses at once pay once.
+    now = timezone.now()
+    if not BugReport.objects.filter(pk=bug.pk, paid_at__isnull=True).update(paid_at=now, updated_at=now):
+        bug.refresh_from_db(fields=["paid_at"])
+        return False
+    bug.paid_at = now
     award_spinaz(bug.reporter, BUG_BOUNTY_SPINAZ,
                  note=f"BugZ bounty: {bug.title}"[:200], app_key="bugz")
     grant_badge(bug.reporter, "bug_hunter", by=by)
-    bug.paid_at = timezone.now()
-    bug.save(update_fields=["paid_at", "updated_at"])
     notify(bug.reporter, "bugz",
            f"🐞 Squashed — {bug.title[:80]}. +{BUG_BOUNTY_SPINAZ} 🍥 and the Bug Hunter badge.",
            actor=by)

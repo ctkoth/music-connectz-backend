@@ -1039,29 +1039,16 @@ class JournalShareView(APIView):
 
 
 class JournalLookbackView(APIView):
-    """GET /api/economy/journalz/lookback/ — this date, in every year you kept it.
+    """GET /api/economy/journalz/lookback/ — this date, in every other year you kept it, as whole entries.
 
-    Premium, through the standard gate: `can_use` decides, `gate_detail` writes
-    the refusal, and the client renders the lock from `/features/` rather than
-    keeping its own copy of the rule.
-
-    Gated rather than free because of what it is: it only exists for a member
-    who already has years of entries, which means it is a reason to stay rather
-    than a toll on starting. The diary itself is free, and a paywall on writing
-    something down is one this app is not going to have.
+    Free, like `journalz/onthisday/`. This one was Premium while that one, which shows the same entries, was not, so a
+    member was being sold something already on the screen for nothing. The screen uses `onthisday/`; this stays for a
+    page that was open before the change.
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        tier = membership_for(request.user).tier
-        if not can_use(tier, "journalz_lookback"):
-            return Response({**gate_detail("journalz_lookback"),
-                             # A gate that only says no is a dead end. Say what is
-                             # behind it, so the upgrade is a decision and not a
-                             # guess.
-                             "preview": self._preview(request.user)},
-                            status=status.HTTP_403_FORBIDDEN)
         day = parse_day(request.query_params.get("day") or str(timezone.localdate()))
         rows = [e for e in JournalEntry.objects.filter(
             author=request.user, day__month=day.month, day__day=day.day)
@@ -1073,21 +1060,6 @@ class JournalLookbackView(APIView):
                                  mentions=told.get(e.id, 0)) for e in rows],
             "count": len(rows),
         })
-
-    @staticmethod
-    def _preview(user):
-        """How many entries are waiting behind the gate, without showing one.
-        A count is honest and a teaser is not — this says what upgrading opens
-        for THIS member, which for a member with no history is nothing, and it
-        says that too."""
-        today = timezone.localdate()
-        n = JournalEntry.objects.filter(author=user, day__month=today.month,
-                                        day__day=today.day).exclude(day=today).count()
-        return {"entries_on_this_date": n,
-                "what": (f"You have {n} entr{'y' if n == 1 else 'ies'} written on this "
-                         "date in other years." if n else
-                         "Nothing on this date in another year yet — this one grows "
-                         "as you keep it.")}
 
 
 class JournalExportView(APIView):

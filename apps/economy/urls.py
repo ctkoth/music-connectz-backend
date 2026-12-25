@@ -39,7 +39,7 @@ from .publicz import PublicBrowseView, PublicPostView, PublicProfileView
 from .gallery import GalleryView
 from .genredetect import GenreDetectView
 from .aienergy import AiEnergyView
-from .writecoach import WriteCoachView
+from .writecoach import WriteCoachView, WriteScoreView
 from .ghostboard import GhostBoardView, GhostRankView
 from .characterz import CharacterDetailView, CharactersView
 from .mangaz import MangaPageView, MangaPagesView, MangaPanelDrawView
@@ -705,6 +705,7 @@ urlpatterns = [
     path("ai/energy/", AiEnergyView.as_view(), name="economy-ai-energy"),
     path("ghostboard/", GhostBoardView.as_view(), name="economy-ghostboard"),
     path("writecoach/<int:pk>/rank/", GhostRankView.as_view(), name="economy-writecoach-rank"),
+    path("writecoach/<int:pk>/", WriteScoreView.as_view(), name="economy-writecoach-read"),
     path("writecoach/", WriteCoachView.as_view(), name="economy-writecoach"),
     path("characterz/", CharactersView.as_view(), name="economy-characterz"),
     path("characterz/<int:pk>/", CharacterDetailView.as_view(), name="economy-character"),
@@ -744,7 +745,7 @@ urlpatterns = [
     # quotes what it costs and who it tells before it does either.
     path("journalz/", JournalZView.as_view(), name="economy-journalz"),
     path("journalz/cost/", JournalCostView.as_view(), name="economy-journalz-cost"),
-    # On This Day and the formatted export — Premium, through the standard gate.
+    # On This Day (free) and the formatted export (Premium, through the standard gate).
     path("journalz/lookback/", JournalLookbackView.as_view(), name="economy-journalz-lookback"),
     path("journalz/export/", JournalExportView.as_view(), name="economy-journalz-export"),
     path("journalz/journals/", JournalsView.as_view(), name="economy-journalz-journals"),

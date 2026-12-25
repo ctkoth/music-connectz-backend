@@ -295,16 +295,15 @@ class SearchLooksAtTheWholePileTests(Base):
 
 class TheGatesTests(Base):
 
-    def test_lookback_is_premium_and_the_refusal_says_what_is_behind_it(self):
-        r = self.c.get(f"{LIST}lookback/")
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.data["required_tier"], "premium")
-        self.assertIn("entries_on_this_date", r.data["preview"])
-        self.premium()
-        self.assertEqual(self.c.get(f"{LIST}lookback/").status_code, 200)
+    def test_on_this_day_is_free_through_both_doors(self):
+        """One was sold as Premium while the other gave the same entries away."""
+        today = timezone.localdate()
+        old = JournalEntry.objects.create(author=self.me, body="then", day=today.replace(year=today.year - 4))
+        a, b = self.c.get(f"{LIST}lookback/"), self.c.get(f"{LIST}onthisday/")
+        self.assertEqual([e["id"] for e in a.data["years"]], [old.id])
+        self.assertEqual([e["id"] for e in b.data["entries"]], [old.id])
 
     def test_lookback_shows_the_same_date_in_other_years_and_not_today(self):
-        self.premium()
         today = timezone.localdate()
         JournalEntry.objects.create(author=self.me, day=today, body="now")
         old = JournalEntry.objects.create(author=self.me, body="then",
