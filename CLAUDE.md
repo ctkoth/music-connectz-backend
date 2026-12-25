@@ -5345,3 +5345,9 @@ the voice in a recording Corey gave, for the Corey voice.
 `PARAMS` had never been told about four effects (split, Grid, formula, ducker) or four of Pro delay's controls, so a tone that used one came back from the
 account without it, silently. `clean_chain` keeps nested chains, their switches and the modulators on any of them, bounded (`MAX_NESTED` 64). **A new
 effect or setting in the frontend's `plugins.js` needs its name in `PARAMS`**; `test_tonez` and the frontend's `tonePresets.test.mjs` hold a side each.
+
+## BreathZ, the member's own part (`breathz_mine.py`, migration 0342)
+
+Own patterns (`breath_patterns` on the rung, a LadderZ row; 15 XP inside the same five a day), measured breaths (`BreathTest`), sessions by the member's
+own day, and a daily nudge (`send_breath_reminders`, hourly). **A breath test is a number the member's own device reports, so it pays nothing and nothing
+outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the files. Every write answers with the whole screen (`breathz.state`).

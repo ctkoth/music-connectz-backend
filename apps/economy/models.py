@@ -10231,3 +10231,40 @@ class BookProgress(models.Model):
     class Meta:
         ordering = ("-updated_at",)
         constraints = [models.UniqueConstraint(fields=["user", "book_key"], name="book_progress_unique")]
+
+
+class BreathPattern(models.Model):
+    """BreathZ: a breathing pattern of the member's own, in whole seconds."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="breath_patterns")
+    name = models.CharField(max_length=30)
+    breathe_in = models.PositiveSmallIntegerField()
+    hold = models.PositiveSmallIntegerField(default=0)
+    breathe_out = models.PositiveSmallIntegerField()
+    rest = models.PositiveSmallIntegerField(default=0)
+    rounds = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ("id",)
+
+
+class BreathTest(models.Model):
+    """BreathZ: how long one note or one hiss lasted, as this member's own device measured it. Private, and read by nothing but BreathZ."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="breath_tests")
+    kind = models.CharField(max_length=4)
+    seconds = models.DecimalField(max_digits=4, decimal_places=1)
+    wobble = models.DecimalField(max_digits=3, decimal_places=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class BreathReminder(models.Model):
+    """BreathZ: one optional daily nudge, at an hour of the member's own day. It only tells."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="breath_reminder")
+    on = models.BooleanField(default=False)
+    hour = models.PositiveSmallIntegerField(default=18)
+    told_for = models.DateField(null=True, blank=True)

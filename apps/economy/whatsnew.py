@@ -152,6 +152,18 @@ FEATURES = [
         "polly": "🎬 VideoZ remembers what you were making now, even if you close it! And it can draw wiggly bars that dance to your "
                  "song. Maybe try the ring one? It's free. 🐻‍❄️",
     }},
+    {"key": "breathz_test", "tab": "breathz", "live": _at(2027, 1, 2), "lines": {
+        "standard": "🫁 New in BreathZ: follow a pattern with your eyes closed, make patterns of your own, and time how long one breath "
+                    "lasts. Free.",
+        "corey": "🫁 The bar you keep running out of air on isn't talent, it's lungs. BreathZ times your longest breath now, so you can watch "
+                 "it grow. Free. 🔥",
+        "lilith": "Sometimes the kindest thing is to close your eyes and be led. BreathZ has a soft sound to breathe with now, and it can "
+                  "tell you how long your breath really lasts. It's free. 🌙",
+        "leemy": "🫁 BreathZ: press Start and hold a note. It times it and says how steady it was. There's a sound to follow, and you can "
+                 "build your own pattern. Free. 🐒",
+        "polly": "🫁 BreathZ hums along with you now, so you can shut your eyes! And maybe see how long you can hold one note? I like making "
+                 "my own patterns. It's free. 🐻‍❄️",
+    }},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
