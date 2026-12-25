@@ -5320,8 +5320,8 @@ the voice in a recording Corey gave, for the Corey voice.
   decision (consent recorded by the person whose voice it is). It is said to be AI wherever it can be heard (`NOTE`).
 - **A summary is read once and kept.** Listening stays free. Until a reading exists, and for every other voice, the device reads it as before; a
   reading that can't be made is never promised (`for_listener` answers `coming` only when it can come).
-- **The engine is Chatterbox Turbo** (MIT, exact revisions pinned), chosen by measurement against Qwen3-TTS and its own larger sibling: closest to Corey on
-  two independent judges, the quickest, and it marks its sound as made. Two other good ones were left out because their files sit behind terms
+- **The engine is Chatterbox Turbo** (MIT, exact revisions pinned), chosen by measurement against Qwen3-TTS and its own larger sibling: with the clip in use it is
+  closest to Corey on two independent judges, it is the quickest, and it marks its sound as made. Two other good ones were left out because their files sit behind terms
   somebody has to accept.
 - **The clip decides more than the engine does.** The clip that sounded most like Corey made a voice that blurred small words (9 of 99 wrong); a calmer
   one was clear and less like Corey. The engine learns pace and clearness from one place and sound from another, so the clip holds both, joined by a

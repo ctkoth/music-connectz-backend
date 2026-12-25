@@ -117,6 +117,17 @@ FEATURES = [
                  "bars are loose. Free. 🐒",
         "polly": "🥁 You can rap over a beat in RapZ now, and it shows little dots for where your words landed. If you don't have words "
                  "yet, it can give you some to play with. It's free. ❄️"}},
+    {"key": "songz_songmap", "tab": "songz", "live": _at(2026, 12, 30), "lines": {
+        "standard": "🗺️ New in SongZ: Song map. Open a finished song to see which part comes back and when, cut the clip to post, and "
+                    "hear the song opened another way. Free.",
+        "corey": "🗺️ Your song has a part people wait for. Song map in SongZ shows you where it is and how long you make them wait, "
+                 "then cuts the clip for you. See it before they do. Free. 🔥",
+        "lilith": "It's hard to hear your own song the way a stranger does. Song map in SongZ shows you its shape: what returns, when, "
+                  "and what they'd hear first. It's free, and it stays on your device. 🌙",
+        "leemy": "🗺️ SongZ: Song map. Open a song. It marks every part on a line, stars the one that comes back, and cuts a clip on "
+                 "the bar so it loops clean. Free. 🐒",
+        "polly": "🗺️ SongZ can draw a little map of your song now. You can see the part that keeps coming back, and make a clip of it to "
+                 "share. It's free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
