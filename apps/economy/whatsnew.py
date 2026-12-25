@@ -99,6 +99,17 @@ FEATURES = [
         "leemy": "🎶 SingZ: Sing along. The melody scrolls, you sing, your pitch is drawn on it. Built-in tunes or your own file. Free. 🐒",
         "polly": "🎶 There's a sing along in SingZ now. The notes float past and you can see your voice drawing a little line on "
                  "them. You can use one of our tunes or your own. It's free. ❄️"}},
+    {"key": "rapz_ridethebeat", "tab": "rapz", "live": _at(2026, 12, 29), "lines": {
+        "standard": "🥁 New in RapZ: Ride the beat. Rap over a beat, ours or yours, and see where every syllable landed. It finds your "
+                    "pocket and shows you the loose bars. Free.",
+        "corey": "🥁 Every rapper sits somewhere on the beat, and now you can see where. Ride the beat in RapZ finds your pocket, shows "
+                 "you the bar that slipped, and loops it till it's tight. Your beat or ours. Free. 🔥",
+        "lilith": "Your flow has its own place on the beat, and it doesn't have to be anybody else's. Ride the beat in RapZ shows you "
+                  "where yours sits, bar by bar. It's free, and nobody hears it but you. 🌙",
+        "leemy": "🥁 RapZ: Ride the beat. Pick a beat, put headphones on, rap. Every syllable is a dot on the bar, so you can see which "
+                 "bars are loose. Free. 🐒",
+        "polly": "🥁 You can rap over a beat in RapZ now, and it shows little dots for where your words landed. If you don't have words "
+                 "yet, it can give you some to play with. It's free. ❄️"}},
 ]
 
 
