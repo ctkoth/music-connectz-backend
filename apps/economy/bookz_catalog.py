@@ -130,6 +130,10 @@ SHELVES = [
     ("DJing", [
         ("DJing for Dummies", "John Steventon", "2006"),
         ("How to DJ Right", "Frank Broughton and Bill Brewster", "2002"),
+        ("Rock the Dancefloor", "Phil Morse", "2016"),
+        ("Groove Music", "Mark Katz", "2012"),
+        ("The Mobile DJ Handbook", "Stacy Zemon", "1997"),
+        ("Dust & Grooves", "Eilon Paz", "2014"),
         ("Last Night a DJ Saved My Life", "Bill Brewster and Frank Broughton", "1999"),
     ]),
     ("Singing", [

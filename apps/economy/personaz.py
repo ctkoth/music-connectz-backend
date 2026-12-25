@@ -344,6 +344,16 @@ _ROLES = {
         ("🎩", "Tap Dancer", {"tap"}), ("🕺", "Freestyle Dancer", {"freestyle"}),
         ("📋", "Choreographer", {"choreography"}), ("👨\u200d🏫", "Dance Teacher", {"teaching"}),
     ],
+    ("deejay", "dj"): [
+        ("🎧", "Club DJ", {"any_deejay", "any_deejay_set", "any_deejay_gear", "beatmatching", "harmonic_mixing",
+                           "crowd_reading", "set_planning", "club_sets"}),
+        ("💿", "Turntablist", {"scratching", "beat_juggling", "turntables"}),
+        ("📦", "Crate Digger", {"crate_digging"}),
+        ("🔁", "Remixer", {"live_remixes"}),
+        ("💒", "Event DJ", {"wedding_sets"}), ("🎪", "Festival DJ", {"festival_sets"}),
+        ("📻", "Radio DJ", {"radio_sets"}), ("🔴", "Livestream DJ", {"livestream_sets"}),
+        ("📣", "Host", {"deejay_hosting"}),
+    ],
     ("mime",): [
         ("👄", "Lip-Syncer", {"lipsync"}), ("🎭", "Pantomimist", {"pantomime"}),
     ],

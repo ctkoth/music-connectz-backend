@@ -61,6 +61,9 @@ COACH_SKILLS = {
     "producez": ("produc", "beat"),
 }
 
+# A DeeJay's beatmatching and beat juggling are not beat making, and no coach scores them.
+DJ_SKILLS = ("beatmatch", "beat juggl", "beat_juggl")
+
 RULE = (f"What a track earns per play moves by its median rating minus {PIVOT}, times {int(STEP * 100)}%: a "
         f"{PIVOT} pays the base rate, a 10 pays {round(HIGHEST * 100)}% and a 1 pays {round(LOWEST * 100)}%. "
         f"Until {MIN_RATERS} people outside the credits have rated it, nothing changes — an unrated track "
@@ -139,6 +142,8 @@ def post_factor(post):
 
 def coach_skill_key(skill):
     s = (skill or "").lower()
+    if s.startswith(DJ_SKILLS):
+        return None
     for app_key, needles in COACH_SKILLS.items():
         if any(n in s for n in needles):
             return app_key

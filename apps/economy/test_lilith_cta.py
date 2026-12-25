@@ -328,6 +328,11 @@ class ArtistRoleTests(TestCase):
                          ["✂️ Video Editor", "🚁 Drone Operator"])
         self.assertEqual(artist_roles({"key": "ghostwriter", "skills": [{"name": "hooks"}]}), ["🪝 Hook Writer"])
         self.assertEqual(artist_roles({"key": "mixengineer", "skills": [{"name": "mastering"}]}), ["🎙️ Mastering Engineer"])
+        self.assertEqual(artist_roles({"key": "deejay", "skills": [{"name": "Beat Juggling 🤹"}, {"name": "radio_sets"}]}),
+                         ["💿 Turntablist", "📻 Radio DJ"])
+        from .royaltyfactor import coach_skill_key
+        self.assertEqual([coach_skill_key(s) for s in ("beatmatching", "Beat Juggling 🤹", "beat_making")],
+                         [None, None, "producez"])
         self.assertEqual(artist_roles({"key": "arscout", "name": "A&R Scout", "skills": [{"name": "market_analysis"}]}), ["📊 Market Analyst"])
 
     def test_a_word_inside_another_word_is_not_a_match(self):
