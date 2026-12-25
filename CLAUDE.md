@@ -5339,3 +5339,9 @@ the voice in a recording Corey gave, for the Corey voice.
   Modal (no key here, so the image and the graphics-card path have only been read against the library), and nobody but a machine had listened when it was written.
 - **Range requests are answered here** (`ranged`), because Django's own media route ignores them and a player then can't jump.
 - `whatsnew` rows may carry `when`: this one waits until there is a reading to hear, and holds nobody else up meanwhile.
+
+## A saved tone keeps everything the effect holds (`tonez.py`)
+
+`PARAMS` had never been told about four effects (split, Grid, formula, ducker) or four of Pro delay's controls, so a tone that used one came back from the
+account without it, silently. `clean_chain` keeps nested chains, their switches and the modulators on any of them, bounded (`MAX_NESTED` 64). **A new
+effect or setting in the frontend's `plugins.js` needs its name in `PARAMS`**; `test_tonez` and the frontend's `tonePresets.test.mjs` hold a side each.

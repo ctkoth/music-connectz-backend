@@ -128,6 +128,18 @@ FEATURES = [
                  "the bar so it loops clean. Free. 🐒",
         "polly": "🗺️ SongZ can draw a little map of your song now. You can see the part that keeps coming back, and make a clip of it to "
                  "share. It's free. ❄️"}},
+    {"key": "daw_modulators", "tab": "trumptoupee", "live": _at(2026, 12, 31), "lines": {
+        "standard": "🎛️ New in every DAW: effects that move by themselves, chains inside chains, and clips that keep their notes. "
+                    "Trump Toupee also launches your own clips. Free.",
+        "corey": "🎛️ Your mix should be moving while you sleep. Every DAW here can now make an effect follow the beat, the voice, or a "
+                 "line you draw, and Trump Toupee launches your own clips live. Free. 🔥",
+        "lilith": "Some songs feel flat because nothing in them breathes. In every DAW an effect can now rise and fall with your voice, "
+                  "and a clip keeps its notes if you change your mind. It's free. 🌙",
+        "leemy": "🎛️ All DAWs: open an effect, press + LFO, pick a setting. It moves on the beat, live and in the bounce. Clips made "
+                 "from notes stay notes. Trump Toupee launches your own clips. Free. 🐒",
+        "polly": "🎛️ The effects can wiggle all by themselves now! Maybe draw some little steps and see what happens? And Trump Toupee "
+                 "can play your own clips when you press a pad. It's free. 🐻‍❄️",
+    }},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
