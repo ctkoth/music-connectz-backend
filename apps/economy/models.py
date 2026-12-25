@@ -10187,6 +10187,34 @@ class BookSummary(models.Model):
         constraints = [models.UniqueConstraint(fields=["book_key", "minutes", "voice"], name="book_summary_unique")]
 
 
+class HouseVoice(models.Model):
+    """A clip of a real person talking, which a platform voice is read out in (Corey's, for the Corey voice).
+
+    The clip IS the voice: whoever holds it can make that person say anything. So it lives in the database and never in
+    MEDIA_ROOT, no endpoint returns it, and it goes for good with the account that gave it."""
+    key = models.CharField(max_length=20, unique=True)            # the VoiceZ preset, "corey"
+    clip = models.BinaryField()                                   # mono WAV, the seconds the engine listens to
+    seconds = models.FloatField(default=0)
+    mark = models.CharField(max_length=16)                        # which clip a narration was read in
+    on = models.BooleanField(default=True)
+    given_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="house_voices")
+    given_at = models.DateTimeField()                             # when they said it is their own voice and may be used
+
+
+class BookNarration(models.Model):
+    """One BookZ summary read out in a HouseVoice, made once and heard by everybody. No file yet means it was tried."""
+    summary = models.OneToOneField(BookSummary, on_delete=models.CASCADE, related_name="narration")
+    voice = models.ForeignKey(HouseVoice, on_delete=models.CASCADE, related_name="narrations")
+    voice_mark = models.CharField(max_length=16, blank=True, default="")
+    file = models.FileField(upload_to="narration/", blank=True, default="")
+    starts = models.JSONField(default=list)                       # the second each line of the summary begins
+    seconds = models.FloatField(default=0)
+    report = models.JSONField(default=dict)                       # what the reader had to redo, and what it is unsure of
+    tries = models.PositiveSmallIntegerField(default=0)
+    tried_at = models.DateTimeField(null=True, blank=True)
+    made_at = models.DateTimeField(null=True, blank=True)
+
+
 class BookProgress(models.Model):
     """Where one member is in one book: the line they reached, whether they finished, whether they saved it."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="book_progress")

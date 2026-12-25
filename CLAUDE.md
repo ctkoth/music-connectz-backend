@@ -5307,3 +5307,35 @@ the clock had one target for the whole workout, so a heavy squat and a curl rest
 ## DeeJay is a persona
 
 `deejay` (skills in the frontend's `personaSkills.js`) has its roles in `personaz._ROLES`, its Lilith routines and tasks, and books on the DJing shelf. SkillZ has no DJ coach, so `skillzhub.COMING` still names it. `royaltyfactor.DJ_SKILLS` keeps "beatmatching" and "beat juggling" away from ProduceZ, whose needle is "beat".
+
+## Corey's own voice in BookZ: the clip is the voice, so nobody can fetch it
+
+`narrator.py`, `narrator_render.py`, `HouseVoice` + `BookNarration` (migration 0342), `narrate_books` (last in the hourly cron), `GET/POST/PATCH/DELETE
+bookz/voice/` (owner only), `POST bookz/narration/` (the cron hands a reading over), `GET bookz/narration/<id>/<name>` (the MP3). Corey asked for a clone of
+the voice in a recording Corey gave, for the Corey voice.
+
+- **This repository is public. Never commit a clip of a person, or anything made from one that an engine can speak with** (a voice file, a speaker print).
+  The clip lives in one database column, no endpoint returns it, and removing it (or the account that gave it) removes every reading and its file.
+- **Only the owner can give one, of themselves, and has to say so.** There is no member, celebrity or author version, and adding one is a different
+  decision (consent recorded by the person whose voice it is). It is said to be AI wherever it can be heard (`NOTE`).
+- **A summary is read once and kept.** Listening stays free. Until a reading exists, and for every other voice, the device reads it as before; a
+  reading that can't be made is never promised (`for_listener` answers `coming` only when it can come).
+- **The engine is Chatterbox Turbo** (MIT, exact revisions pinned), chosen by measurement against Qwen3-TTS and its own larger sibling: closest to Corey on
+  two independent judges, the quickest, and it marks its sound as made. Two other good ones were left out because their files sit behind terms
+  somebody has to accept.
+- **The clip decides more than the engine does.** The clip that sounded most like Corey made a voice that blurred small words (9 of 99 wrong); a calmer
+  one was clear and less like Corey. The engine learns pace and clearness from one place and sound from another, so the clip holds both, joined by a
+  second of dead silence (`narrator_render.split`): 3 of 99, all near-homophones, at 0.70 on a scale where Corey's own takes score 0.69 to 0.86
+  against each other and twelve strangers at most 0.19. An ordinary single clip works too. The clip in use was cut from Corey's own recording of
+  Dec 25 2026: 1:02.4 to 1:16.4 of its right channel (how), 6:38.6 to 6:52.0 of its left with the treble brought back (sound).
+- **It swaps small words now and then**, so nothing is kept unheard: every stretch is written back down by a recogniser, compared with the text, and
+  said again when it differs (`narrator_render.wrong`). What it could not get right is in `BookNarration.report["unsure"]`.
+- **`STEADY` (0.5) and `PACE`** are there because the engine's own settings are livelier and quicker than a book wants. A reading is slowed, never sped up.
+- **Modal, not Render.** It needs a graphics card for a few minutes and the web server has none. The container has no network, an hour with nothing
+  waiting opens none, `NARRATOR_MINUTES_A_DAY` (60) caps the time, and a summary that breaks the reader three times is left to the device.
+  Without `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` nothing is read and the owner's card says why.
+- **The cron has no disk**, so it posts each MP3 to the web service with a ticket signed by the shared `SECRET_KEY` that fits that one file for 15 minutes.
+- **Checked:** the whole path on this machine with the real engine and no network, on SQLite and Postgres, and the player in a browser. **Not checked:** a run on
+  Modal (no key here, so the image and the graphics-card path have only been read against the library), and nobody but a machine had listened when it was written.
+- **Range requests are answered here** (`ranged`), because Django's own media route ignores them and a player then can't jump.
+- `whatsnew` rows may carry `when`: this one waits until there is a reading to hear, and holds nobody else up meanwhile.

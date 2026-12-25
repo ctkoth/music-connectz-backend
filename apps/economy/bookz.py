@@ -8,7 +8,8 @@ Three things decide what this module is:
   the one prompt; it is kept (`BookSummary`) and free for everyone after that. One worded in a member's OWN voice is
   theirs alone, because their voice is.
 * **The voice is VoiceZ's `book` surface.** It changes how a summary is WORDED and never what a book says. The sound is
-  the device's own voice, which is free, unlimited and never reaches this server (KeyConnectZ's rule).
+  the device's own voice, which is free, unlimited and never reaches this server (KeyConnectZ's rule), or, for a summary
+  in the Corey voice, Corey's own recorded one once it has been read out (`narrator.py`). Both are free to hear.
 
 What it is NOT: the book. The model is told to write from the ideas in its own words, never to quote, and to answer
 UNKNOWN for a book it cannot place rather than invent one. An UNKNOWN is not charged. It can still be wrong, and
@@ -32,7 +33,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import voicez
+from . import narrator, voicez
 from .bookz_catalog import COURSES, COVERS, FAITHS, GENRES, OUTLOOKS, SHELVES
 from .catalog import PUBLIC_TIERS, TIER_LIMITS, ai_cost, limits_for
 from .deadline import Deadline, Expired
@@ -295,11 +296,12 @@ def seconds_of(lines):
     return round(sum(len(_EMOJI.sub(" ", x["t"]).split()) for x in lines) / WORDS_PER_MINUTE * 60)
 
 
-def summary_dict(s, w):
+def summary_dict(s, w, request=None):
     """A summary as this member reads it. `current` is False for one their library kept from another voice."""
     now = s.voice == w.key
     return {"ready": True, "id": s.id, "minutes": s.minutes, "lines": thin_emoji(s.lines, w.emoji), "seconds": seconds_of(s.lines),
-            "voice": w.label if now else label_of(s), "current": now, "your_voice": w.label}
+            "voice": w.label if now else label_of(s), "current": now, "your_voice": w.label,
+            "narration": narrator.for_listener(s, request)}
 
 
 def max_minutes(user):
@@ -380,7 +382,7 @@ class BookZView(APIView):
         return Response({
             "genres": GENRES, "books": list(SHELF.values()), "topics": topics(),
             "found": [found[k] for k in ready if k in found],
-            "ready": ready,
+            "ready": ready, "read_by": narrator.read_books(w.key, w.owner, top),
             "lengths": lengths_for(top),
             "voice": w.label, "wording": w.as_dict(), "caveat": CAVEAT,
             "mine": [progress_dict(p, known[p.book_key], request.user) for p in mine if p.book_key in known],
@@ -445,7 +447,7 @@ class BookSummaryView(APIView):
         if not s:                                    # not in the voice they use now: the one their library kept, if it did
             s = kept_for(request.user, BookProgress.objects.filter(user=request.user, book_key=book["key"]).first())
             s = s if s and s.minutes == minutes else None
-        return Response({"book": book, **(summary_dict(s, w) if s else {"ready": False, "voice": w.label})})
+        return Response({"book": book, **(summary_dict(s, w, request) if s else {"ready": False, "voice": w.label})})
 
     def post(self, request):
         u = request.user
@@ -457,7 +459,7 @@ class BookSummaryView(APIView):
         where = {"book_key": book["key"], "minutes": minutes, "voice": w.key, "owner": w.owner}
         s = BookSummary.objects.filter(**where).first()
         if s:
-            return Response({"book": book, "charged_cents": 0, **summary_dict(s, w)})
+            return Response({"book": book, "charged_cents": 0, **summary_dict(s, w, request)})
         key = _key()
         if not key:
             return no("BookZ can't write new summaries yet: the backend is missing GEMINI_API_KEY. Nothing was charged.",
@@ -498,7 +500,7 @@ class BookSummaryView(APIView):
         if book["genre"] == OTHER and genre and genre != OTHER:
             FoundBook.objects.filter(key=book["key"]).update(genre=genre)
             book = {**book, "genre": genre}
-        return Response({"book": book, "charged_cents": charged, **summary_dict(s, w)}, status=status.HTTP_201_CREATED)
+        return Response({"book": book, "charged_cents": charged, **summary_dict(s, w, request)}, status=status.HTTP_201_CREATED)
 
 
 class BookProgressView(APIView):

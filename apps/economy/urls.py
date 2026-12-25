@@ -117,6 +117,7 @@ from .battlez import (BattlesView, BattleChallengeView, BattleDetailView, Battle
                       BattleWagerView, MoneyBattleVoteView)
 from .opportunitiez import OpportunitieZView
 from .bookz import BookFindView, BookProgressView, BookPublicView, BookSummaryView, BookZView
+from .narrator import HouseVoiceView, NarrationFileView, NarrationInView
 from .breathz import BreathZView
 from .support import SupportAnswerView, SupportQueueView, SupportReplyView, SupportView
 from .healthz import ConditionDetailView, ConditionView, HealthZView, SleepDetailView, SleepView
@@ -341,6 +342,10 @@ urlpatterns = [
     path("bookz/find/", BookFindView.as_view(), name="economy-bookz-find"),
     path("bookz/summary/", BookSummaryView.as_view(), name="economy-bookz-summary"),
     path("bookz/progress/", BookProgressView.as_view(), name="economy-bookz-progress"),
+    path("bookz/voice/", HouseVoiceView.as_view(), name="economy-bookz-voice"),
+    path("bookz/narration/", NarrationInView.as_view(), name="economy-bookz-narration-in"),
+    # The filename last and no trailing slash, like every other media address here.
+    re_path(r"^bookz/narration/(?P<pk>\d+)/(?P<filename>[^/]+)$", NarrationFileView.as_view(), name="economy-bookz-narration-file"),
     path("breathz/", BreathZView.as_view(), name="economy-breathz"),
     path("support/", SupportView.as_view(), name="economy-support"),
     path("support/queue/", SupportQueueView.as_view(), name="economy-support-queue"),

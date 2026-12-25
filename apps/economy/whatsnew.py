@@ -10,6 +10,8 @@ change that ships it.** The hourly cron (`announce_features`) does the rest.
 - **Not before `live`**, so nobody is sent to a screen that is still deploying.
 - **Only what a member would open.** Fixes and small changes do not belong here: the test for a row is whether somebody who
   was told would thank you for it.
+- **Not before it is true.** A row may carry `when`, a check that has to answer yes first (Corey's voice in BookZ: not until
+  there is a book read in it). One that is waiting holds nobody else up.
 - **Not to somebody in their first day**, who is being shown everything as it is.
 - In the bell for everyone, and pushed to phones that allow it; its own switch in notification settings turns it off.
 - **In the voice the member picked** (VoiceZ, App guides): `lines` holds one per platform voice, written by hand (`line_for`).
@@ -29,6 +31,11 @@ SETTLE_HOURS = 24
 
 def _at(y, m, d, h=0):
     return datetime(y, m, d, h, tzinfo=tz.utc)
+
+
+def _read_by_corey():
+    from .models import BookNarration
+    return BookNarration.objects.exclude(file="").exists()
 
 
 # key (never reuse one), the tab its button opens, when the screen is up, and what is said in each voice.
@@ -110,6 +117,16 @@ FEATURES = [
                  "bars are loose. Free. 🐒",
         "polly": "🥁 You can rap over a beat in RapZ now, and it shows little dots for where your words landed. If you don't have words "
                  "yet, it can give you some to play with. It's free. ❄️"}},
+    {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
+        "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
+                    "recording Corey gave. Free.",
+        "corey": "🎧 That's really my voice now. I gave BookZ a recording, AI learned it, and it reads you the books I'd tell you "
+                 "about. Pick one and I'll keep you company. Free. 🔥",
+        "lilith": "Some books are easier to take in when a person reads them to you. BookZ can do that in Corey's own voice now, made "
+                  "by AI from a recording Corey gave. It's free. 🌙",
+        "leemy": "🎧 BookZ: Corey's own voice. Made by AI from Corey's recording. It reads summaries in the Corey voice. Free. 🐒",
+        "polly": "🎧 BookZ can read to you in Corey's real voice now. AI made it from a recording Corey gave, so it's a bit like a "
+                 "friend on the phone. It's free. ❄️"}},
 ]
 
 
@@ -132,7 +149,7 @@ def run_due(now=None):
     if FeatureNotice.objects.filter(sent_at__gt=now - timedelta(hours=GAP_HOURS)).exists():
         return "", 0
     sent = set(FeatureNotice.objects.values_list("key", flat=True))
-    f = next((f for f in FEATURES if f["key"] not in sent and f["live"] <= now), None)
+    f = next((f for f in FEATURES if f["key"] not in sent and f["live"] <= now and f.get("when", lambda: True)()), None)
     if not f:
         return "", 0
     try:
