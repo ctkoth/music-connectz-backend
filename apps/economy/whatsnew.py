@@ -164,6 +164,18 @@ FEATURES = [
         "polly": "🫁 BreathZ hums along with you now, so you can shut your eyes! And maybe see how long you can hold one note? I like making "
                  "my own patterns. It's free. 🐻‍❄️",
     }},
+    {"key": "beatz_store", "tab": "beatz", "live": _at(2027, 1, 3), "lines": {
+        "standard": "🥁 BeatZ is a real beat store now. Hear any beat, then license it as an MP3, WAV, stems or exclusive, with the limits "
+                    "in writing. Producers: your tag goes over the preview for you. Listening and listing are free.",
+        "corey": "🥁 Producers, stop giving the whole beat away to prove it's good. BeatZ puts your tag over the preview and hands the clean "
+                 "files only to whoever licensed them. Your prices, your limits, in writing. Listening and listing are free. 🔥",
+        "lilith": "If you've been holding a beat because sharing it felt like losing it, BeatZ keeps it yours. People hear it with your tag "
+                  "on, and you decide what they may do with it. Listening and listing are free. 🌙",
+        "leemy": "🥁 BeatZ: press play, open the licenses, read the numbers, pick one. Producers: drop in a WAV and it finds the BPM and "
+                 "key and makes the tagged preview. Listening and listing are free. 🐒",
+        "polly": "🥁 There's a proper shop for beats now! You can hear them all, and maybe rap over one before you choose. Every one says "
+                 "what you're allowed to do. Listening and listing are free. ❄️",
+    }},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

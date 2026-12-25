@@ -305,9 +305,11 @@ from .improvementz import (
     AccountabilityGroupDetailView,
 )
 from .beatz import (
-    BeatListView, BeatDetailView, BeatPurchaseView, BeatUsageReportView,
-    BeatEarningsView, ProducerBeatsView,
+    BeatDetailView, BeatEarningsView, BeatLicensesView, BeatListView, BeatPublicView, BeatPurchaseView, BeatSaveView, BeatUsageReportView,
+    ProducerBeatsView,
 )
+from .beatz_files import BeatFilesView, BeatHearView, BeatTakeView
+from .beatz_offers import BeatOfferView, BeatOffersView
 from .sonday import SondayBoardViewSet, SondayCardViewSet, SondayMetaView
 from .sonday_fields import SondayCommentDetailView, SondayCommentsView, SondayFieldDetailView, SondayFieldsView
 from .sonday_auto import SondayAutomationDetailView, SondayAutomationsView
@@ -1099,6 +1101,16 @@ urlpatterns = [
     path("beatz/<int:beat_id>/purchase/", BeatPurchaseView.as_view(), name="economy-beatz-purchase"),
     path("beatz/purchases/<int:purchase_id>/report-usage/", BeatUsageReportView.as_view(), name="economy-beatz-report-usage"),
     path("beatz/earnings/", BeatEarningsView.as_view(), name="economy-beatz-earnings"),
+    path("beatz/public/", BeatPublicView.as_view(), name="economy-beatz-public"),
+    path("beatz/purchases/", BeatLicensesView.as_view(), name="economy-beatz-licenses"),
+    path("beatz/offers/", BeatOffersView.as_view(), name="economy-beatz-offers"),
+    path("beatz/offers/<int:offer_id>/", BeatOffersView.as_view(), name="economy-beatz-offer-answer"),
+    path("beatz/<int:beat_id>/offer/", BeatOfferView.as_view(), name="economy-beatz-offer"),
+    path("beatz/<int:beat_id>/save/", BeatSaveView.as_view(), name="economy-beatz-save"),
+    path("beatz/<int:beat_id>/files/", BeatFilesView.as_view(), name="economy-beatz-files"),
+    path("beatz/<int:beat_id>/files/<slug:kind>/", BeatFilesView.as_view(), name="economy-beatz-file"),
+    path("beatz/hear/<int:pk>/<str:filename>", BeatHearView.as_view(), name="economy-beatz-hear"),
+    path("beatz/take/<str:token>/", BeatTakeView.as_view(), name="economy-beatz-take"),
     path("beatz/my-beats/", ProducerBeatsView.as_view(), name="economy-beatz-my-beats"),
     # SondayZ — Path 5 Kanban board for creative project management (Premium-only)
     path("sonday/", SondayBoardViewSet.as_view({"get": "list", "post": "create"}), name="economy-sonday-boards"),

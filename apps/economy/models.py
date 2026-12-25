@@ -512,8 +512,9 @@ def storage_used_bytes(user):
     The row stays — it is the record of what was lost and the thing that lets a
     post say so — but it stops taking up room.
     """
-    return (Upload.objects.filter(user=user, missing_since__isnull=True)
-            .aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+    return ((Upload.objects.filter(user=user, missing_since__isnull=True)
+             .aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+            + (BeatFile.objects.filter(user=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0))
 
 
 def mark_upload_missing(upload):
@@ -662,10 +663,10 @@ def credit_funds(user, amount_cents, note="Add funds"):
     tax server-side. Shared by manual add-funds and card/PayPal checkout so the
     tax is enforced identically everywhere. Returns (dev_cents, net_cents)."""
     m = membership_for(user)
-    w = wallet_for(user)
     dev, net = split_cents(amount_cents, m.dev_tax_rate)
-    w.money_cents += net
-    w.save(update_fields=["money_cents", "updated_at"])
+    # In the database, not in the process: a sale landing at the same moment must add up, not be overwritten.
+    wallet_for(user)
+    Wallet.objects.filter(user=user).update(money_cents=models.F("money_cents") + net)
     Transaction.objects.create(
         user=user, kind=Transaction.KIND_ADD, amount_cents=net,
         dev_tax_cents=dev, note=note[:200],
@@ -8598,9 +8599,11 @@ class BeatZ(models.Model):
     set licensing terms. Artists purchase licenses to use the beat/stem in their
     own productions. Revenue is split per tier's developer tax.
 
-    A beat is immutable once uploaded (no edits to price/terms after first
-    purchase). The producer sets one price and licensing model (exclusive or
-    non-exclusive). Non-exclusive licenses expire; exclusive ones don't.
+    What is for sale is in `BeatOption` (one row per license, `beatz_terms.OPTIONS`).
+    `price_cents` and `license_type` here are the cheapest paid option, kept in step
+    for sorting and for the listings made before options existed, which have no rows.
+    What a buyer agreed to is copied onto the purchase, so editing a listing never
+    changes a license already sold.
     """
 
     LICENSE_EXCLUSIVE = "exclusive"
@@ -8625,6 +8628,12 @@ class BeatZ(models.Model):
                                     default=LICENSE_NONEXCLUSIVE)
     quantity_available = models.PositiveIntegerField(default=1000)  # for exclusive: 1
 
+    musical_key = models.CharField(max_length=4, blank=True, default="")     # "Am", "F#"
+    tags = models.CharField(max_length=160, blank=True, default="")          # ",dark,piano,": commas both ends, so one tag matches whole
+    listed = models.BooleanField(default=True, db_index=True)
+    # Set at the sale, not worked out from purchases: the buyer deleting their account must not put it back on the market.
+    exclusive_sold = models.BooleanField(default=False)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -8647,7 +8656,13 @@ class BeatPurchase(models.Model):
 
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                               related_name="beat_purchases")
-    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="purchases")
+    # SET_NULL: the producer leaving must not take away the proof of a license somebody paid for.
+    beat = models.ForeignKey(BeatZ, on_delete=models.SET_NULL, null=True, related_name="purchases")
+    option = models.CharField(max_length=10, blank=True, default="")         # beatz_terms.OPTIONS; blank = sold before options
+    beat_title = models.CharField(max_length=200, blank=True, default="")
+    producer_name = models.CharField(max_length=150, blank=True, default="")
+    terms = models.JSONField(default=dict, blank=True)
+    agreement = models.TextField(blank=True, default="")
     license_type = models.CharField(max_length=20, choices=BeatZ.LICENSE_CHOICES)
 
     # Financial
@@ -8664,7 +8679,73 @@ class BeatPurchase(models.Model):
                    models.Index(fields=["beat", "-purchased_at"])]
 
     def __str__(self):
-        return f"{self.buyer.username} bought {self.beat.title}"
+        return f"{self.buyer.username} bought {self.beat.title if self.beat else self.beat_title}"
+
+
+def beat_file_path(instance, filename):
+    """A name nobody can guess: /media/ serves any path it is given, and these files are what people pay for."""
+    import os
+    import secrets
+    ext = os.path.splitext(filename or "")[1].lower()[:5]
+    return f"beatz/{instance.user_id}/{secrets.token_urlsafe(24)}{ext}"
+
+
+class BeatFile(models.Model):
+    """One file of a beat: the tagged preview anybody may hear, or a file only a buyer gets (`beatz_files.py`)."""
+
+    KINDS = [("preview", "Preview"), ("mp3", "MP3"), ("wav", "WAV"), ("stems", "Stems")]
+    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="files")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="beat_files")
+    kind = models.CharField(max_length=8, choices=KINDS)
+    file = models.FileField(upload_to=beat_file_path)
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("beat", "kind")
+
+
+class BeatOption(models.Model):
+    """One license a producer offers on a beat, at its own price and limits."""
+
+    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="options")
+    kind = models.CharField(max_length=10)                                   # beatz_terms.OPTIONS
+    price_cents = models.PositiveIntegerField(default=0)
+    terms = models.JSONField(default=dict, blank=True)
+    offers = models.BooleanField(default=False)                              # may an artist name their own price?
+
+    class Meta:
+        unique_together = ("beat", "kind")
+
+
+class BeatOffer(models.Model):
+    """An artist's price for one license. An amount and nothing else: no message, so it is not a way to write to somebody.
+    Nothing is held or charged until an accepted offer is bought."""
+
+    OPEN, COUNTERED, ACCEPTED, DECLINED, WITHDRAWN, PAID = "open", "countered", "accepted", "declined", "withdrawn", "paid"
+    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="offers")
+    buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="beat_offers")
+    option = models.CharField(max_length=10)
+    amount_cents = models.PositiveIntegerField()                             # what it stands at now
+    asked_cents = models.PositiveIntegerField()                              # the listed price when it was made
+    state = models.CharField(max_length=9, default=OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    ends_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [models.Index(fields=["buyer", "state"]), models.Index(fields=["beat", "state"])]
+
+
+class BeatSave(models.Model):
+    """A beat somebody kept for later."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_beats")
+    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="saves")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "beat")
 
 
 class BeatUsage(models.Model):
@@ -8704,7 +8785,7 @@ class BeatUsage(models.Model):
         indexes = [models.Index(fields=["purchase", "-reported_at"])]
 
     def __str__(self):
-        return f"Beat usage: {self.purchase.beat.title} by {self.purchase.buyer.username}"
+        return f"Beat usage #{self.pk} on license #{self.purchase_id}"
 
 
 # ============================================================================

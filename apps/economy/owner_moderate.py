@@ -40,7 +40,7 @@ TEXT_MAX = 5000
 PROFILE_TEXT_FIELDS = ("display_name", "bio", "headline", "location", "pronouns", "label", "links", "genres",
                        "influences", "gear", "cover_url")
 NOUN = {"comment": "comment", "message": "message", "post": "post", "profile": "profile", "board": "board post",
-        "note": "shared note"}
+        "note": "shared note", "beat": "beat listing"}
 
 
 def _owner_only(request):
@@ -95,6 +95,11 @@ def _load(kind, rest):
             # A SentenceZ note shared as a public page, addressed by its link token. Taking it down deletes the LINK, never the note.
             o = NoteShare.objects.select_related("owner").filter(token=str(rest)[:32]).first()
             return o, getattr(o, "owner", None)
+        if kind == "beat":
+            # A BeatZ listing is public text. Taking it down takes it OFF SALE: artists who licensed it keep their files and proof.
+            from .models import BeatZ
+            o = BeatZ.objects.select_related("producer").filter(pk=int(rest)).first()
+            return o, getattr(o, "producer", None)
     except (TypeError, ValueError):
         return None, None
     if kind == "profile":
@@ -123,6 +128,8 @@ def _view(kind, o, author, ref):
                    edited=bool(getattr(o, "edited_at", None)))
     elif kind == "note":
         out.update(text=o.text, title=o.title, created_at=o.created_at.isoformat(), edited=False)
+    elif kind == "beat":
+        out.update(text=o.description, title=o.title, created_at=o.created_at.isoformat(), edited=False)
     elif kind == "profile":
         p = profile_for(o)
         out.update(fields={f: getattr(p, f, "") for f in PROFILE_TEXT_FIELDS}, text=getattr(p, "bio", ""))
@@ -222,9 +229,16 @@ class OwnerModerateView(APIView):
         if action == "delete":
             if kind == "profile":
                 return Response({"detail": "Not for a profile."}, status=status.HTTP_400_BAD_REQUEST)
+            if kind == "beat":
+                o.listed = False
+                o.save(update_fields=["listed", "updated_at"])
+                return {"listed": False}
             o.delete()
             return {"deleted": True}
         # edit
+        if kind == "beat":
+            return Response({"detail": "A listing is the producer's own offer, so it is taken off sale rather than reworded. Use delete."},
+                            status=status.HTTP_400_BAD_REQUEST)
         if kind == "note":
             return Response({"detail": "A shared note is the member's own writing, so it is taken down rather than edited. Use delete: only the public link goes, the note stays theirs."},
                             status=status.HTTP_400_BAD_REQUEST)

@@ -8,6 +8,7 @@ provider_ref — a replayed Stripe webhook or a double PayPal capture can never
 credit a wallet twice.
 """
 import json
+import re
 
 from django.conf import settings
 from django.db import transaction
@@ -21,7 +22,7 @@ from rest_framework.views import APIView
 
 from .models import (
     recheck_badges as _recheck_badges,
-    AutoTopUp, PaymentIntent, Transaction, credit_funds, energy_for_topup,
+    AutoTopUp, PaymentIntent, Transaction, award_energy, credit_funds, energy_for_topup,
     grant_lifetime, founding_status, membership_for,
     refund_window, REFUND_WINDOW_DAYS,
 )
@@ -42,6 +43,13 @@ def _amount_or_error(request):
     if not (MIN_CENTS <= amount_cents <= MAX_CENTS):
         return None, Response({"detail": f"amount must be between {MIN_CENTS} and {MAX_CENTS} cents"}, status=status.HTTP_400_BAD_REQUEST)
     return amount_cents, None
+
+
+def _back(request):
+    """The screen on OUR site the member was on, so paying for a beat lands them back at the beat. Only a plain tab name:
+    anything else goes home, or this would send people wherever a link said to."""
+    back = str(request.data.get("back") or "")
+    return back if re.fullmatch(r"[a-z0-9-]{1,40}", back) else ""
 
 
 def _downgrade_by_customer(cust):
@@ -68,6 +76,11 @@ def _complete_intent(intent):
         pi.status = PaymentIntent.STATUS_COMPLETED
         pi.completed_at = timezone.now()
         pi.save(update_fields=["dev_tax_cents", "net_cents", "status", "completed_at"])
+        # The Energy every plan is sold with a top-up. Only the automatic top-up used to grant it, so a member who added money
+        # by hand paid the same and got none.
+        energy = energy_for_topup(pi.user, pi.amount_cents)
+        if energy:
+            award_energy(pi.user, energy, f"Energy with your ${pi.amount_cents / 100:,.2f} top-up")
     return pi
 
 
@@ -138,12 +151,17 @@ class CheckoutConfigView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        m = membership_for(request.user)
         return Response({
             "stripe_enabled": bool(settings.STRIPE_SECRET_KEY),
             "stripe_publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
             "paypal_enabled": bool(settings.PAYPAL_CLIENT_ID and settings.PAYPAL_SECRET),
             "min_cents": MIN_CENTS,
             "max_cents": MAX_CENTS,
+            # What a dollar becomes, so a screen can say it before the card is charged: the plan's fee comes off the money, and
+            # the plan's Energy comes with it (`_complete_intent`).
+            "fee_rate": m.dev_tax_rate, "energy_per_cent": energy_for_topup(request.user, 1),
+            "balance_cents": wallet_for(request.user).money_cents or 0,
         })
 
 
@@ -170,8 +188,8 @@ class StripeCheckoutView(APIView):
                 },
                 "quantity": 1,
             }],
-            success_url=f"{settings.FRONTEND_URL}/?checkout=success&provider=stripe",
-            cancel_url=f"{settings.FRONTEND_URL}/?checkout=cancel&provider=stripe",
+            success_url=f"{settings.FRONTEND_URL}/{_back(request)}?checkout=success&provider=stripe",
+            cancel_url=f"{settings.FRONTEND_URL}/{_back(request)}?checkout=cancel&provider=stripe",
             client_reference_id=str(request.user.id),
             metadata={"user_id": str(request.user.id), "amount_cents": str(amount_cents)},
         )

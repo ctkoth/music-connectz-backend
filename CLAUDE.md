@@ -5351,3 +5351,16 @@ effect or setting in the frontend's `plugins.js` needs its name in `PARAMS`**; `
 Own patterns (`breath_patterns` on the rung, a LadderZ row; 15 XP inside the same five a day), measured breaths (`BreathTest`), sessions by the member's
 own day, and a daily nudge (`send_breath_reminders`, hourly). **A breath test is a number the member's own device reports, so it pays nothing and nothing
 outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the files. Every write answers with the whole screen (`breathz.state`).
+
+## BeatZ: what you hear is not what you pay for, and money only comes from a payment (Dec 2026, against BeatStars)
+
+`beatz.py` (browse, buy, licenses), `beatz_terms.py` (what each license allows, the agreement), `beatz_files.py` (the files), `beatz_offers.py`, migration 0344.
+
+- **Buying a beat had never worked in production.** The purchase locked the beat joined to its optional audio, and Postgres refuses "FOR UPDATE" on the nullable side of a join; SQLite ignores the lock, so every test passed. **Never put `select_related` of a nullable key on a `select_for_update`.** `test_beatz*` run on Postgres prove this one.
+- **The player used to be the product**: the whole untagged file at an open address. Now `BeatFile` holds a tagged preview anybody hears and the MP3, WAV and stems nobody is given an address for; a buyer gets a link signed for one file, good for 6 hours. They are NOT `Upload` rows, because `media.py` opens any upload to whoever has its name. They count as storage.
+- **Six licenses, one table** (`OPTIONS`: free, mp3, wav, stems, unlimited, exclusive). Limits are numbers or yes/no, start from this file and are the producer's to change; what "unlimited" and "exclusive" mean is not. The starting numbers are ours, not an industry rule.
+- **A purchase is a snapshot**: title, producer, limits and the written agreement are copied onto it, `beat` is SET_NULL, and a file somebody licensed can't be swapped. `BeatZ.exclusive_sold` is set at the sale, so a buyer closing their account can't put it back on the market. The buyer's agreement keeps the producer's username after they leave; `delete-account.html` says so.
+- **A listing from before has no options** and is read as the one license it was (`options_of`), with "no written limits" because the producer never stated any. Its audio is still open until the producer gives the file again.
+- An offer is an amount and never a message, holds nothing and charges nothing. The price in a purchase is the one the buyer was shown, or it is refused (409).
+- `beatz/public/` is the logged-out shelf: previews only, and a producer known to be a minor is reached by a link and never by browsing. The owner can take a listing down (`beat:<id>`); it goes off sale and can't be put back by its producer.
+- **Not built:** splitting a beat's money with a co-producer, bundles ("buy 2 get 1"), plays counted, a cart, upgrading a license for the difference.

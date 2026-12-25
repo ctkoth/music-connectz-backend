@@ -56,7 +56,7 @@ def collect(since):
     for m in rows(MerchPurchase.objects.select_related("item"), "created_at"):
         add(m.buyer_id, "merch", f"Merch: {m.item.title}", m.price_cents, m.created_at, m.refunded)
     for b in rows(BeatPurchase.objects.select_related("beat"), "purchased_at"):
-        add(b.buyer_id, "beat", f"Beat: {b.beat.title} ({b.get_license_type_display()})", b.price_cents, b.purchased_at)
+        add(b.buyer_id, "beat", f"Beat: {b.beat.title if b.beat else b.beat_title} ({b.get_license_type_display()})", b.price_cents, b.purchased_at)
     return items, cut
 
 
