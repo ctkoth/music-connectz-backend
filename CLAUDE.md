@@ -5364,3 +5364,6 @@ outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the
 - An offer is an amount and never a message, holds nothing and charges nothing. The price in a purchase is the one the buyer was shown, or it is refused (409).
 - `beatz/public/` is the logged-out shelf: previews only, and a producer known to be a minor is reached by a link and never by browsing. The owner can take a listing down (`beat:<id>`); it goes off sale and can't be put back by its producer.
 - **Not built:** splitting a beat's money with a co-producer, bundles ("buy 2 get 1"), plays counted, a cart, upgrading a license for the difference.
+
+**`wallet/add/` and `founding/claim/` gave money and founding seats to anybody signed in**, with no payment, from the first version until December 2026, and `payouts.py` sends a balance to a bank. Both are owner-only (`test_no_free_money`). `owner_purchases.unpaid_funds` lists wallets credited with more than their owner paid. **A testing door is owner-only from the day it is written.** Adding money by card (`checkout/stripe/`) now also grants the plan's ⚡, which every screen promised and only the automatic top-up did, and lands back on the screen you left (`back`, a plain tab name).
+

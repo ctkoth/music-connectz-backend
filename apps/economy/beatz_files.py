@@ -10,10 +10,12 @@ in, under a Buy button. A beat has two kinds of file now, and they leave by diff
 They are not `Upload` rows on purpose: the stable media address (`media.py`) opens any upload to whoever holds its name, which
 is right for a post and wrong for something on sale. They count toward the producer's storage like every other file.
 """
+import logging
 import os
 
 from django.core import signing
 from django.db import transaction
+from django.http import HttpResponseRedirect
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -25,6 +27,7 @@ from .beatz_terms import FILE_LABEL, OPTIONS
 from .catalog import limits_for
 from .models import MB, BeatFile, BeatPurchase, BeatZ, membership_for, storage_used_bytes
 
+log = logging.getLogger(__name__)
 SALT = "beatz.file"
 LINK_HOURS = 6
 TYPE = {"preview": "audio/mpeg", "mp3": "audio/mpeg", "wav": "audio/wav", "stems": "application/zip"}
@@ -122,7 +125,8 @@ class BeatFilesView(APIView):
                 if row.file.storage.size(row.file.name) != f.size:
                     raise OSError("short write")
                 row.save()
-        except OSError:
+        except Exception:                     # a bucket raises its own errors, not OSError
+            log.exception("beatz: storage refused a %s of %s bytes", kind, f.size)
             return Response({"detail": "That file didn't save on our side, so nothing changed. Please try again."},
                             status=status.HTTP_503_SERVICE_UNAVAILABLE)
         purge(gone)
@@ -174,10 +178,16 @@ class BeatTakeView(APIView):
             return Response({"detail": "That link has run out. Open BeatZ, Licensed, and press the file again."}, status=status.HTTP_403_FORBIDDEN)
         except BeatFile.DoesNotExist:
             return Response({"detail": "That file isn't here."}, status=status.HTTP_404_NOT_FOUND)
+        name = "".join(c if c.isascii() and (c.isalnum() or c in " -_") else "" for c in f.beat.title).strip()[:60] or "beat"
+        saves_as = f'attachment; filename="{name}{" stems" if f.kind == "stems" else ""}.{EXT[f.kind]}"'
+        # Pressed as a download and kept in a bucket: the bucket hands it over, on an address signed for ten minutes. Stems run to
+        # hundreds of MB, and passing them through here would hold one of the few threads for the whole transfer. A screen that
+        # READS the file (Ride the beat) still gets it from us, because the bucket may not answer another site's script.
+        if request.query_params.get("dl") and getattr(f.file.storage, "bucket_name", None):
+            return HttpResponseRedirect(f.file.storage.url(f.file.name, parameters={"ResponseContentDisposition": saves_as}, expire=600))
         r = _send(request, f)
         if r.status_code < 400:
-            name = "".join(c if c.isascii() and (c.isalnum() or c in " -_") else "" for c in f.beat.title).strip()[:60] or "beat"
-            r["Content-Disposition"] = f'attachment; filename="{name}{" stems" if f.kind == "stems" else ""}.{EXT[f.kind]}"'
+            r["Content-Disposition"] = saves_as
             r["Cache-Control"] = "private, no-store"
         return r
 

@@ -101,6 +101,25 @@ class FilesTests(Store):
             self.assertEqual(self.as_(None).get(url).status_code, 403)
         self.assertEqual(self.as_(None).get(f"{U}take/1/").status_code, 403)
 
+    def test_a_bucket_hands_over_a_download_itself(self):
+        from unittest import mock
+        b = self.make("stems")
+        url = self.buy(self.ann, b, "stems").data["license"]["files"][0]["url"]
+        from django.core.files.storage import FileSystemStorage as store
+        with mock.patch.object(store, "bucket_name", "media", create=True), mock.patch.object(store, "url", return_value="https://bucket/x?sig") as made:
+            r = self.as_(None).get(url + "?dl=1")
+            self.assertEqual((r.status_code, r["Location"]), (302, "https://bucket/x?sig"))
+            self.assertIn("Night Drive stems.zip", made.call_args.kwargs["parameters"]["ResponseContentDisposition"])
+            self.assertEqual(self.as_(None).get(url).status_code, 200)              # read by a screen: still from here
+
+    def test_storage_refusing_the_file_changes_nothing(self):
+        from unittest import mock
+        b = self.make("mp3")
+        before = list(BeatFile.objects.values_list("id", flat=True))
+        with mock.patch("django.core.files.storage.FileSystemStorage._save", side_effect=RuntimeError("bucket down")), self.assertLogs("apps.economy.beatz_files"):
+            self.assertEqual(self.send(b, "mp3").status_code, 503)
+        self.assertEqual(list(BeatFile.objects.values_list("id", flat=True)), before)
+
     def test_a_file_is_read_not_trusted(self):
         b = self.make("mp3", files=(), on=False)
         for kind, body in (("wav", MP3), ("mp3", WAV), ("stems", MP3), ("preview", b"<html>")):
