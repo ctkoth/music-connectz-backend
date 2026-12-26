@@ -5,7 +5,7 @@ plugins {
 
 // Where the app points. Override per build without editing the file:
 //   ./gradlew assembleRelease -PsiteUrl=https://staging.musicconnectz.net
-val siteUrl: String = (project.findProperty("siteUrl") as String?) ?: "https://musicconnectz.net"
+val siteUrl: String = (project.findProperty("siteUrl") as String?) ?: "https://www.musicconnectz.net"
 // BodieZ is its OWN site, not a path on the main one: the BodieZ-only build in
 // the frontend repo (`npm run build:bodiez`, hosted on its own origin). Chrome
 // verifies a TWA against the host it opens, so this app proves ownership of THIS

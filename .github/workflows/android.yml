@@ -21,7 +21,7 @@ on:
     inputs:
       site_url:
         description: "Site Music ConnectZ opens"
-        default: "https://musicconnectz.net"
+        default: "https://www.musicconnectz.net"
         required: false
       bodiez_url:
         description: "Site BodieZ opens (the BodieZ-only build, on its own host)"
@@ -66,7 +66,7 @@ jobs:
       - name: Debug APK (sideloadable)
         run: >-
           ./gradlew --no-daemon assembleMczDebug assembleBodiezDebug assembleIntelligencezDebug assembleSkillzDebug
-          -PsiteUrl=${{ github.event.inputs.site_url || 'https://musicconnectz.net' }}
+          -PsiteUrl=${{ github.event.inputs.site_url || 'https://www.musicconnectz.net' }}
           -PbodiezUrl=${{ github.event.inputs.bodiez_url || 'https://bodiez.musicconnectz.net' }}
           -PintelligencezUrl=${{ github.event.inputs.intelligencez_url || 'https://intelligencez.musicconnectz.net' }}
           -PskillzUrl=${{ github.event.inputs.skillz_url || 'https://skillz.musicconnectz.net' }}
@@ -92,7 +92,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: >-
           ./gradlew --no-daemon bundleMczRelease bundleBodiezRelease bundleIntelligencezRelease bundleSkillzRelease
-          -PsiteUrl=${{ github.event.inputs.site_url || 'https://musicconnectz.net' }}
+          -PsiteUrl=${{ github.event.inputs.site_url || 'https://www.musicconnectz.net' }}
           -PbodiezUrl=${{ github.event.inputs.bodiez_url || 'https://bodiez.musicconnectz.net' }}
           -PintelligencezUrl=${{ github.event.inputs.intelligencez_url || 'https://intelligencez.musicconnectz.net' }}
           -PskillzUrl=${{ github.event.inputs.skillz_url || 'https://skillz.musicconnectz.net' }}

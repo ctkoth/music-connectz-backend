@@ -15,6 +15,6 @@
     -->
     <string name="asset_statements" translatable="false">
         [{ "relation": ["delegate_permission/common.handle_all_urls"],
-        "target": {"namespace": "web", "site": "https://musicconnectz.net"}}]
+        "target": {"namespace": "web", "site": "https://www.musicconnectz.net"}}]
     </string>
 </resources>

@@ -5434,3 +5434,8 @@ is sent once more whole. Checked against a local S3 server, **not against the li
   age group are one answer. A new kind is one reader there.
 - A poll's counts show after you vote or when it closes, and nobody is told who chose what, the asker included.
 - You are told when somebody answers YOU, mentions you, or a thread you follow moves; one unread notice a thread. A name that can't be told gets one sentence whatever the reason.
+
+## Big uploads were refused by the bucket while small ones saved (Dec 26, 2026)
+
+`music_connectz/mediastorage.py`. Files over 8 MB go up in parts, and since boto3 1.36 (not pinned here) each part carried a checksum that buckets other than Amazon's have refused. Those are off now, and a file that fails in parts
+is sent once more whole. Checked against a local S3 server, **not against the live bucket**: the owner's error message now names what the storage said, so read that first if it happens again.
