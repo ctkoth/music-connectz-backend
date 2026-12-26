@@ -209,8 +209,10 @@ if os.environ.get("S3_BUCKET_NAME"):
     if os.environ.get("S3_CUSTOM_DOMAIN"):
         _s3_options["custom_domain"] = os.environ["S3_CUSTOM_DOMAIN"]
         _s3_options["querystring_auth"] = False
+    from music_connectz.mediastorage import client_config as _client_config
+    _s3_options["client_config"] = _client_config()
     STORAGES = {
-        "default": {"BACKEND": "storages.backends.s3boto3.S3Boto3Storage", "OPTIONS": _s3_options},
+        "default": {"BACKEND": "music_connectz.mediastorage.MediaStorage", "OPTIONS": _s3_options},
         "staticfiles": _static_storage,
     }
 else:

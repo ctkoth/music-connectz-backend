@@ -5403,3 +5403,8 @@ outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the
 server's clock and it never touches `updated_ms`: that stamp decides which copy wins, so opening something must never look like an edit. The privacy policy names it.
 
 `/studio` (frontend) is counted by four funnel kinds, one a step: `studio_view`, `studio_take`, `studio_chain`, `studio_join` (migration 0346, choices only), and `landing_cta` takes `studio`. Nothing recorded there reaches this server.
+
+## Big uploads were refused by the bucket while small ones saved (Dec 26, 2026)
+
+`music_connectz/mediastorage.py`. Files over 8 MB go up in parts, and since boto3 1.36 (not pinned here) each part carried a checksum that buckets other than Amazon's have refused. Those are off now, and a file that fails in parts
+is sent once more whole. Checked against a local S3 server, **not against the live bucket**: the owner's error message now names what the storage said, so read that first if it happens again.

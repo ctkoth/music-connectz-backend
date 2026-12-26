@@ -1693,15 +1693,18 @@ class UploadsView(APIView):
                 user=request.user, file=f, name=f.name[:255], size_bytes=f.size,
                 content_type=getattr(f, "content_type", "")[:120],
             )
-        except Exception:
+        except Exception as exc:
             # A storage backend that RAISES (a full or unmounted disk, a bucket that refuses the write) used to
             # escape as a bare 500 — "Something went wrong on our side" on the post button, with nothing logged
             # and nothing said about the file. It is the same failure as a write that lands nowhere, so it gets the
             # same honest answer, and the cause goes to the log where it can be found.
             logger.exception("upload: storage refused the write for user %s (%s bytes)", request.user.pk, f.size)
+            from music_connectz.mediastorage import why
             return Response(
                 {"detail": "That file didn't save on our side, so nothing was kept or charged. "
-                           "Please try again — if it keeps happening it is ours to fix, not yours.",
+                           "Please try again — if it keeps happening it is ours to fix, not yours."
+                           # Only the owner is told what the storage said: it is how it gets fixed without reading a server log.
+                           + (f" (Owner: the storage said {why(exc)})" if is_owner(request.user) else ""),
                  **_storage_summary(request.user, m.tier)},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
