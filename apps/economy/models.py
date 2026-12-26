@@ -100,6 +100,10 @@ class Membership(models.Model):
     tier_until = models.DateTimeField(null=True, blank=True, db_index=True)
     # When this member's one song-report offer ends (songoffer.py). Null means it never started; it starts once, ever.
     report_offer_ends = models.DateTimeField(null=True, blank=True)
+    # When this member's one 15%-off-the-upgrade offer ends (planupgrade.py). Null: it has never started.
+    upgrade_sale_ends = models.DateTimeField(null=True, blank=True)
+    # The end of the 30 seconds they get for saying no to it. Once too.
+    upgrade_last_ends = models.DateTimeField(null=True, blank=True)
 
     @property
     def dev_tax_rate(self):

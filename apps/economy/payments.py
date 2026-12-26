@@ -24,9 +24,8 @@ from .models import (
     recheck_badges as _recheck_badges,
     AutoTopUp, PaymentIntent, Transaction, award_energy, credit_funds, energy_for_topup,
     grant_lifetime, founding_status, membership_for,
-    refund_window, REFUND_WINDOW_DAYS,
 )
-from . import stripe_cancel
+from . import planz, stripe_cancel
 from .serializers import WalletSerializer
 from .models import wallet_for
 from .catalog import FOUNDING_DISCOUNT, FOUNDING_PLANS, FOUNDING_TIER, PREMIUM_PLANS, STATZ_PLANS
@@ -50,18 +49,6 @@ def _back(request):
     anything else goes home, or this would send people wherever a link said to."""
     back = str(request.data.get("back") or "")
     return back if re.fullmatch(r"[a-z0-9-]{1,40}", back) else ""
-
-
-def _downgrade_by_customer(cust):
-    """Drop a founding subscriber back to Free when their sub ends/fails
-    (never touches lifetime members)."""
-    if not cust:
-        return
-    from .models import Membership
-    m = Membership.objects.filter(stripe_customer_id=cust, lifetime=False).first()
-    if m and m.tier != "free":
-        m.tier = "free"
-        m.save(update_fields=["tier", "updated_at"])
 
 
 def _complete_intent(intent):
@@ -242,6 +229,9 @@ class FoundingCheckoutView(APIView):
         st = founding_status()
         if st["sold_out"]:
             return Response({"detail": "Founding offer is sold out.", **st}, status=status.HTTP_409_CONFLICT)
+        why = planz.already_on(request.user, "statz")
+        if why:
+            return Response({"detail": why, "already": True}, status=status.HTTP_409_CONFLICT)
         import stripe
         stripe.api_key = settings.STRIPE_SECRET_KEY
         price_data = {
@@ -275,6 +265,9 @@ class PremiumCheckoutView(APIView):
         cfg = PREMIUM_PLANS.get(plan)
         if not cfg:
             return Response({"detail": f"plan must be one of {sorted(PREMIUM_PLANS)}"}, status=status.HTTP_400_BAD_REQUEST)
+        why = planz.already_on(request.user, "premium")
+        if why:
+            return Response({"detail": why, "already": True}, status=status.HTTP_409_CONFLICT)
         import stripe
         stripe.api_key = settings.STRIPE_SECRET_KEY
         session = stripe.checkout.Session.create(
@@ -319,6 +312,9 @@ class StatZCheckoutView(APIView):
         live = live if live and plan in live["plans"] else None
         if request.data.get("offer") and not live:
             return Response({"detail": songoffer.ENDED, "offer_ended": True}, status=status.HTTP_409_CONFLICT)
+        why = planz.already_on(request.user, "statz")
+        if why:
+            return Response({"detail": why, "already": True}, status=status.HTTP_409_CONFLICT)
         import stripe
         stripe.api_key = settings.STRIPE_SECRET_KEY
         price_data = {
@@ -338,74 +334,6 @@ class StatZCheckoutView(APIView):
             metadata={"kind": cfg["kind"], "user_id": str(request.user.id), "plan": plan},
         )
         return Response({"url": session.url, "id": session.id, "plan": plan})
-
-
-class MembershipRefundView(APIView):
-    """Downgrade for a refund within the 10-day window.
-
-    GET  → refund eligibility for the current member.
-    POST → if still inside the window, refund the purchase (Stripe), cancel any
-           subscription, clear founding/lifetime, and drop the tier to Free.
-    """
-
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        m = membership_for(request.user)
-        return Response({**refund_window(m), "window_days": REFUND_WINDOW_DAYS})
-
-    def post(self, request):
-        m = membership_for(request.user)
-        rw = refund_window(m)
-        if not rw["eligible"]:
-            return Response(
-                {"detail": f"Outside the {REFUND_WINDOW_DAYS}-day refund window.", **rw},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        refunded = False
-        note = ""
-        ref, kind = m.last_payment_ref, m.last_payment_kind
-        if settings.STRIPE_SECRET_KEY and ref:
-            import stripe
-            stripe.api_key = settings.STRIPE_SECRET_KEY
-            try:
-                if kind == "lifetime":
-                    stripe.Refund.create(payment_intent=ref)
-                    refunded = True
-                else:
-                    # Subscription: cancel future billing + refund the latest charge.
-                    sub = stripe.Subscription.retrieve(ref)
-                    stripe.Subscription.delete(ref)
-                    inv_id = sub.get("latest_invoice")
-                    if inv_id:
-                        inv = stripe.Invoice.retrieve(inv_id)
-                        pi = inv.get("payment_intent")
-                        if pi:
-                            stripe.Refund.create(payment_intent=pi)
-                            refunded = True
-                note = "Refund issued to your original payment method."
-            except Exception:
-                note = "We couldn't auto-process the refund — support will complete it."
-        else:
-            note = "Tier reverted (no live charge on record to refund)."
-
-        # Revert membership regardless, so access matches the refund.
-        m.tier = "free"
-        m.lifetime = False
-        m.founding = False
-        m.last_paid_at = None
-        m.last_payment_ref = ""
-        m.last_payment_kind = ""
-        m.tier_until = None
-        m.save(update_fields=[
-            "tier", "lifetime", "founding", "last_paid_at", "last_payment_ref",
-            "last_payment_kind", "tier_until", "updated_at",
-        ])
-        # A report kept by paying is not kept once the payment is given back.
-        from .models import TakeScore
-        TakeScore.everything.filter(user=request.user, report_kept=True).update(report_kept=False)
-        return Response({"downgraded": True, "refunded": refunded, "tier": m.tier, "note": note})
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -473,7 +401,11 @@ class StripeWebhookView(APIView):
                         },
                     )
             elif kind == "lifetime" and user:
-                grant_lifetime(user)  # idempotent
+                if grant_lifetime(user) is None:
+                    # The founding seats went while the card page was open. They paid, so they get the plan they paid for.
+                    full = membership_for(user)
+                    full.lifetime, full.tier = True, FOUNDING_TIER
+                    full.save(update_fields=["lifetime", "tier", "updated_at"])
                 # Record the purchase for the 10-day refund window.
                 m = membership_for(user)
                 m.last_paid_at = timezone.now()
@@ -536,6 +468,10 @@ class StripeWebhookView(APIView):
                 # unnamed by any row. The ledger keeps every one.
                 stripe_cancel.remember(user, obj.get("customer"), obj.get("subscription"), kind,
                                        amount_cents=obj.get("amount_total"), plan=meta.get("plan") or "")
+            if user and kind in ("founding_sub", "statz_sub", "premium_sub", "lifetime") and membership_for(user).tier != "free":
+                # One paid plan at a time: whatever they were on before stops here, and its unused days are credited.
+                planz.supersede(user, keep=obj.get("subscription") or "", customer=obj.get("customer") or "",
+                                credit_days=not meta.get("upgrade"))      # an upgrade price already took it off
         elif etype.startswith("identity.verification_session."):
             # Every ending is recorded (verified, requires_input with its reason, canceled,
             # processing); 18+ is set only on a verified pass whose DOB proves it.
@@ -555,14 +491,14 @@ class StripeWebhookView(APIView):
             else:
                 # A membership subscription ended — founding StatZ, full-price
                 # StatZ or Premium. Downgrade to Free (unless lifetime).
-                _downgrade_by_customer(sub_obj.get("customer"))
+                planz.ended(sub_obj.get("id"), sub_obj.get("customer"))
         elif etype == "invoice.payment_failed":
             # Renewal failed. If Stripe has no further retry scheduled
             # (next_payment_attempt is null), the sub is effectively dead now —
             # downgrade immediately instead of waiting for the eventual delete.
             obj = event["data"]["object"] or {}
-            # An auto-top-up is not a membership. `_downgrade_by_customer`
-            # matches on the Stripe customer alone, and a member's wallet
+            # An auto-top-up is not a membership. This once
+            # matched on the Stripe customer alone, and a member's wallet
             # top-up rides the same customer as their subscription — so a
             # declined $5 top-up card would drop a paying StatZ member to Free.
             # The customer.subscription.deleted branch above already draws this
@@ -571,7 +507,7 @@ class StripeWebhookView(APIView):
             is_topup = sub_id and AutoTopUp.objects.filter(
                 stripe_subscription_id=sub_id).exists()
             if obj.get("next_payment_attempt") is None and not is_topup:
-                _downgrade_by_customer(obj.get("customer"))
+                planz.ended(sub_id, obj.get("customer"))
         return Response({"received": True})
 
 

@@ -5408,3 +5408,17 @@ server's clock and it never touches `updated_ms`: that stamp decides which copy 
 
 `music_connectz/mediastorage.py`. Files over 8 MB go up in parts, and since boto3 1.36 (not pinned here) each part carried a checksum that buckets other than Amazon's have refused. Those are off now, and a file that fails in parts
 is sent once more whole. Checked against a local S3 server, **not against the live bucket**: the owner's error message now names what the storage said, so read that first if it happens again.
+
+## A paid plan after it is bought, and going up for the difference (Dec 26, 2026)
+
+`planz.py` (`membership/plan/`, `membership/refund/`), `planupgrade.py` (`membership/upgrade/`), migration 0348.
+
+- **Cancel within 10 days: the money comes back first, then the plan stops. After 10 days: cancel any time, no refund, theirs to the end of what they paid for** (Corey). A refund that fails leaves the plan
+  alone. Before this there was no cancel button at all, and the refund took the plan away without refunding.
+- **One plan bills at a time.** The webhook's `supersede` stops every other subscription, and raises so Stripe tries again if it can't. `ended` only takes a plan away when the subscription that
+  ended is the one paying for it.
+- **Premium goes up for the price difference** (month, year or lifetime, founding price while a seat is left). `metadata.upgrade` on the checkout is what stops the old plan's unused days being credited as well.
+- **15% off that for 90 minutes, once; 30% for 30 seconds, once, to somebody who presses No thanks.** Both ends are stored times. Saying no does not cut the 90 minutes short: they were told 90. The button sends the price
+  it showed and the checkout refuses any other.
+- `reasons()` is why to go up, biggest first; every number is read from what gates it.
+- Not run against real Stripe (blocked here): the coupon and the 31-minute checkout are the first things to try.

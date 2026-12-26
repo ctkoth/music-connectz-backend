@@ -83,12 +83,12 @@ class AutoTopUpCancelView(APIView):
         if not a:
             return Response({"detail": "not found"}, status=status.HTTP_404_NOT_FOUND)
         if a.active and settings.STRIPE_SECRET_KEY and a.stripe_subscription_id:
+            from . import planz, stripe_cancel
             try:
-                import stripe
-                stripe.api_key = settings.STRIPE_SECRET_KEY
-                stripe.Subscription.delete(a.stripe_subscription_id)
-            except Exception:
-                pass  # already gone / network — flip local state regardless
+                planz._stop(stripe_cancel._client(settings.STRIPE_SECRET_KEY), a.stripe_subscription_id)
+            except Exception:  # noqa: BLE001
+                # It used to say "stopped" whatever happened, and the card went on being charged.
+                return Response({"detail": planz.FAILED}, status=status.HTTP_502_BAD_GATEWAY)
         a.active = False
         a.save(update_fields=["active"])
         return Response(_autotopup_dict(a))

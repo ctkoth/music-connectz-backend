@@ -63,7 +63,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import songoffer
+from . import planupgrade, songoffer
 from .catalog import SPINAZ_PER_PROMPTZ, STATZ_MONTH_CENTS, TIER_LIMITS, TIER_PREMIUM
 from .models import (
     daily_prompt_state,
@@ -245,6 +245,19 @@ OFFERS = {
                                and c["membership"].report_offer_ends > timezone.now()),
         "why": "Sold to somebody looking at their own locked report, once, with an end the checkout enforces.",
     },
+    "premium_to_statz": {
+        "step": "monetisation",
+        "title": lambda c: ("StatZ for the price difference" + (f", {c['upgrade']['percent_off']}% off" if (c["upgrade"] or {}).get("percent_off") else "")),
+        "body": lambda c: planupgrade.pitch(c["upgrade"], c["membership"].upgrade_sale_ends),
+        "gain": [_line("money", 0)],
+        "gain_note": "what you paid for Premium comes off",
+        "cta": "See my upgrade price",
+        "tab": "membershipz", "target": "membershipz-upgrade",
+        # The difference has no deadline. Only the 15% does, and it ends the offer row for as long as it runs.
+        "ends_at": lambda c: c["membership"].upgrade_sale_ends if (c["upgrade"] or {}).get("percent_off") else None,
+        "when": lambda c: bool(c["upgrade"]) and not c["membership"].upgrade_last_ends,       # they said no
+        "why": "Somebody already paying is asked for the difference, never the whole price again.",
+    },
     "storage_nearly_full": {
         "step": "monetisation",
         "title": lambda c: f"Your storage is {round(100 * c['storage_used'] / max(1, c['storage_cap'] * 1048576))}% full",
@@ -373,6 +386,7 @@ def _context(user):
         "storage_used": storage_used, "storage_cap": storage_cap, "links_n": links_n, "links_cap": links_cap,
         "wallet": w,
         "membership": m,
+        "upgrade": planupgrade.quote(user) if m.tier == TIER_PREMIUM else None,
         "tier": m.tier,
         "profile": profile_for(user),
         "prompt_allowance": allowance,

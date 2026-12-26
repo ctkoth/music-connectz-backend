@@ -8,7 +8,7 @@ up in an exception, so it has to show up here.
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -60,13 +60,14 @@ class TheOfferList(TestCase):
             with self.subTest(offer=key):
                 self.assertTrue(callable(spec["when"]))
 
+    @override_settings(STRIPE_SECRET_KEY="sk_test_x")
     def test_every_offer_is_reachable_by_somebody(self):
         """A `when` nobody can satisfy is decoration, and this codebase has
         enough of those to know how they end up. Each offer must fire for at
         least one of the member states below."""
         fired = set()
         for build in (self._fresh, self._onboarded_no_posts, self._out_of_prompts,
-                      self._broke_and_out, self._heavy_free_user, self._streaker, self._full_free_user, self._saw_a_locked_report):
+                      self._broke_and_out, self._heavy_free_user, self._streaker, self._full_free_user, self._saw_a_locked_report, self._pays_for_premium):
             u = build()
             for o in fz.offers_for(u, limit=99):
                 fired.add(o["key"])
@@ -80,6 +81,13 @@ class TheOfferList(TestCase):
         u = member("sawreport")
         m = membership_for(u)
         m.report_offer_ends = timezone.now() + timedelta(hours=1)
+        m.save()
+        return u
+
+    def _pays_for_premium(self):
+        u = member("payspremium")
+        m = membership_for(u)
+        m.tier, m.last_payment_ref, m.last_payment_kind = "premium", "sub_9", "premium_month"
         m.save()
         return u
 

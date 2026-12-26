@@ -2,6 +2,8 @@ from .owner_moderate import OwnerModerateView
 from .owner_charts import SharedChartsView
 from .owner_grant import OwnerGrantView
 from .owner_purchases import OwnerPurchasesView
+from .planupgrade import UpgradeView
+from .planz import MembershipRefundView, PlanView
 from .spinaz_membership import SpinazMembershipView
 from .nexttake import NextTakeView
 from .tabopens import TabOpenSummaryView, TabOpenView
@@ -218,7 +220,6 @@ from .occ_workz import (OccWorkDetailView, OccWorkShareView, OccWorkUnshareView,
                         OccWorkzView, PostOccWorkView)
 from .payments import (
     CheckoutConfigView,
-    MembershipRefundView,
     FoundingCheckoutView,
     PremiumCheckoutView,
     StatZCheckoutView,
@@ -431,6 +432,8 @@ urlpatterns = [
     path("owner/revenue/", OwnerRevenueView.as_view(), name="economy-owner-revenue"),
     path("membership/", MembershipView.as_view(), name="economy-membership"),
     path("membership/spinaz/", SpinazMembershipView.as_view(), name="economy-membership-spinaz"),
+    path("membership/upgrade/", UpgradeView.as_view(), name="economy-membership-upgrade"),
+    path("membership/plan/", PlanView.as_view(), name="economy-membership-plan"),
     path("membership/refund/", MembershipRefundView.as_view(), name="economy-membership-refund"),
     path("owner/claim/", OwnerClaimView.as_view(), name="economy-owner-claim"),
     path("limits/", LimitsView.as_view(), name="economy-limits"),

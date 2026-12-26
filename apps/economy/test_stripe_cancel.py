@@ -498,7 +498,9 @@ class LedgerTests(WebhookCase):
     """
 
     def _upgrade(self):
-        with mock.patch.object(stripe_cancel, "_client", side_effect=AssertionError("a paid checkout must not call Stripe")):
+        # Somebody who went up before Dec 26, 2026, when nothing stopped the old plan (`planz.supersede` does now, test_planz).
+        # The delete still has to find both.
+        with mock.patch("apps.economy.planz.supersede"):
             self.assertEqual(self.send(_checkout("premium_sub", self.user.pk, "cus_A", "sub_A")).status_code, 200)
             self.assertEqual(self.send(_checkout("statz_sub", self.user.pk, "cus_B", "sub_B", "month")).status_code, 200)
 
