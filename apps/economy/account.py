@@ -14,6 +14,7 @@ from .models import (
     ItemRating,
     JournalEntry,
     Post,
+    BoardPost,
     SocialComment,
     membership_for,
     profile_for,
@@ -64,6 +65,8 @@ class AccountExportView(APIView):
                 "place_name", "place_lat", "place_lng", "items", "visibility",
                 "starred", "journal__name", "created_at", "trashed_at")),
             "ratings_given": list(ItemRating.objects.filter(user=u).values("item_id", "score")),
+            "board_posts": list(BoardPost.objects.filter(user=u, deleted_at__isnull=True).values(
+                "id", "board", "parent_id", "title", "body", "items", "poll", "created_at")),
             "comments": list(SocialComment.objects.filter(user=u).values("item_id", "body", "created_at")),
         })
 

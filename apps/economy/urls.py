@@ -284,7 +284,7 @@ from .calendarz_import import CalendarImportView
 from .lilith_remind import LilithSnoozeView
 from .calendarz_mine import CalendarEventsView, CalendarEventView, CalendarEventSkipView, CalendarExportView
 from .inferno import InfernoDeckView, InfernoMatchesView, InfernoStateView, InfernoSwipeView
-from .boardz import BoardListView, BoardPostDeleteView, BoardThreadView, BoardView
+from .boardz import (BoardListView, BoardPollView, BoardPostView, BoardSearchView, BoardThreadView, BoardView, BoardVoteView)
 from .bodiez_float import BodieZFloatStateView, BodieZSessionFloatView
 from .bodiez_autotrim import BodieZAutoTrimStateView, BodieZSessionAutoTrimView
 from .cleandupes import CleanDupesView
@@ -627,7 +627,10 @@ urlpatterns = [
     path("inferno/matches/", InfernoMatchesView.as_view(), name="economy-inferno-matches"),
     path("boardz/", BoardListView.as_view(), name="economy-boardz"),
     path("boardz/thread/<int:pk>/", BoardThreadView.as_view(), name="economy-boardz-thread"),
-    path("boardz/post/<int:pk>/", BoardPostDeleteView.as_view(), name="economy-boardz-post"),
+    path("boardz/post/<int:pk>/", BoardPostView.as_view(), name="economy-boardz-post"),
+    path("boardz/post/<int:pk>/vote/", BoardVoteView.as_view(), name="economy-boardz-vote"),
+    path("boardz/thread/<int:pk>/poll/", BoardPollView.as_view(), name="economy-boardz-poll"),
+    path("boardz/search/", BoardSearchView.as_view(), name="economy-boardz-search"),
     path("boardz/<slug:key>/", BoardView.as_view(), name="economy-boardz-board"),
     path("block/", BlockView.as_view(), name="economy-block"),
     path("account/export/", AccountExportView.as_view(), name="economy-account-export"),

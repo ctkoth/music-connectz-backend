@@ -2558,7 +2558,7 @@ class Notification(models.Model):
         ("message", "Message"), ("system", "System"), ("habit_reminder", "Habit reminder"),
         ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
         ("welcome", "New-member reminder"), ("newpost", "New post"), ("event_reminder", "Calendar event reminder"),
-        ("whatsnew", "Something new to use"),
+        ("whatsnew", "Something new to use"), ("board_reply", "Reply on a board"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -10140,10 +10140,43 @@ class BoardPost(models.Model):
     last_activity_at = models.DateTimeField(default=timezone.now, db_index=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     edit_history = models.JSONField(default=list, blank=True)
+    # A reply always has its thread as `parent`; `reply_to` is the reply it answers. SET_NULL, so nobody's words go because
+    # somebody else's did.
+    reply_to = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="answers")
+    items = models.JSONField(default=list, blank=True)          # [{"upload": id, "type", "url", "title"}], the author's own files
+    poll = models.JSONField(default=dict, blank=True)           # {"options": [...], "closes_at": iso}, threads only
+    about = models.CharField(max_length=80, blank=True, default="")      # "post:12", "battle:4"... (itemcards.py)
+    answer = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="answered_threads")
+    pinned = models.BooleanField(default=False)                 # the platform owner's
+    locked = models.BooleanField(default=False)                 # the platform owner's: no new replies
+    # A removed reply that others had answered: its words are wiped and its place is kept.
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("created_at",)
         indexes = [models.Index(fields=["board", "parent", "adult_group", "-last_activity_at"])]
+
+
+class BoardMark(models.Model):
+    """What one thread is to one member: saved, followed (None = the default, which tells its author only) and read up to."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_marks")
+    thread = models.ForeignKey(BoardPost, on_delete=models.CASCADE, related_name="marks")
+    saved = models.BooleanField(default=False)
+    follow = models.BooleanField(null=True, default=None)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("user", "thread")
+
+
+class BoardPollVote(models.Model):
+    """One member's choice in one thread's poll. Who chose what is never served."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_poll_votes")
+    thread = models.ForeignKey(BoardPost, on_delete=models.CASCADE, related_name="poll_votes")
+    choice = models.PositiveSmallIntegerField()
+
+    class Meta:
+        unique_together = ("user", "thread")
 
 
 

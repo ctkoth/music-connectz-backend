@@ -940,6 +940,13 @@ def opens_for(item):
     return []
 
 
+def item_card(item, user):
+    from .itemcards import cards
+    if str(item or "").startswith("skill:"):          # a skill on a song sends the song
+        item = "post:" + str(item).split(":")[1]
+    return cards([item], user).get(item)
+
+
 def item_kind(item):
     """(spec, exists, owner) for a registered kind; (None, None, None) otherwise."""
     kind, _, ref = str(item or "").partition(":")
@@ -1058,6 +1065,8 @@ class SocialView(APIView):
             # guesses: where this item can be linked to, and where it opens.
             "share": share_for(item),
             "opens": opens_for(item),
+            # What "Send to any app" carries: its name, its maker and its page (itemcards.py). None when it has no page.
+            "card": item_card(item, request.user),
             # Moods: the server's list, how many of each, and this member's own.
             "moods": self._moods(item, request.user),
             **self._comment_quote(item, request.user),

@@ -71,6 +71,7 @@ KINDS = {
     "rate": ("Someone rated your work", True),
     "comment": ("Comments on your posts", True),
     "message": ("Direct messages", True),
+    "board_reply": ("Replies to you on BoardZ, and threads you follow", True),
     "pay": ("Money in or out", True),
     "partnerz": ("PartnerZ and collabs", True),
     "habit_reminder": ("Your habit reminders", True),
@@ -86,7 +87,7 @@ KINDS = {
     "system": ("Everything else from Music ConnectZ", False),
 }
 TITLES = {
-    "rate": "New rating", "comment": "New comment", "message": "New message",
+    "rate": "New rating", "comment": "New comment", "message": "New message", "board_reply": "BoardZ",
     "pay": "Payment", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
     "task_reminder": "Task reminder", "event_reminder": "Event reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post", "whatsnew": "New on Music ConnectZ",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
@@ -138,6 +139,9 @@ def url_for(n):
         return "/message"
     if item.startswith("habit:"):
         return "/journal"
+    if item.startswith("board:") and item.count(":") == 2:      # board:<thread>:<reply>
+        _, t, r = item.split(":")
+        return f"/board?t={t}&r={r}"
     if item.startswith("sonday:"):
         return "/sonday"
     if item.startswith("lilith:"):
