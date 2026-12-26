@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 from storages.backends.s3 import S3Storage
 
 from apps.economy.models import Upload
-from music_connectz.mediastorage import MediaStorage, client_config, why
+from music_connectz.mediastorage import MediaStorage, client_config, env, why
 
 REFUSED = ClientError({"Error": {"Code": "InvalidRequest", "Message": "checksum type not supported"}}, "UploadPart")
 
@@ -18,6 +18,12 @@ REFUSED = ClientError({"Error": {"Code": "InvalidRequest", "Message": "checksum 
 class MediaStorageTests(SimpleTestCase):
     def storage(self):
         return MediaStorage(bucket_name="b", access_key="k", secret_key="s", client_config=client_config())
+
+    def test_a_pasted_line_break_never_reaches_a_header(self):
+        with patch.dict("os.environ", {"S3_ACCESS_KEY_ID": ' "abc123"\r\n', "S3_REGION": "\n"}):
+            self.assertEqual(env("S3_ACCESS_KEY_ID"), "abc123")
+            self.assertEqual(env("S3_REGION", "auto"), "auto")
+            self.assertIsNone(env("S3_NOT_SET", None))
 
     def test_no_extra_checksum_is_sent(self):
         c = self.storage().client_config

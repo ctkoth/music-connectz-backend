@@ -1,16 +1,15 @@
 """Where member uploads go when there is a bucket: the S3 backend, set up so a large file is really kept.
 
-Found Dec 26, 2026: small files saved and big ones did not (a member's 1.6 GB session: "That file didn't save on our side").
-Anything over 8 MB is sent in parts, and since boto3 1.36 every part also carries a checksum of its own, which buckets that are not
-Amazon's have refused. boto3 is not pinned, so a deploy can bring that in with no change of ours. Two things, because which one it
-was could not be read from outside the server:
+Found Dec 26, 2026: every upload was refused ("That file didn't save on our side") because a storage key had been pasted with a line
+break at its end. The key goes into a request header, a header can't hold a line break, and boto3 reports only "HTTPClientError". So
+the settings are read through `env`, which takes out what a paste adds.
 
-- those extra checksums are only sent when the request needs one (the connection is still TLS, and the upload view still compares the
-  stored size with the size sent);
-- a file that fails in parts is sent once more in one piece, which every S3 service takes up to 5 GB.
+Two more things are here from before that was known, and stay because they do no harm: boto3's newer extra checksums, which some
+buckets that aren't Amazon's have refused, are only sent when needed; and a file that fails in parts is sent once more in one piece.
 """
 import copy
 import logging
+import os
 
 from boto3.s3.transfer import TransferConfig
 from botocore.config import Config
@@ -20,6 +19,11 @@ logger = logging.getLogger(__name__)
 
 MB = 1024 * 1024
 ONE_PIECE_MAX = 5000 * MB
+
+
+def env(name, default=""):
+    """A storage setting without the spaces, line breaks or quotes a paste adds. None of these values can hold one."""
+    return "".join((os.environ.get(name) or "").split()).strip("\"'") or default
 
 
 def client_config(signature_version="s3v4"):
