@@ -217,6 +217,17 @@ FEATURES = [
                  "Free. 🐒",
         "polly": "🪧 Maybe you made something and want to show it? You can put it on a board now, and people can say what helped. It's "
                  "free. ❄️"}},
+    {"key": "collab_space", "tab": "collabz", "live": _at(2027, 1, 8), "lines": {
+        "standard": "🤝 New in CollabZ: shared storage. Work on the same song or file with someone, taking turns. Only one of you needs the bigger "
+                    "plan. Free to use.",
+        "corey": "🤝 Work with anybody now, whatever plan they're on. One of you covers the files, you take turns on the same session, and nobody "
+                 "gets forced to upgrade. Free to use. 🔥",
+        "lilith": "Making something with somebody is easier when neither of you has to buy anything to do it. In CollabZ you can share one session "
+                  "now and take turns. It's free to use. 🌙",
+        "leemy": "🤝 CollabZ, updated: one shared copy, one person's turn at a time, earlier versions kept. One bigger plan covers everybody on it. "
+                 "Free to use. 🐒",
+        "polly": "🤝 Maybe your friend's plan is smaller than yours? You can still make a song together now, one turn each, and they don't have to buy "
+                 "anything. It's free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

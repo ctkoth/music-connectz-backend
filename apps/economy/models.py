@@ -518,7 +518,9 @@ def storage_used_bytes(user):
     """
     return ((Upload.objects.filter(user=user, missing_since__isnull=True)
              .aggregate(t=models.Sum("size_bytes"))["t"] or 0)
-            + (BeatFile.objects.filter(user=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0))
+            + (BeatFile.objects.filter(user=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+            # A collab this member's plan covers (collabspace.py): kept once, and counted here whoever sent it.
+            + (SharedBlob.objects.filter(space__cover=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0))
 
 
 def mark_upload_missing(upload):
@@ -5918,6 +5920,76 @@ class CollabFile(models.Model):
     class Meta:
         ordering = ("version", "id")
         unique_together = ("deal", "version")
+
+
+def shared_blob_path(instance, filename):
+    import re
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", str(filename))[-80:] or "file"
+    return f"collab/{instance.space_id}/{safe}"
+
+
+class SharedSpace(models.Model):
+    """The storage the people on one collab share (`collabspace.py` has the rules).
+
+    `cover` is the member whose plan sets the size of a file here and whose storage it counts against. They said yes to it,
+    with a limit of their own. `stopped_at` is when they stopped: it still counts against them until the files go."""
+    deal = models.OneToOneField(CollabDeal, on_delete=models.CASCADE, related_name="space")
+    cover = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="spaces_covered")
+    limit_mb = models.PositiveIntegerField(default=0)
+    stopped_at = models.DateTimeField(null=True, blank=True)
+    closes_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    warned = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SharedBlob(models.Model):
+    """One stored sound or file. `src` is a session's own id for the sound, so the same sound is kept once however many versions use it."""
+    space = models.ForeignKey(SharedSpace, on_delete=models.CASCADE, related_name="blobs")
+    src = models.CharField(max_length=60, blank=True, default="")
+    file = models.FileField(upload_to=shared_blob_path, max_length=200)
+    name = models.CharField(max_length=160, blank=True, default="")
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    content_type = models.CharField(max_length=120, blank=True, default="")
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["space", "src"], condition=~models.Q(src=""), name="sharedblob_space_src")]
+
+
+class SharedFile(models.Model):
+    """One thing two people work on: a DAW session or any file. `holder` has the turn; `rev` goes up with every save."""
+    KIND_SESSION, KIND_FILE = "session", "file"
+    space = models.ForeignKey(SharedSpace, on_delete=models.CASCADE, related_name="files")
+    kind = models.CharField(max_length=8, choices=[(KIND_SESSION, "DAW session"), (KIND_FILE, "File")], default=KIND_FILE)
+    app = models.CharField(max_length=30, blank=True, default="")
+    name = models.CharField(max_length=120)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    rev = models.PositiveIntegerField(default=0)
+    holder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    holder_seen = models.DateTimeField(null=True, blank=True)
+    held_from = models.PositiveIntegerField(default=0)          # the rev when this turn began, so handing it over can say it changed
+    wanted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    wanted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    saved_at = models.DateTimeField(null=True, blank=True)
+
+
+class SharedVersion(models.Model):
+    """A state of a shared file. A session keeps its arrangement here and names its sounds; a plain file names its blob."""
+    file = models.ForeignKey(SharedFile, on_delete=models.CASCADE, related_name="versions")
+    n = models.PositiveIntegerField()
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    note = models.CharField(max_length=200, blank=True, default="")
+    data = models.JSONField(null=True, blank=True)
+    sounds = models.JSONField(default=dict, blank=True)          # {src: SharedBlob id}
+    blob = models.ForeignKey(SharedBlob, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    started_at = models.DateTimeField()                          # when this version was begun; saves soon after go into it
+    saved_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-n"]
+        constraints = [models.UniqueConstraint(fields=["file", "n"], name="sharedversion_file_n")]
 
 
 class Release(models.Model):

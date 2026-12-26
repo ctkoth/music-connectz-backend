@@ -202,6 +202,8 @@ from .gamez_build import GameBuildView, GamePlayLinkView, GamePlayTokenView, Gam
 from .occ_suggest import OccSuggestView
 from .releasez import (CollabDistributeView, PostDistributeView, ReleaseDetailView,
                        ReleaseQueueView, ReleaseSubmitView, ReleasesView)
+from .collabspace import (CollabSpaceFilesView, CollabSpaceFileView, CollabSpaceSessionView, CollabSpaceSoundView, CollabSpaceTurnView,
+                          CollabSpaceVersionView, CollabSpaceView, SharedTakeView)
 from .collab_files import CollabFileDetailView, CollabFilesView
 from .venuez import (VenueBookView, VenueBookingCancelView, VenueQuoteView,
                      VenueBookingRespondView, VenueDetailView, VenueListView,
@@ -1024,6 +1026,14 @@ urlpatterns = [
     path("collab/<int:pk>/post/", CollabPostView.as_view(), name="economy-collab-post"),
     # What the deal is looking for, so the right person can find it.
     path("collab/<int:pk>/needs/", CollabNeedsView.as_view(), name="economy-collab-needs"),
+    path("collab/<int:pk>/space/", CollabSpaceView.as_view(), name="economy-collab-space"),
+    path("collab/<int:pk>/space/files/", CollabSpaceFilesView.as_view(), name="economy-collab-space-files"),
+    path("collab/<int:pk>/space/sounds/", CollabSpaceSoundView.as_view(), name="economy-collab-space-sounds"),
+    path("collab/<int:pk>/space/session/", CollabSpaceSessionView.as_view(), name="economy-collab-space-session"),
+    path("collab/<int:pk>/space/files/<int:fid>/", CollabSpaceFileView.as_view(), name="economy-collab-space-file"),
+    path("collab/<int:pk>/space/files/<int:fid>/turn/", CollabSpaceTurnView.as_view(), name="economy-collab-space-turn"),
+    path("collab/<int:pk>/space/files/<int:fid>/versions/<int:n>/", CollabSpaceVersionView.as_view(), name="economy-collab-space-version"),
+    path("collab/shared/<str:token>/", SharedTakeView.as_view(), name="economy-collab-shared-take"),
     path("collab/<int:pk>/files/", CollabFilesView.as_view(), name="economy-collab-files"),
     path("collab/<int:pk>/files/<int:file_id>/", CollabFileDetailView.as_view(), name="economy-collab-file"),
     path("distributez/releases/", ReleasesView.as_view(), name="economy-releases"),

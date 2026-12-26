@@ -5435,3 +5435,13 @@ server's clock and it never touches `updated_ms`: that stamp decides which copy 
 `music_connectz/mediastorage.py`. The access key goes into a request header, and a header can't hold a line break, so every write failed as `HTTPClientError <- ValueError` and members read "That file didn't save on our side". Settings
 are read through `env`, which takes out what a paste adds. **`GET /` said `durable: true` throughout**: it reads the settings and never tries a write. The owner's error message names what the storage said, and that is what found it. The
 first guess (boto3's checksums on big files) was wrong; that change stays because it does no harm.
+
+## Shared storage inside a collab (Dec 26, 2026)
+
+`collabspace.py` (its docstring has every rule), migration 0349, `test_collabspace.py`, `sweep_collab_spaces` in the hourly cron.
+
+- **One member's plan covers it**: it sets the size of a file, and everything there counts once, against them, whoever sent it (`storage_used_bytes`). They choose it and its limit. Nobody they work with has to upgrade.
+- Only members who ACCEPTED the collab see anything. Files leave by a link signed for six hours, and only sound, pictures and video are ever shown; anything else is a download.
+- **A save never overwrites**: without the turn, or on top of something newer, it becomes a file of its own.
+- Thirty days after the collab ends or its cover stops, it is removed; still the covering member's storage until then, or stopping would be free storage.
+- `collab_files.py` is the lasting record of what was delivered and is untouched.
