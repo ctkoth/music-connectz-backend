@@ -94,6 +94,12 @@ def choices(tier):
     return [c for c in CHOICES_MB if c <= half] or [half]
 
 
+def bigger(tier):
+    """What each plan above this one covers for everybody on a collab, for the screen to say beside this one's."""
+    return [{"plan": PLAN[t], "upload_mb": limits_for(t)["upload_mb"], "most_mb": choices(t)[-1]}
+            for t in ("premium", "statz") if RANK[t] > RANK.get(tier, 0)]
+
+
 def default_mb(tier):
     c = [x for x in choices(tier) if x <= 10240]
     return c[-1] if c else choices(tier)[0]
@@ -274,7 +280,7 @@ def state(deal, me, request):
     lim = limits_for(mine)
     covering = bool(space and space.cover_id and not space.stopped_at)
     if live:
-        out["offer"] = {"plan": PLAN.get(mine, mine), "upload_mb": lim["upload_mb"], "choices_mb": choices(mine), "default_mb": default_mb(mine),
+        out["offer"] = {"plan": PLAN.get(mine, mine), "upload_mb": lim["upload_mb"], "choices_mb": choices(mine), "default_mb": default_mb(mine), "bigger": bigger(mine),
                         "free_mb": round(max(0, lim["storage_mb"] * MB - storage_used_bytes(me)) / MB)}
     if covering:
         tier = membership_for(space.cover).tier

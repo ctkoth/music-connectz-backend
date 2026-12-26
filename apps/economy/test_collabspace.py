@@ -88,6 +88,11 @@ class WhosePlanTests(Base, TestCase):
     def test_what_the_form_says_it_sets_aside(self):
         self.assertEqual([collabspace.default_mb(t) for t in ("free", "premium", "statz")], [1024, 5120, 10240])     # collabSpace.js coverMb
 
+    def test_a_smaller_plan_is_told_what_a_bigger_one_covers(self):
+        got = lambda u: [(b["plan"], b["upload_mb"], b["most_mb"]) for b in self.as_(u).get(self.url).data["offer"]["bigger"]]  # noqa: E731
+        self.assertEqual(got(self.pro), [("Premium", 1024, 5120), ("StatZ", 10240, 51200)])
+        self.assertEqual(got(self.boss), [])
+
     def test_ticked_on_the_form(self):
         r = self.as_(self.boss).post("/api/economy/collab/", {"title": "T", "cover_files": True, "participants": [
             {"username": "boss", "worth_cents": 0}, {"username": "pro", "worth_cents": 5000}]}, format="json")

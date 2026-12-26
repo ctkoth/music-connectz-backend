@@ -88,6 +88,7 @@ def reasons():
         f"{PROMPT_ALLOWANCE[s]} free AI prompts a day instead of {PROMPT_ALLOWANCE[p]}, for coaching and writing",
         "Autotune, automation and one-press vocal mixing in every DAW",
         f"Keep {keep(s)}% of what you sell instead of {keep(p)}%",
+        f"Cover everybody you work with: files up to {TIER_LIMITS[s]['upload_mb'] // 1024} GB each in a collab instead of {TIER_LIMITS[p]['upload_mb'] // 1024} GB",
         "See who viewed your posts",
         f"{gb(s)} GB of storage instead of {gb(p)} GB, and {MASTERING[s]['wav_bits']}-bit masters",
     ]
