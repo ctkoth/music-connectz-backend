@@ -5401,3 +5401,5 @@ outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the
 
 `DawSession.opened_ms` / `opened_on` (migration 0345), `POST dawz/sessions/<sid>/opened/ {on: phone|tablet|desktop}`, own sessions only. The list is last used first. It is the
 server's clock and it never touches `updated_ms`: that stamp decides which copy wins, so opening something must never look like an edit. The privacy policy names it.
+
+`/studio` (frontend) is counted by four funnel kinds, one a step: `studio_view`, `studio_take`, `studio_chain`, `studio_join` (migration 0346, choices only), and `landing_cta` takes `studio`. Nothing recorded there reaches this server.

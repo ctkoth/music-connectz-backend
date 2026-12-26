@@ -98,6 +98,9 @@ FEATURES = [
     # Mix check: headroom staging, frequency-clash dips and ducking the beat under the vocal, measured on the
     # member's device (client-side like daw_align); what a sample applied stays in the session.
     {"key": "daw_mixcheck", "label": "Mix check in every DAW: headroom, frequency clashes, ducking", "tab": "arsenal", "target": "daw-mixcheck"},
+    # One press that balances every track around the lead vocal (Corey: auto gain so vocals sit clear and blended). It acts for the
+    # member, so StatZ's; measured on the device like daw_mixcheck, and what a sample applied stays in the session.
+    {"key": "daw_sit", "label": "Sit the vocals in every DAW: one press sets every track around your voice", "tab": "arsenal", "target": "daw-sit"},
     # The plugin-grade track effects (saturation, chorus, de-esser, limiter, glue compressor, pro reverb, pro delay,
     # widener) and autotune, in every DAW (Corey: StatZ effects that compete with VSTs). Built on the member's device;
     # one already on a track keeps playing after a lapse, and a tuned take is the member's.
@@ -148,6 +151,7 @@ DRIVERS = [
     {"key": "daw_stage", "sampled": True, "modules": ["mixz_stage"]},
     {"key": "daw_align", "sampled": True, "modules": []},
     {"key": "daw_mixcheck", "sampled": True, "modules": []},
+    {"key": "daw_sit", "sampled": True, "modules": []},
     {"key": "daw_pro_fx", "sampled": True, "modules": []},
     {"key": "daw_autotune", "sampled": True, "modules": []},
     {"key": "challenge_auto_accept", "sampled": True, "modules": ["callouts"]},

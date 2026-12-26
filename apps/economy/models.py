@@ -6478,6 +6478,12 @@ FUNNEL_KINDS = (
     # link preview, a crawler). Those need opposite fixes: one is the page, the
     # other is the traffic. Fired once per visit, from a trusted input event.
     ("try_engage", "Trial screen touched or scrolled"),
+    # /studio: record a few seconds with no account, hear it through a vocal chain, join to keep it. One kind a step, so the owner
+    # can see which of the three calls to action people stop at.
+    ("studio_view", "Studio try-it page opened"),
+    ("studio_take", "Studio take recorded"),
+    ("studio_chain", "Studio vocal chain tapped"),
+    ("studio_join", "Studio: join to keep it pressed"),
     # Between opening the trial and getting a number there is a RECORDER, and
     # for the whole life of this funnel it was one unmeasured step. Thirteen
     # visitors opened the trial in a month and one got a score, and nothing

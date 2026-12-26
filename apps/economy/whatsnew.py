@@ -196,6 +196,16 @@ FEATURES = [
         "leemy": "🎬 Recording desk: tuner, metronome, chords, lyrics, Record. One panel, in that order. Every DAW, every coach. Free. 🐒",
         "polly": "🎬 Your words can stay on the screen while you sing them now, with the tuner and the chords beside them. It's called the recording desk, and "
                  "it's free. ❄️"}},
+    {"key": "daw_sit", "tab": "dawz", "live": _at(2027, 1, 6), "lines": {
+        "standard": "🎤 New for StatZ, and in the free sample: Sit the vocals. One press sets every track around your voice, clears what covers the "
+                    "words and leaves room for mastering.",
+        "corey": "🎤 One press and the vocal sits. Every fader set around your voice, the mud out of the way, room left for the master. StatZ has it, "
+                 "and the free sample lets you hear it. 🔥",
+        "lilith": "Your voice shouldn't have to fight the beat. With one press, Sit the vocals makes space for it on every track. It's in StatZ and "
+                  "the free sample. 🌙",
+        "leemy": "🎤 Sit the vocals: one press, every fader set, each move explained, one Undo. In every DAW. StatZ, or the free sample. 🐒",
+        "polly": "🎤 If the music is hiding your voice, one press can make room for it now. It's called Sit the vocals. It's in StatZ, and the free "
+                 "sample too. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
