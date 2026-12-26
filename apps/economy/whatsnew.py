@@ -178,14 +178,24 @@ FEATURES = [
     }},
     {"key": "daw_recent", "tab": "dawz", "live": _at(2027, 1, 4), "lines": {
         "standard": "🎛️ New in every DAW: your recent sessions are on top, the same on every device. And the new Android app records from a "
-                    "mixer or interface plugged into your phone. Free.",
+                    "mixer you plug in, or your Bluetooth headset. Free.",
         "corey": "🎛️ Start it on the computer, finish it on the phone. Your recent sessions sit on top of every DAW now, and the new Android app "
-                 "records straight from a mixer you plug in. Free. 🔥",
+                 "records from your Bluetooth headset or a mixer you plug in. Free. 🔥",
         "lilith": "You don't have to hunt for the song you left half done. Your recent sessions wait at the top of every DAW, on every device, and "
-                  "the new Android app can record from a mixer. It's free. 🌙",
-        "leemy": "🎛️ DAWs: recent sessions, top of the page, same order on every device. New Android app: plug in a mixer, record from it. Free. 🐒",
-        "polly": "🎛️ Your songs remember where you left them now, on top of every DAW and on every device. And the new Android app can listen to a "
-                 "mixer you plug in. It's free. ❄️"}},
+                  "the new Android app can record from your headset or a mixer. It's free. 🌙",
+        "leemy": "🎛️ DAWs: recent sessions, top of the page, same order on every device. New Android app: records from a Bluetooth headset or a plugged-in mixer. Free. 🐒",
+        "polly": "🎛️ Your songs remember where you left them now, on top of every DAW and on every device. And the new Android app can listen to "
+                 "your headset or a mixer. It's free. ❄️"}},
+    {"key": "recording_desk", "tab": "dawz", "live": _at(2027, 1, 5), "lines": {
+        "standard": "🎬 New: the recording desk. Tuner, metronome, chords and your SentenceZ lyrics in one panel, with Record always in it. In every DAW "
+                    "and every coach. Free.",
+        "corey": "🎬 Tune up, set the tempo, find the chords, read your lyrics, hit Record. One panel, nothing to juggle. The recording desk is in every DAW "
+                 "and every coach. Free. 🔥",
+        "lilith": "You don't have to hold the words in your head and the phone in your hand. The recording desk keeps your lyrics, tuner, click and chords "
+                  "together while you record. It's free. 🌙",
+        "leemy": "🎬 Recording desk: tuner, metronome, chords, lyrics, Record. One panel, in that order. Every DAW, every coach. Free. 🐒",
+        "polly": "🎬 Your words can stay on the screen while you sing them now, with the tuner and the chords beside them. It's called the recording desk, and "
+                 "it's free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
