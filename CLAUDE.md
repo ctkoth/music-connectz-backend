@@ -5424,3 +5424,13 @@ is sent once more whole. Checked against a local S3 server, **not against the li
   showed, and the release is claimed and paid for in one transaction. `quota.statz` is the upgrade shown at that moment.
 - `reasons()` is why to go up, biggest first; every number is read from what gates it.
 - Not run against real Stripe (blocked here): the coupon and the 31-minute checkout are the first things to try.
+
+## BoardZ has votes, polls, files, search and anything made here (Dec 26, 2026)
+
+`boardz.py` (its docstring has every decision and what it traded), `itemcards.py`, migration 0347, `test_boardz_more.py`.
+
+- **Votes sort and nothing else**: no pay, no rating, no rank, never your own. No "Hot" list.
+- **`itemcards.py` is the one description of a member-made thing** (`post:12`, `beat:3`…): what it is called, whose, where it opens, and only for somebody who may open it. Private, gone, blocked, anonymous and the other
+  age group are one answer. A new kind is one reader there.
+- A poll's counts show after you vote or when it closes, and nobody is told who chose what, the asker included.
+- You are told when somebody answers YOU, mentions you, or a thread you follow moves; one unread notice a thread. A name that can't be told gets one sentence whatever the reason.

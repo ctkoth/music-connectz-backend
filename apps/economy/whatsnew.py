@@ -206,6 +206,17 @@ FEATURES = [
         "leemy": "🎤 Sit the vocals: one press, every fader set, each move explained, one Undo. In every DAW. StatZ, or the free sample. 🐒",
         "polly": "🎤 If the music is hiding your voice, one press can make room for it now. It's called Sit the vocals. It's in StatZ, and the free "
                  "sample too. ❄️"}},
+    {"key": "boardz_votes", "tab": "boardz", "live": _at(2027, 1, 7), "lines": {
+        "standard": "🪧 BoardZ is a real message board now: votes, polls, files, search and answers to a reply. Anything you make here can go on a "
+                    "thread. Free.",
+        "corey": "🪧 BoardZ grew up. Votes, polls, files, search, and you can drop anything you made in any app right on a thread and see who's "
+                 "feeling it. Free. 🔥",
+        "lilith": "If you've been working something out alone, BoardZ is a gentler place to ask now. Add a file, a poll or something you made, and "
+                  "save the answers that help. It's free. 🌙",
+        "leemy": "🪧 BoardZ, updated: votes, polls, files, search, answers to a reply, follow and save. Send work to a thread from any app. "
+                 "Free. 🐒",
+        "polly": "🪧 Maybe you made something and want to show it? You can put it on a board now, and people can say what helped. It's "
+                 "free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
