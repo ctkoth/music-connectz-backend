@@ -33,8 +33,10 @@ class LadderListTests(TestCase):
         # Raised Dec 2026 while the platform is small (still Premium > Free).
         for k in ("imagez_layers", "daw_tracks", "mix_tracks"):
             self.assertEqual(rows[k], {"free": "6", "premium": "12", "statz": "Unlimited"}, k)
-        # The numeric StatZ 12: the presets of each kind, and releases a month.
-        for k in ("tone_presets", "releases"):
+        # Releases: past the count Free and Premium pay for each, and StatZ never does (Corey, Dec 26, 2026).
+        self.assertEqual(rows["releases"], {"free": "3, then $10 each", "premium": "6, then $5 each", "statz": "Unlimited"})
+        # The numeric StatZ 12: the presets of each kind.
+        for k in ("tone_presets",):
             self.assertEqual(rows[k], {"free": "3", "premium": "6", "statz": "12"}, k)
         self.assertEqual(rows["wav_bits"], {"free": "MP3 only", "premium": "16-bit WAV", "statz": "24-bit WAV"})
         self.assertEqual(rows["char_limit"]["statz"], "Unlimited")         # Corey's fixed number

@@ -212,7 +212,7 @@ class MineOnlyTests(ReleaseBase):
 
 
 class QuotaAndQueueTests(ReleaseBase):
-    """Free sends one release a calendar month; the owner is told and queues it."""
+    """How many a calendar month, what one more costs, and the owner's queue."""
 
     def ready_release(self):
         # These tests are about the MONTHLY release quota. Each release needs a post, and a post spends one of the
@@ -230,35 +230,90 @@ class QuotaAndQueueTests(ReleaseBase):
             self.assertEqual(self.client.post(f"{RELEASES}{rel['id']}/submit/", {}, format="json").status_code, 200)
         second = self.ready_release()
         r = self.client.post(f"{RELEASES}{second['id']}/submit/", {}, format="json")
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 402)
         self.assertEqual(r.data["quota"]["left"], 0)
         self.assertEqual(Release.objects.get(pk=second["id"]).status, Release.STATUS_READY)
 
-    def test_the_ladder_is_3_6_12_and_the_owner_is_uncapped(self):
-        for tier, cap in (("free", 3), ("premium", 6), ("statz", 12)):
+    def test_the_ladder_is_3_6_and_statz_and_the_owner_are_uncapped(self):
+        for tier, cap in (("free", 3), ("premium", 6), ("statz", None)):
             m = membership_for(self.user); m.tier = tier; m.save(update_fields=["tier", "updated_at"])
             self.assertEqual(self.client.get(RELEASES).data["quota"]["per_month"], cap, tier)
         m = membership_for(self.user); m.tier = "debug"; m.save(update_fields=["tier", "updated_at"])
         self.assertIsNone(self.client.get(RELEASES).data["quota"]["per_month"])
 
-    def test_premium_stops_at_six_and_points_at_statz(self):
+    def over_the_count(self):
+        """Premium with this month's six already sent, one more ready."""
+        from django.utils import timezone
         m = membership_for(self.user); m.tier = "premium"; m.save(update_fields=["tier", "updated_at"])
-        quota = self.client.get(RELEASES).data["quota"]
-        self.assertFalse(quota["next_unlimited"])      # StatZ has a number now: 12 a month (Nov 2026)
-        self.assertEqual(quota["next_per_month"], 12)
-        for _ in range(6):
-            rel = self.ready_release()
-            self.assertEqual(self.client.post(f"{RELEASES}{rel['id']}/submit/", {}, format="json").status_code, 200)
-        rel = self.ready_release()
-        r = self.client.post(f"{RELEASES}{rel['id']}/submit/", {}, format="json")
-        self.assertEqual(r.status_code, 403)
-        self.assertIn("or the next plan sends 12 a month", r.data["detail"])
+        for i in range(6):
+            Release.objects.create(user=self.user, title=f"r{i}", status=Release.STATUS_SUBMITTED, submitted_at=timezone.now())
+        return self.ready_release()["id"]
 
-    def test_statz_submits_twelve_a_month(self):
+    def send(self, pk, **body):
+        return self.client.post(f"{RELEASES}{pk}/submit/", body, format="json")
+
+    def money(self, cents=None):
+        from apps.economy.models import Wallet, wallet_for
+        wallet_for(self.user)
+        if cents is not None:
+            Wallet.objects.filter(user=self.user).update(money_cents=cents)
+        return Wallet.objects.get(user=self.user).money_cents
+
+    def test_past_six_premium_pays_five_dollars_and_is_told_first(self):
+        from apps.economy.models import Transaction
+        pk = self.over_the_count()
+        self.money(1200)
+        d = self.client.get(RELEASES).data
+        self.assertEqual((d["quota"]["left"], d["quota"]["extra_cents"], d["quota"]["next_unlimited"], d["balance_cents"]), (0, 500, True, 1200))
+        r = self.send(pk)                                       # no price agreed: nothing moves
+        self.assertEqual((r.status_code, r.data["extra_cents"], self.money()), (402, 500, 1200))
+        self.assertEqual(self.send(pk, pay_cents=100).status_code, 402)
+        r = self.send(pk, pay_cents=500)
+        self.assertEqual((r.status_code, r.data["paid_cents"], self.money()), (200, 500, 700))
+        self.assertEqual(self.send(pk, pay_cents=500).status_code, 409)     # pressed twice: sent once, charged once
+        self.assertEqual(self.money(), 700)
+        self.assertEqual(Transaction.objects.filter(user=self.user, app_key="distributez").values_list("amount", flat=True).get(), -500)
+
+    def test_the_seventh_on_premium_and_the_fourth_on_free_are_shown_statz_with_its_price(self):
+        self.over_the_count()
+        quota = lambda: self.client.get(RELEASES).data["quota"]
+        self.assertEqual(quota()["statz"], {"cents": 1050, "then_cents": 1050, "target": "membershipz-founding"})
+        with self.settings(STRIPE_SECRET_KEY="sk_test_x"):
+            m = membership_for(self.user); m.last_payment_ref, m.last_payment_kind = "sub_1", "premium_month"; m.save()
+            self.assertEqual(quota()["statz"], {"cents": 350, "then_cents": 1050, "target": "membershipz-upgrade"})     # the difference
+        m.tier = "free"; m.save()
+        self.assertEqual(quota()["statz"]["cents"], 1050)
+        Release.objects.filter(user=self.user, title__in=["r0", "r1", "r2", "r3"]).delete()
+        self.assertIsNone(quota()["statz"])                      # room left: nothing is sold
+
+    def test_too_little_in_the_wallet_sends_nothing_and_takes_nothing(self):
+        pk = self.over_the_count()
+        self.money(499)
+        r = self.send(pk, pay_cents=500)
+        self.assertEqual((r.status_code, r.data["balance_cents"], self.money()), (402, 499, 499))
+        self.assertEqual(Release.objects.get(pk=pk).status, Release.STATUS_READY)
+
+    def test_inside_the_six_nothing_is_ever_taken(self):
+        m = membership_for(self.user); m.tier = "premium"; m.save(update_fields=["tier", "updated_at"])
+        self.money(1000)
+        r = self.send(self.ready_release()["id"], pay_cents=500)
+        self.assertEqual((r.status_code, r.data["paid_cents"], self.money()), (200, 0, 1000))
+
+    def test_past_three_free_pays_ten(self):
+        pk = self.over_the_count()
+        m = membership_for(self.user); m.tier = "free"; m.save(update_fields=["tier", "updated_at"])
+        self.money(1000)
+        r = self.send(pk, pay_cents=500)                        # Premium's price isn't theirs
+        self.assertEqual((r.status_code, r.data["extra_cents"], self.money()), (402, 1000, 1000))
+        self.assertEqual((self.send(pk, pay_cents=1000).status_code, self.money()), (200, 0))
+
+    def test_statz_never_pays_and_never_runs_out(self):
+        pk = self.over_the_count()
         m = membership_for(self.user); m.tier = "statz"; m.save(update_fields=["tier", "updated_at"])
-        for _ in range(12):
-            rel = self.ready_release()
-            self.assertEqual(self.client.post(f"{RELEASES}{rel['id']}/submit/", {}, format="json").status_code, 200)
+        for i in range(8):
+            Release.objects.create(user=self.user, title=f"s{i}", status=Release.STATUS_SUBMITTED)
+        self.money(1000)
+        self.assertEqual((self.send(pk).status_code, self.money()), (200, 1000))
 
     def test_the_list_says_what_submitting_actually_does(self):
         self.assertIn("RoyaltieZ", self.client.get(RELEASES).data["how_it_works"])

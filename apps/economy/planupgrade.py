@@ -79,12 +79,12 @@ def reasons():
     """Why go up, the biggest reason first (Corey, Dec 26, 2026). Every number is read from what gates it."""
     from .catalog import MASTERING, TIER_LIMITS
     from .models import DEV_TAX, PROMPT_ALLOWANCE
-    from .releasez import PER_MONTH
+    from .releasez import EXTRA_CENTS, PER_MONTH
     p, s = "premium", "statz"
     gb = lambda t: round(TIER_LIMITS[t]["storage_mb"] / 1024)
     keep = lambda t: 100 - round(DEV_TAX[t] * 100)
     return [
-        f"Release {PER_MONTH[s]} songs a month instead of {PER_MONTH[p]}",
+        f"Release every song you make, no extra fee. Premium pays ${EXTRA_CENTS[p] / 100:.0f} for each one past {PER_MONTH[p]} a month",
         f"{PROMPT_ALLOWANCE[s]} free AI prompts a day instead of {PROMPT_ALLOWANCE[p]}, for coaching and writing",
         "Autotune, automation and one-press vocal mixing in every DAW",
         f"Keep {keep(s)}% of what you sell instead of {keep(p)}%",

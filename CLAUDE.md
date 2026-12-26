@@ -5420,5 +5420,7 @@ is sent once more whole. Checked against a local S3 server, **not against the li
 - **Premium goes up for the price difference** (month, year or lifetime, founding price while a seat is left). `metadata.upgrade` on the checkout is what stops the old plan's unused days being credited as well.
 - **15% off that for 90 minutes, once; 30% for 30 seconds, once, to somebody who presses No thanks.** Both ends are stored times. Saying no does not cut the 90 minutes short: they were told 90. The button sends the price
   it showed and the checkout refuses any other.
+- **One more release past the month's: $10 on Free (after 3), $5 on Premium (after 6), from the wallet; StatZ never pays and has no count** (Corey, replacing StatZ's 12). `pay_cents` must be the price the button
+  showed, and the release is claimed and paid for in one transaction. `quota.statz` is the upgrade shown at that moment.
 - `reasons()` is why to go up, biggest first; every number is read from what gates it.
 - Not run against real Stripe (blocked here): the coupon and the 31-minute checkout are the first things to try.
