@@ -5430,7 +5430,8 @@ server's clock and it never touches `updated_ms`: that stamp decides which copy 
 - A poll's counts show after you vote or when it closes, and nobody is told who chose what, the asker included.
 - You are told when somebody answers YOU, mentions you, or a thread you follow moves; one unread notice a thread. A name that can't be told gets one sentence whatever the reason.
 
-## Big uploads were refused by the bucket while small ones saved (Dec 26, 2026)
+## No upload saved, because a storage key had a line break at its end (Dec 26, 2026)
 
-`music_connectz/mediastorage.py`. Files over 8 MB go up in parts, and since boto3 1.36 (not pinned here) each part carried a checksum that buckets other than Amazon's have refused. Those are off now, and a file that fails in parts
-is sent once more whole. Checked against a local S3 server, **not against the live bucket**: the owner's error message now names what the storage said, so read that first if it happens again.
+`music_connectz/mediastorage.py`. The access key goes into a request header, and a header can't hold a line break, so every write failed as `HTTPClientError <- ValueError` and members read "That file didn't save on our side". Settings
+are read through `env`, which takes out what a paste adds. **`GET /` said `durable: true` throughout**: it reads the settings and never tries a write. The owner's error message names what the storage said, and that is what found it. The
+first guess (boto3's checksums on big files) was wrong; that change stays because it does no harm.
