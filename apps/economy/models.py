@@ -9953,6 +9953,8 @@ class DawSession(models.Model):
     data = models.JSONField(default=dict)
     audio = models.JSONField(default=dict)
     updated_ms = models.BigIntegerField(default=0)
+    opened_ms = models.BigIntegerField(default=0)         # when it was last opened, on any device
+    opened_on = models.CharField(max_length=8, blank=True, default="")   # phone / tablet / desktop
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

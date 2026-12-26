@@ -176,6 +176,16 @@ FEATURES = [
         "polly": "🥁 There's a proper shop for beats now! You can hear them all, and maybe rap over one before you choose. Every one says what "
                  "you're allowed to do. Listening and listing are free. ❄️",
     }},
+    {"key": "daw_recent", "tab": "dawz", "live": _at(2027, 1, 4), "lines": {
+        "standard": "🎛️ New in every DAW: your recent sessions are on top, the same on every device. And the new Android app records from a "
+                    "mixer or interface plugged into your phone. Free.",
+        "corey": "🎛️ Start it on the computer, finish it on the phone. Your recent sessions sit on top of every DAW now, and the new Android app "
+                 "records straight from a mixer you plug in. Free. 🔥",
+        "lilith": "You don't have to hunt for the song you left half done. Your recent sessions wait at the top of every DAW, on every device, and "
+                  "the new Android app can record from a mixer. It's free. 🌙",
+        "leemy": "🎛️ DAWs: recent sessions, top of the page, same order on every device. New Android app: plug in a mixer, record from it. Free. 🐒",
+        "polly": "🎛️ Your songs remember where you left them now, on top of every DAW and on every device. And the new Android app can listen to a "
+                 "mixer you plug in. It's free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

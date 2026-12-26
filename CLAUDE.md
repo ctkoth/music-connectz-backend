@@ -5396,3 +5396,8 @@ outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the
 - **A past SentenceZ read opens** (`writecoach/<id>/`, own rows only): the row always kept the words and the read.
 - **LogZ never shows a code name.** Lilith's payouts were written as "Lilith — daily_engage"; `lilith_taskz.PAID_FOR` words every kind (a test fails
   if one is missing) and `readable_note` words the lines already written.
+
+## A DAW session remembers when and where it was last opened (Dec 26, 2026)
+
+`DawSession.opened_ms` / `opened_on` (migration 0345), `POST dawz/sessions/<sid>/opened/ {on: phone|tablet|desktop}`, own sessions only. The list is last used first. It is the
+server's clock and it never touches `updated_ms`: that stamp decides which copy wins, so opening something must never look like an edit. The privacy policy names it.

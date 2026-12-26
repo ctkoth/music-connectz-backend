@@ -91,7 +91,7 @@ from .dawz import DawZView
 from .notes_share import NotePostView, NoteShareView, PublicNoteView
 from .worksaves import (WorkLinksView, WorkMetaView, WorkRestoreView, WorkSaveDetailView, WorkSavesView, WorkVersionDetailView, WorkVersionRestoreView,
                         WorkVersionsView)
-from .dawsessions import DawSessionAudioView, DawSessionDetailView, DawSessionsView
+from .dawsessions import DawSessionAudioView, DawSessionDetailView, DawSessionOpenedView, DawSessionsView
 from .attractivenessz_view import AttractivenessZView
 from .lookask import LookAskOneView, LookAskView
 from .lookshare import LookInviteView, LookShareDetailView, LookSharePostView, LookShareView
@@ -516,6 +516,7 @@ urlpatterns = [
     path("dawz/", DawZView.as_view(), name="economy-dawz"),
     path("dawz/sessions/", DawSessionsView.as_view(), name="economy-daw-sessions"),
     path("dawz/sessions/<str:sid>/audio/<str:src>/", DawSessionAudioView.as_view(), name="economy-daw-session-audio"),
+    path("dawz/sessions/<str:sid>/opened/", DawSessionOpenedView.as_view(), name="economy-daw-session-opened"),
     path("dawz/sessions/<str:sid>/", DawSessionDetailView.as_view(), name="economy-daw-session"),
     path("works/", WorkSavesView.as_view(), name="economy-works"),
     path("works/<str:app>/<str:wid>/", WorkSaveDetailView.as_view(), name="economy-work"),
