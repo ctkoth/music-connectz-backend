@@ -252,9 +252,7 @@ def main():
     write(os.path.join(RES, "mipmap-anydpi-v26", "ic_launcher_round.xml"), ADAPTIVE)
 
     play = os.path.join(ROOT, "brand", "play")
-    png_icon(os.path.join(play, "icon-512.png"), 512)
-    png_icon(os.path.join(play, "icon-1024.png"), 1024)
-    png_feature_graphic(os.path.join(play, "feature-graphic-1024x500.png"))
+    # The Play icon and banner are the neon handshake now: tools/make_mcz_play_assets.py.
 
 
 if __name__ == "__main__":

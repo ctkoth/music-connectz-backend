@@ -3709,7 +3709,7 @@ The member's own switch (`attractiveness_public`) still hides their number from 
 
 `apps/economy/healthsync.py`, `HealthLink` + `StepDay` (migration 0245). The Android app is a Trusted Web Activity, i.e.
 Chrome, and neither a web page nor Chrome can read a watch or Health Connect — so `android/app/src/health/` is a small
-**native** screen (`HealthLinkActivity`) compiled into the **mcz and bodiez flavors only**. SkillZ and IntelligenceZ ship none
+**native** screen (`HealthLinkActivity`) compiled into the **bodiez flavor only** (the main app dropped it on Dec 27, 2026: BodieZ isn't in its first Play release). The others ship none
 of it and do not declare the permission (`AndroidScopeTests` holds that). It asks for exactly one permission, `READ_STEPS`.
 
 - **Pairing, not logging in.** BodieZ shows a code (`health/pair/`, 8 characters, ten minutes, single use); the phone swaps it
@@ -5445,3 +5445,12 @@ first guess (boto3's checksums on big files) was wrong; that change stays becaus
 - **A save never overwrites**: without the turn, or on top of something newer, it becomes a file of its own.
 - Thirty days after the collab ends or its cover stops, it is removed; still the covering member's storage until then, or stopping would be free storage.
 - `collab_files.py` is the lasting record of what was delivered and is untouched.
+
+## The Google Play app (Dec 27, 2026)
+
+`GOOGLE_PLAY.md` section 9 has the plan for selling in it (Corey: people must be able to buy Premium and StatZ there). The frontend's CLAUDE.md has how the site knows.
+
+- **`MARK_PLAY` adds `?app=play` to every address the main app opens**, links included. Without it the app would offer a Stripe checkout. A test holds it, and that no other flavor does it.
+- **No Android permissions in the main app.** The steps screen is BodieZ's alone.
+- **Its icon, splash and banner are the neon handshake** (`tools/make_mcz_play_assets.py`), not the older equaliser mark.
+- `tools/make_upload_key.sh` is how Corey makes the signing key, on his own. Never make it here: this session's output is a chat.

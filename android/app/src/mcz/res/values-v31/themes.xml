@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ owns the splash screen. The neon handshake on black;
+  the system masks it to a circle, which is what ic_mcz_foreground is drawn for.
+-->
+<resources>
+    <style name="Theme.MusicConnectZ.Splash" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/brand_ink</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mcz_foreground</item>
+        <item name="android:statusBarColor">@color/brand_ink</item>
+        <item name="android:navigationBarColor">@color/brand_ink</item>
+    </style>
+</resources>

@@ -13,9 +13,9 @@ name: Android APK
 on:
   push:
     branches: ["main"]
-    paths: ["android/**", "tools/make_brand_assets.py", "tools/make_bodiez_assets.py", ".github/workflows/android.yml"]
+    paths: ["android/**", "tools/make_brand_assets.py", "tools/make_mcz_play_assets.py", "tools/make_bodiez_assets.py", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", "tools/make_brand_assets.py", "tools/make_bodiez_assets.py", ".github/workflows/android.yml"]
+    paths: ["android/**", "tools/make_brand_assets.py", "tools/make_mcz_play_assets.py", "tools/make_bodiez_assets.py", ".github/workflows/android.yml"]
   # Build on demand — this is the button to press when you want an APK.
   workflow_dispatch:
     inputs:
