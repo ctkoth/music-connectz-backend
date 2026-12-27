@@ -1974,12 +1974,49 @@ class Post(models.Model):
     # The server still knows who wrote it — moderation and account deletion
     # need that — and the owner can act on it. Never part of `Post.objects`.
     anonymous = models.BooleanField(default=False, db_index=True)
+    # A question with 2 to 6 answers (postpoll.py): {"options": [...], "closes_at": iso}. Fixed once posted.
+    poll = models.JSONField(default=dict, blank=True)
 
     objects = VisiblePostManager()
     everything = models.Manager()
 
     class Meta:
         ordering = ("-created_at",)
+
+
+class PostPollVote(models.Model):
+    """One member's choice in one post's poll. Who chose what is never served, the author included."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="post_poll_votes")
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="poll_votes")
+    choice = models.PositiveSmallIntegerField()
+
+    class Meta:
+        unique_together = ("post", "user")
+
+
+class PostSave(models.Model):
+    """A post a member kept for later. Private to them: nobody is told, and it counts toward nothing."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_posts")
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="saves")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "post")
+
+
+class PostDraft(models.Model):
+    """A post that is not one yet: a draft, or one with a time to go out (postdrafts.py).
+
+    A row of its own rather than a hidden Post, so no feed, search, share card or sweep can show it early."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="post_drafts")
+    payload = models.JSONField(default=dict)
+    post_at = models.DateTimeField(null=True, blank=True, db_index=True)   # null = a draft
+    note = models.CharField(max_length=240, blank=True, default="")        # why a scheduled one came back
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
 
 
 class PostJoin(models.Model):
@@ -3188,9 +3225,8 @@ def blocked_user_ids(user):
     """IDs the user has blocked OR been blocked by — hide both directions."""
     if not user or not user.is_authenticated:
         return set()
-    out = set(Block.objects.filter(blocker=user).values_list("blocked_id", flat=True))
-    out |= set(Block.objects.filter(blocked=user).values_list("blocker_id", flat=True))
-    return out
+    pairs = Block.objects.filter(models.Q(blocker=user) | models.Q(blocked=user)).values_list("blocker_id", "blocked_id")
+    return {b if a == user.id else a for a, b in pairs}
 
 
 # ---- Social graph: follow / friends / fans ----
@@ -3727,6 +3763,9 @@ class SocialComment(models.Model):
     # TextField for the same reason as Profile.bio — comments are covered by
     # the tier char limit, which Premium takes to 1,500 and StatZ removes.
     body = models.TextField()
+    # The comment this one answers, always a top-level one (one level deep). SET_NULL: deleting a comment never
+    # deletes what somebody else wrote under it.
+    parent = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="answers")
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     edit_history = models.JSONField(default=list, blank=True)  # [{body, at}] prior versions

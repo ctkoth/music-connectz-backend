@@ -238,6 +238,16 @@ FEATURES = [
         "leemy": "💬 MessageZ, updated: group chats, voice messages, files, search, delete. You join a group only if you say yes. Free. 🐒",
         "polly": "💬 Sometimes a voice is easier than typing. You can send one in MessageZ now, and maybe start a little group with your "
                  "friends. It's free. ❄️"}},
+    {"key": "postz_schedule", "tab": "postz", "live": _at(2027, 1, 10), "lines": {
+        "standard": "📣 New in PostZ: pick a time and your post goes out by itself, ask a poll, keep posts for later, search, and see just "
+                    "the people you follow. Free.",
+        "corey": "📣 Write it now, drop it when your people are awake. PostZ posts it for you. Run a poll, let them pick the hook, and see "
+                 "only who you follow. Free. 🔥",
+        "lilith": "You can write a post while you feel it, and let it go out when the time is right. PostZ keeps it for you. There are polls "
+                  "too, if you'd like to ask. It's free. 🌙",
+        "leemy": "📣 PostZ, updated: scheduled posts, drafts, polls, saved posts, search, a following feed, answers under comments. Free. 🐒",
+        "polly": "📣 Maybe you're not ready to post it yet? PostZ can hold it and send it later. You can ask a little question too, and people "
+                 "pick an answer. It's free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

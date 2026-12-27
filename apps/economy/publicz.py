@@ -202,7 +202,8 @@ class PublicPostView(APIView):
                                 status=status.HTTP_403_FORBIDDEN)
             # 404, not 403 — confirming a private post exists is itself a leak.
             return Response({"detail": "post not found"}, status=status.HTTP_404_NOT_FOUND)
-        resp = Response(public_post_dict(p, request.user))
+        from .postpoll import polls_for
+        resp = Response({**public_post_dict(p, request.user), "poll": polls_for([p], request.user).get(p.id)})
         # The body now depends on WHO is asking (a members-only read is shown to
         # a member and locked to a stranger), so a shared cache must never hand
         # one reader's copy to another.

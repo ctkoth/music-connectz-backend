@@ -16,6 +16,7 @@ TITLE = "Zq secret verse title"
 OPT_INS = {
     "models.py",            # the manager itself
     "postz.py",             # the feed (masked), the author deleting their own
+    "postpoll.py",          # voting on one (masked: no name is served)
     "social.py",            # rating, commenting, reacting on one (masked)
     "owner_moderate.py",    # the owner acts on reports
     "views.py",             # the author's own storage count

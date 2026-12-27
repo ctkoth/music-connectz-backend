@@ -17,6 +17,8 @@ from .models import (
     BoardPost,
     GroupMessage,
     Message,
+    PostDraft,
+    PostSave,
     SocialComment,
     membership_for,
     profile_for,
@@ -72,6 +74,8 @@ class AccountExportView(APIView):
             "group_messages_sent": list(GroupMessage.objects.filter(sender=u, deleted_at__isnull=True).values("chat__name", "body", "items", "created_at")),
             "board_posts": list(BoardPost.objects.filter(user=u, deleted_at__isnull=True).values(
                 "id", "board", "parent_id", "title", "body", "items", "poll", "created_at")),
+            "post_drafts": list(PostDraft.objects.filter(user=u).values("payload", "post_at", "updated_at")),
+            "saved_posts": list(PostSave.objects.filter(user=u).values("post_id", "created_at")),
             "comments": list(SocialComment.objects.filter(user=u).values("item_id", "body", "created_at")),
         })
 

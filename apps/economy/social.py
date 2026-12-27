@@ -1039,7 +1039,9 @@ class SocialView(APIView):
              # What it earned, once settled. Zero after settling is a real
              # answer ("nobody voted it up"); null means not settled yet.
              "karma_energy": c.karma_energy if c.karma_settled_at else None,
-             "superfan": c.user_id in fans}
+             "superfan": c.user_id in fans,
+             # Which comment it answers (one level deep), and whether it is mine to take back.
+             "parent": c.parent_id, "mine": c.user_id == request.user.id}
             for c in rows
         ]
         # Stable: superfans first, everyone else in the order they already had.
@@ -1048,6 +1050,7 @@ class SocialView(APIView):
         heard = ListenProgress.objects.filter(user=request.user, item_id=item).first()
         return {
             "item": item, "up": ups, "down": downs, "my": mine.value if mine else 0, "comments": comments,
+            "comments_total": len(rows) if len(rows) < 100 else SocialComment.objects.filter(item_id=item).count(),
             "rating": item_rating_median(item), "my_rating": my_r.score if my_r else None,
             "rating_count": ItemRating.objects.filter(item_id=item).count(),
             "my_rating_at": my_r.created_at.isoformat() if (my_r and my_r.created_at) else None,
@@ -1214,6 +1217,13 @@ class SocialView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             comment_id = (request.data or {}).get("comment_id")
+            if comment_id is not None and (request.data or {}).get("delete") is True:
+                # Take your own back, at any time. What people answered stays. A comment that cost ⚡ isn't refunded, and
+                # one a promoted post was holding 🍥 for pays nothing (promoz checks that it still stands).
+                gone, _ = SocialComment.objects.filter(pk=comment_id, user=request.user, item_id=item).delete()
+                if not gone:
+                    return Response({"detail": "That comment isn't here any more."}, status=status.HTTP_404_NOT_FOUND)
+                return Response(self._payload(item, request))
             if comment_id is not None:
                 # Edit your own comment within the tier's edit window.
                 from datetime import timedelta
@@ -1237,6 +1247,14 @@ class SocialView(APIView):
             blocked = post_interaction_block(item, request.user, "comment")
             if blocked:
                 return Response(blocked, status=status.HTTP_403_FORBIDDEN)
+            answered = None
+            if (request.data or {}).get("reply_to") is not None:
+                answered = SocialComment.objects.select_related("user", "parent").filter(
+                    pk=(request.data or {}).get("reply_to") if str((request.data or {}).get("reply_to")).isdigit() else 0,
+                    item_id=item).first()
+                if answered is None:
+                    return Response({"detail": "The comment you're answering was taken down. Nothing was posted or charged."},
+                                    status=status.HTTP_404_NOT_FOUND)
             cost = self._comment_quote(item, request.user)["comment_cost_energy"]
             with transaction.atomic():
                 if cost and spend_energy(request.user, cost, "Comment", app_key="postz",
@@ -1247,12 +1265,16 @@ class SocialView(APIView):
                         "insufficient": True, "resource": "energy",
                         "cost": {"resource": "energy", "amount": cost},
                     }, status=status.HTTP_402_PAYMENT_REQUIRED)
-                made = SocialComment.objects.create(user=request.user, item_id=item, body=body)
+                made = SocialComment.objects.create(user=request.user, item_id=item, body=body,
+                                                    parent=(answered.parent or answered) if answered else None)
             from . import promoz
             from .clientip import client_ip
             got = promoz.on_action_result(request.user, item, "comment", client_ip(request) or "", len(body), body, made.pk)
             promo_paid, promo_held, promo_why = got["paid"], got["held"], got["why"]
             self._notify_target(item, "comment", f"@{request.user.username} commented on your post 💬", request.user)
+            from .mentionz import tell_comment
+            tell_comment(made, owner_id=item_kind(item)[2].id if item_kind(item)[2] else _post_author_id(item),
+                         answered=answered, anonymous=_anon_author_id(item) == request.user.id)
             from .follow_notify import fan_out
             fan_out(request.user, "comment", f"@{request.user.username} commented 💬", item_id=item)
         elif action == "rate":

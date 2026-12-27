@@ -29,7 +29,6 @@ from .models import NoteShare, WorkSave, membership_for
 
 APP = "sentencez"
 SNAPSHOT_MAX = 100_000
-POST_MAX = 4000
 VIS = ("public", "restricted", "private")
 
 
@@ -67,23 +66,21 @@ def _state(request, row):
     cap = link_cap(user)
     used = _used(user)
     char_cap = limits_for(membership_for(user).tier)["char_limit"]
-    fits_post = bool(title and text) and len(text) <= POST_MAX and len(text) <= char_cap
+    fits_post = bool(title and text) and len(text) <= char_cap
     why = ""
     if not title:
         why = "Give the note a title first: a post needs one."
     elif not text:
         why = "There are no words in this note yet."
-    elif len(text) > POST_MAX:
-        why = f"A post holds {POST_MAX:,} characters and this note has {len(text):,}. Share it as a link instead, or post part of it."
     elif len(text) > char_cap:
-        why = f"Your plan's limit is {char_cap:,} characters and this note has {len(text):,}."
+        why = f"A post on your plan holds {char_cap:,} characters and this note has {len(text):,}. Share it as a link instead, or post part of it."
     return {
         "link": _link(share, request) if share else None,
         "stale": bool(share and (share.title != title or share.text != text[:SNAPSHOT_MAX])),
         "limit": cap, "used": used, "left": None if cap is None else max(0, cap - used),
         "next": higher_tiers_keep(lambda t: TIER_LIMITS.get(t, {}).get("note_links"), membership_for(user).tier, "keeps", " links"),
         "chars": len(text), "has_words": bool(text),
-        "post": {"ok": fits_post, "why": why, "max": POST_MAX, "chars": len(text), "free": True},
+        "post": {"ok": fits_post, "why": why, "max": char_cap, "chars": len(text), "free": True},
         "note": ("Anyone with the address can read this, signed in or not, and it shows your handle. It is a copy of the words as they are "
                  "now (plain text: pictures and tables are not in it), so editing the note changes nothing until you press Update. "
                  "Taking the link down, trashing or deleting the note ends it. Free."),

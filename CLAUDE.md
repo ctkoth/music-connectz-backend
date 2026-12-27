@@ -5466,3 +5466,15 @@ first guess (boto3's checksums on big files) was wrong; that change stays becaus
 - Anything that isn't a picture, sound or video is only ever a download, by a link that runs out. Programs and web pages are refused.
 - A message taken back is emptied, unless it was reported first.
 - The chat list is read off every message. It used to be the newest 500, so an old chat fell off the list.
+
+## PostZ: following, search, polls, scheduled posts, saves, answers (Dec 27, 2026)
+
+`postz.py` (the feed), `postdrafts.py`, `postpoll.py`, `mentionz.py`; their docstrings have the rules. Migration 0351, `test_postz_wave.py`.
+
+- **The feed ranks up to 300 and builds only the page asked for** (`_feed_rows`). `next` is the marker for the page after; without it nothing past the newest 100 could be reached. `mine=1` gives all of them (it stopped at 100, so DistributeZ couldn't see older tracks).
+- **Blocked members' posts are out of the feed, except anonymous ones**: one that vanished when you blocked a name would say whose it was. For the same reason a search by name and Following never find an anonymous post.
+- **A scheduled post is a `PostDraft`, not a hidden `Post`**, so nothing can show it early. The feed itself sends what is due, and `send_scheduled_posts` runs hourly. One that can't go out comes back with the reason.
+- `scheduled_posts` is 6 / 12 / 24 waiting. A recommendation, Corey's to move.
+- **`create_post` never cuts the words**: it cut every post at 4,000 characters, StatZ's included. Whoever takes a member's words checks the plan's limit. Everything that can refuse a post is asked before it is charged.
+- Mentions tell only people who may hear from the writer and never say who wasn't told. Answers are one level deep; deleting a comment leaves the answers.
+- Deleting a comment gives its free one back that day. Accepted: nothing pays per comment that a deletion doesn't also void.

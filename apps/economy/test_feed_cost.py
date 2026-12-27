@@ -27,7 +27,10 @@ PW = "hunter2hunter2"
 # Fixed cost: the member's own wallet, membership, price and cap, plus the
 # handful of aggregates. Headroom over the measured 11 so an honest extra
 # read is not a failing test, but nowhere near enough to hide an N+1.
-CEILING = 20
+#
+# 22 since Dec 27, 2026: posts whose time has come, who is blocked, and what is
+# saved are one read each, whatever the feed's length.
+CEILING = 22
 
 
 class TheFeedDoesNotScaleWithItsOwnLengthTests(TestCase):

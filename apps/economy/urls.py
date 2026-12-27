@@ -35,7 +35,9 @@ from .budgetz import (BudgetTrendsView, BudgetBankLinkView, BudgetCompareView, B
 from .budgetz_rules import (BudgetAutoView, BudgetPostDueView, BudgetRuleActView, BudgetRuleSkipView,
                             BudgetRuleView, BudgetRulesView)
 from .derivedroyalty import DerivedTermsView
-from .postz import (MoodCatalogView, PostBoostView, PostCostView, PostDeleteView, PostOpenView, PostsView,
+from .postdrafts import PostDraftsView, PostDraftView
+from .postpoll import PostPollView
+from .postz import (MoodCatalogView, PostSaveView, PostBoostView, PostCostView, PostDeleteView, PostOpenView, PostsView,
                     PostJoinView, PostShareView, SubmissionsView, PostProgressionView, DiscoveryFeedView, PostSaleView)
 from .publicz import PublicBrowseView, PublicPostView, PublicProfileView
 from .gallery import GalleryView
@@ -739,6 +741,10 @@ urlpatterns = [
     path("funnel/share/", FunnelShareView.as_view(), name="economy-funnel-share"),
     # Nothing is a dead end: every app this post can open in, and the price of
     # each before it is spent.
+    path("postz/drafts/", PostDraftsView.as_view(), name="economy-postz-drafts"),
+    path("postz/drafts/<int:pk>/", PostDraftView.as_view(), name="economy-postz-draft"),
+    path("postz/<int:pk>/poll/", PostPollView.as_view(), name="economy-postz-poll"),
+    path("postz/<int:pk>/save/", PostSaveView.as_view(), name="economy-postz-save"),
     path("postz/<int:pk>/embed-play/", EmbedPlayView.as_view(), name="economy-postz-embed-play"),
     path("postz/<int:pk>/promote/", PromoteView.as_view(), name="economy-postz-promote"),
     path("postz/<int:pk>/promote/decline/", PromoDeclineView.as_view(), name="economy-postz-promote-decline"),

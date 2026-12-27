@@ -96,9 +96,9 @@ class PostTests(Base):
     def test_refused_before_anything_is_made(self):
         put(self.c, "a", "", "words")
         self.assertEqual(self.c.post(f"{B}a/post/").status_code, 400)
-        put(self.c, "b", "T", "x" * 4001)
+        put(self.c, "b", "T", "x" * 1001)
         r = self.c.post(f"{B}b/post/")
-        self.assertEqual(r.status_code, 400); self.assertIn("4,000", r.data["detail"])
+        self.assertEqual(r.status_code, 400); self.assertIn("1,000", r.data["detail"])
         self.assertEqual(Post.objects.count(), 0)
         self.assertFalse(self.c.get(f"{B}b/share/").data["post"]["ok"])
 

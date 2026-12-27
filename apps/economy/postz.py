@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, Sum, When
+from django.db.models import Case, Count, IntegerField, Q, Sum, When
 from django.utils import timezone
 
 from . import songmoods
@@ -34,6 +34,9 @@ from .models import (
     DailySubmission,
     Post,
     PostPart,
+    PostSave,
+    Follow,
+    blocked_user_ids,
     PostJoin,
     PostShare,
     Reaction,
@@ -64,6 +67,7 @@ from .models import (
 )
 from .embedplays import play_count, plays_for
 from .promoz import promos_for
+from .postpoll import RULES as POLL_RULES, polls_for
 from .personaz import personas_of
 from .views import credit_owner
 
@@ -166,7 +170,7 @@ def clean_post_price(value):
 
 def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_UNSET,
                cap=None, shares=None, joins=None, rating=_UNSET, bought=_UNSET,
-               plays=None, marks=_UNSET, parts=None, promo=_UNSET):
+               plays=None, marks=_UNSET, parts=None, promo=_UNSET, poll=_UNSET, saved=_UNSET):
     vibe = up - down
     # Thorough marks (thoroughz.py): the author's and any credited
     # contributor's, by name. A list passes them in one batch; a single post
@@ -218,6 +222,10 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         "parts_n": PostPart.objects.filter(post=p).count() if parts is None else parts,
         # A running Promote campaign on this post: what listening or commenting pays, said before the press (promoz.py).
         "promo": (promos_for([p], request.user).get(p.id) if promo is _UNSET else promo),
+        # Its poll as THIS member sees it (postpoll.py), and whether they kept the post. Batched by the feed.
+        "poll": polls_for([p], request.user).get(p.id) if poll is _UNSET else poll,
+        "saved": (PostSave.objects.filter(post=p, user=request.user).exists() if request.user.is_authenticated else False)
+                 if saved is _UNSET else bool(saved),
         # One of each, resolved for the client so it renders every attachment
         # rather than only the primary one.
         "media": media,
@@ -672,6 +680,14 @@ def create_post(user, d, keep_skills=()):
                  "used": used, "cap": cap},
                 status.HTTP_429_TOO_MANY_REQUESTS,
             )
+    # Everything that can refuse the post is asked BEFORE the charge: a refused post costs nothing.
+    derived, derr = clean_derived(user, d.get("derived"))
+    if derr:
+        return None, {}, ({"detail": derr}, status.HTTP_400_BAD_REQUEST)
+    from .boardz import clean_poll
+    poll, perr = clean_poll(d.get("poll"))
+    if perr:
+        return None, {}, ({"detail": perr}, status.HTTP_400_BAD_REQUEST)
     # Posting costs energy = combined skill price (cents). Deduct what's there.
     w = wallet_for(user)
     charged = min(cost, max(0, w.energy))
@@ -681,12 +697,10 @@ def create_post(user, d, keep_skills=()):
         from .models import Transaction, log_resource
         log_resource(user, Transaction.RES_ENERGY, -charged, f"Post: {title[:60]}",
                      app_key="postz", target="postz:compose")
-    derived, derr = clean_derived(user, d.get("derived"))
-    if derr:
-        return None, {}, ({"detail": derr}, status.HTTP_400_BAD_REQUEST)
     p = Post.objects.create(
         author=user, title=title, derived=derived,
-        description=str(d.get("description", ""))[:4000],
+        # Never cut here: the plan's character limit is asked (and said) by whoever takes the member's words.
+        description=str(d.get("description") or ""), poll=poll,
         links=d.get("links") or [], media_type=media_type, media_url=media_url,
         is_album=is_album, items=items,
         score=score, score_visibility=score_vis, visibility=vis, skill_cost_cents=cost,
@@ -726,6 +740,8 @@ def create_post(user, d, keep_skills=()):
         try_award(user, "post_with_skills", stretch=len(skills) >= 3)
 
     from .newpost_notify import announce
+    from .mentionz import tell_post
+    tell_post(p)
     announce(p)                                      # in-app for members (push opt-in); swallowed, so a post never fails on it
     return p, {"energy_charged": charged, "energy": w.energy}, None
 
@@ -814,6 +830,8 @@ class PostCostView(APIView):
         return Response({
             "incognito": {"allowed": incognito.allowed(request.user), "note": incognito.NOTE,
                           "needs": "premium"},
+            "poll": POLL_RULES,
+            "pictures_max": POST_PICTURES,
             "cost": {"resource": "energy", "amount": total},
             "lines": lines,
             "energy": w.energy,
@@ -929,6 +947,68 @@ class PostBoostView(APIView):
         return Response({**_boost_state(post, request.user), "boosted": True})
 
 
+def _over_limit(user, text):
+    from .catalog import over_char_limit
+    cap = over_char_limit(str(text or ""), membership_for(user).tier)
+    return Response({"detail": f"Posts on your plan are up to {cap:,} characters. Nothing was posted or charged.",
+                     "char_limit": cap}, status=status.HTTP_400_BAD_REQUEST) if cap else None
+
+
+def _feed_rows(posts, request, reactions, ratings):
+    """Cards for a page of posts. Every per-card count is one query for the page, never one a card: this read is
+    repeated every 30 seconds by every open tab."""
+    ids = [p.id for p in posts]
+    deals = dict(CollabDeal.objects.filter(source_post_id__in=ids).values_list("source_post_id").annotate(n=Count("id")))
+    price, cap = coach_price(request.user), coach_cap(request.user)      # read once: they read the wallet and the plan
+    sizes = take_state_for([(p, media_slots(p)) for p in posts])
+    shares = dict(PostShare.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
+    joins = dict(PostJoin.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
+    bought = _bought_ids(request, ids)
+    plays = plays_for(posts)
+    parts = dict(PostPart.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
+    marks = marks_for_posts(posts)
+    promo = promos_for(posts, request.user)
+    polls = polls_for(posts, request.user)
+    saved = set(PostSave.objects.filter(user=request.user, post_id__in=ids).values_list("post_id", flat=True))
+    return [_post_dict(p, request, *reactions.get(p.id, (0, 0)),
+                       marks=marks, promo=promo.get(p.id), collabs=deals.get(p.id, 0), price=price, cap=cap,
+                       take_state=sizes.get(p.id), shares=shares.get(p.id, 0),
+                       joins=joins.get(p.id, 0) if p.visibility == "restricted" else 0,
+                       rating=ratings.get(f"post:{p.id}"), bought=p.id in bought,
+                       plays=plays.get(p.id, 0), parts=parts.get(p.id, 0), poll=polls.get(p.id), saved=p.id in saved)
+            for p in posts]
+
+
+POST_PICTURES = 12        # what the composer takes on one post: the page's bound, not a plan's
+FEEDS = ("following", "saved")
+WINDOW = 300          # how many posts are ranked together
+PAGE = 100
+
+
+def _whole(raw, default, low, high):
+    try:
+        return max(low, min(high, int(raw)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _flagged(up, down):
+    return down >= HIDE_FLAG_MIN_DOWN and down >= up * HIDE_FLAG_RATIO
+
+
+def _search(q):
+    """Words anywhere in the title, the words under it, the genre, or "@name" / "#tag". Every word has to be there.
+    A name never finds an anonymous post: that would say who wrote it."""
+    out = Q()
+    for w in q.split()[:6]:
+        if w.startswith("@") and len(w) > 1:
+            out &= Q(author__username__istartswith=w[1:], anonymous=False)
+        else:
+            out &= (Q(title__icontains=w) | Q(description__icontains=w) | Q(genre__icontains=w.lstrip("#") or w)
+                    | Q(author__username__iexact=w, anonymous=False))
+    return out
+
+
 class PostsView(APIView):
     """GET the visible feed; POST creates a post (charges the skill-cost energy).
 
@@ -939,105 +1019,94 @@ class PostsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        sort = (request.query_params.get("sort") or "hot").lower()
+        g = request.query_params
+        user = request.user
+        sort = (g.get("sort") or "hot").lower()
+        feed = g.get("feed") if g.get("feed") in FEEDS else ""
+        q = " ".join((g.get("q") or "").split())[:80]
+        only_mine = g.get("mine") in ("1", "true")
+        w, offset = _whole(g.get("w"), 0, 0, 10_000), _whole(g.get("offset"), 0, 0, WINDOW * 2)
+        if not (w or offset or only_mine):
+            from .postdrafts import sweep
+            sweep()                              # posts whose time has come go out as somebody looks
         # ?mood=cozy — only songs their artist declared that mood. A filter on what is SHOWN: it never changes the
         # order (songmoods.py), and it is applied before the 300 cut so a narrow mood is not starved by it.
-        mood = songmoods.wanted(request.query_params.get("mood"))
-        by_mood = (lambda q: q.filter(moods__contains=songmoods.needle(mood))) if mood else (lambda q: q)
-        qs = by_mood(Post.everything.select_related("author", "author__membership").exclude(visibility="private")).order_by("-created_at")[:300]
-        # ?mine=1 — only my own posts, all of them rather than the newest 300
-        # platform-wide. DistributeZ starts a release from one of YOUR posts,
-        # and an older track must not fall out of reach because the platform
-        # grew past it (the same bug CollabParticipant fixed for deals).
-        if request.query_params.get("mine") in ("1", "true"):
-            qs = by_mood(Post.everything.select_related("author", "author__membership").filter(
-                author=request.user).exclude(visibility="private")).order_by("-created_at")[:500]
-        mine = by_mood(Post.everything.filter(author=request.user, visibility="private"))
-        # A collab post belongs to its contributors too, so a private one has
-        # to reach them — `can_view_post` already allows it, but the query never
-        # fetched it, and a post you may see that is never selected is invisible
-        # either way.
-        #
-        # One indexed join through PostContributor. Reaching it through the
-        # deal's participants JSON instead cost two extra queries on every feed
-        # load, which the query-count test below caught immediately.
-        ours = by_mood(Post.objects.filter(visibility="private",
-                                           contributor_rows__user=request.user))
+        mood = songmoods.wanted(g.get("mood"))
+
+        def narrow(qs):
+            if mood:
+                qs = qs.filter(moods__contains=songmoods.needle(mood))
+            return qs.filter(_search(q)) if q else qs
+
+        base = Post.everything.select_related("author", "author__membership")
+        size = WINDOW
+        if only_mine:
+            # ?mine=1 — only my own posts, all of them rather than the newest 300 platform-wide. DistributeZ starts a
+            # release from one of YOUR posts, and an older track must not fall out of reach because the platform grew.
+            qs, size = base.filter(author=user).exclude(visibility="private"), 500
+        elif feed == "saved":
+            qs = base.filter(id__in=PostSave.objects.filter(user=user).values("post_id"))
+        elif feed == "following":
+            # `Post.objects`: an anonymous post by somebody you follow would be named by being here.
+            qs = Post.objects.select_related("author", "author__membership").filter(
+                author_id__in=Follow.objects.filter(follower=user).values("following_id")).exclude(visibility="private")
+        else:
+            qs = base.exclude(visibility="private")
+        # Somebody you blocked, or who blocked you, isn't in your feed. An anonymous post stays: one that vanished
+        # when you blocked a name would tell you whose it was.
+        gone = blocked_user_ids(user)
+        if gone:
+            qs = qs.exclude(author_id__in=gone, anonymous=False)
+        window = list(narrow(qs).order_by("-created_at", "-id")[w * size:(w + 1) * size + 1])
+        deeper, window = len(window) > size, window[:size]
+        rows = window
+        if not (w or feed):
+            rows = window + list(narrow(base.filter(author=user, visibility="private")))
+            # A collab post belongs to its contributors too, so a private one has to reach them — one indexed join
+            # through PostContributor (the deal's participants JSON cost two extra queries on every feed load).
+            rows += list(narrow(Post.objects.select_related("author", "author__membership").filter(
+                visibility="private", contributor_rows__user=user)))
         seen_ids, visible = set(), []
-        for p in list(qs) + list(mine) + list(ours):
-            if p.id in seen_ids or not can_view_post(p, request.user):
+        for p in rows:
+            if p.id in seen_ids or not can_view_post(p, user):
                 continue
             seen_ids.add(p.id)
             visible.append(p)
-        reactions = _reactions_for([p.id for p in visible])
-        # Counted in ONE query rather than one per card — the feed serves up to
-        # 100 posts and this is the third per-row count on it.
-        deals = dict(
-            CollabDeal.objects.filter(source_post_id__in=[p.id for p in visible])
-            .values_list("source_post_id")
-            .annotate(n=Count("id"))
-        )
-        # What a coached take costs this member, read ONCE. Every card offers
-        # SingZ and RapZ, and pricing each of them per row would be two hundred
-        # wallet reads to print the same two numbers.
-        price = coach_price(request.user)
-        # The take ceiling for this member, read once for the same reason the
-        # price is: it reads their membership row, and every card shows it.
-        cap = coach_cap(request.user)
-        # How big each post's take is, in one query for the whole feed. Without
-        # it the coach door is offered on a track the coach cannot read, and the
-        # member finds out by pressing the button — see take_state_for.
-        sizes = take_state_for([(p, media_slots(p)) for p in visible])
-        ids = [p.id for p in visible]
-        # The last three per-card counts. Each was one query per post on a
-        # feed that re-polls every 30 seconds: measured at 2 queries per post
-        # and 108 queries for 50 posts before this, which is ~3.6 queries a
-        # second of idle load from a single open tab.
-        shares = dict(PostShare.objects.filter(post_id__in=ids)
-                      .values_list("post_id").annotate(n=Count("id")))
-        joins = dict(PostJoin.objects.filter(post_id__in=ids)
-                     .values_list("post_id").annotate(n=Count("id")))
-        ratings = item_rating_medians([f"post:{i}" for i in ids])
-        bought = _bought_ids(request, ids)
-        plays = plays_for(visible)
-        parts_n = dict(PostPart.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
-        marks = marks_for_posts(visible)
-        promo = promos_for(visible, request.user)
-        posts = [_post_dict(p, request, *reactions.get(p.id, (0, 0)),
-                            marks=marks, promo=promo.get(p.id),
-                            collabs=deals.get(p.id, 0), price=price, cap=cap,
-                            take_state=sizes.get(p.id),
-                            shares=shares.get(p.id, 0),
-                            joins=joins.get(p.id, 0) if p.visibility == "restricted" else 0,
-                            rating=ratings.get(f"post:{p.id}"),
-                            bought=p.id in bought,
-                            plays=plays.get(p.id, 0), parts=parts_n.get(p.id, 0))
-                 for p in visible]
 
+        # Ranked first, on the two things ranking needs, and only the page asked for is built. Building all 300 to
+        # send 100 was most of what this read cost.
         now = timezone.now()
+        ids = [p.id for p in visible]
+        reactions = _reactions_for(ids)
+        ratings = item_rating_medians([f"post:{i}" for i in ids])
 
-        def hot(d, p):
+        def hot(p):
             # vibe boosted, decayed by age (hours). Flagged posts sink.
+            up, down = reactions.get(p.id, (0, 0))
             age_h = max(1.0, (now - p.created_at).total_seconds() / 3600)
-            base = (d["vibe"] + 1) / (age_h ** 0.6)
-            return base - (100 if d["flagged"] else 0)
+            return (up - down + 1) / (age_h ** 0.6) - (100 if _flagged(up, down) else 0)
 
-        by_id = {p.id: p for p in visible}
-        if sort == "new":
-            posts.sort(key=lambda d: d["created_at"], reverse=True)
-        elif sort == "top":
-            posts.sort(key=lambda d: (d["rating"] or 0, d["vibe"]), reverse=True)
-        else:  # hot
-            posts.sort(key=lambda d: hot(d, by_id[d["id"]]), reverse=True)
-        # Paid placement: up to BOOST_SLOTS active boosted posts lead, most recently
-        # boosted first, and every one says so on its card. The rest keep their place.
-        live = sorted((d for d in posts if d["boosted"] and not d["flagged"]),
-                      key=lambda d: d["boosted_until"], reverse=True)[:BOOST_SLOTS]
-        if live:
-            lead = {d["id"] for d in live}
-            posts = live + [d for d in posts if d["id"] not in lead]
+        def top(p):
+            up, down = reactions.get(p.id, (0, 0))
+            return (ratings.get(f"post:{p.id}") or 0, up - down)
+
+        visible.sort(key={"new": lambda p: p.created_at, "top": top}.get(sort, hot), reverse=True)
+        # Paid placement: up to BOOST_SLOTS active boosted posts lead, most recently boosted first, and every one says
+        # so on its card. Only in the main feed: a search or a list of people you follow is not for sale.
+        if not (feed or q or w):
+            live = sorted((p for p in visible if p.boosted_until and p.boosted_until > now
+                           and not _flagged(*reactions.get(p.id, (0, 0)))),
+                          key=lambda p: p.boosted_until, reverse=True)[:BOOST_SLOTS]
+            if live:
+                lead = {p.id for p in live}
+                visible = live + [p for p in visible if p.id not in lead]
+        limit = _whole(g.get("limit"), 500 if only_mine else PAGE, 1, 500 if only_mine else PAGE)
+        page = visible[offset:offset + limit]
+        nxt = ({"w": w, "offset": offset + limit} if offset + limit < len(visible)
+               else {"w": w + 1, "offset": 0} if deeper else None)
+        posts = _feed_rows(page, request, reactions, ratings)
         from .ratez import rating_reward
-        return Response({"posts": posts[:100], "sort": sort,
+        return Response({"posts": posts, "sort": sort, "feed": feed, "next": nxt,
                          "rating_reward": rating_reward(request.user)})
 
     def post(self, request):
@@ -1053,9 +1122,16 @@ class PostsView(APIView):
         edit_id = d.get("edit_id")
         if edit_id is not None:
             return self._edit(request, edit_id, d)
+        over = _over_limit(request.user, d.get("description"))
+        if over:
+            return over
         p, info, err = create_post(request.user, d)
         if err:
             return Response(err[0], status=err[1])
+        # Posting a draft from the composer finishes it, scheduled or not, so it can't go out a second time.
+        if str(d.get("draft_id") or "").isdigit():
+            from .models import PostDraft
+            PostDraft.objects.filter(pk=int(d["draft_id"]), user=request.user).delete()
         return Response({**_post_dict(p, request), **info}, status=status.HTTP_201_CREATED)
 
     def _edit(self, request, edit_id, d):
@@ -1147,7 +1223,11 @@ class PostsView(APIView):
             if timezone.now() > p.created_at + timedelta(seconds=window):
                 return Response({"detail": "edit_window_passed", "window_seconds": window}, status=status.HTTP_403_FORBIDDEN)
         title = str(d.get("title", p.title)).strip()[:160] or p.title
-        description = str(d.get("description", p.description))[:4000]
+        description = str(d.get("description", p.description))
+        if description != p.description:
+            over = _over_limit(request.user, description)
+            if over:
+                return over
         # Media is editable too. A post whose whole point is the track, with no
         # way to attach one afterwards, is why this went past title-and-caption:
         # the fix for a missing upload was posting the whole thing again.
@@ -1222,6 +1302,24 @@ class PostsView(APIView):
                    f"✏️ @{request.user.username} edited your post \"{p.title}\" as platform owner.",
                    actor=request.user, item_id=f"post:{p.id}")
         return Response(_post_dict(p, request))
+
+
+class PostSaveView(APIView):
+    """POST postz/<pk>/save/ {saved: bool} — keep a post for later. Private to the member, pays nothing, tells nobody."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        want = request.data.get("saved")
+        if not isinstance(want, bool):
+            return Response({"detail": "Say saved: true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        p = Post.everything.filter(pk=pk).first()
+        if want:
+            if p is None or not can_view_post(p, request.user):
+                return Response({"detail": "That post isn't here any more."}, status=status.HTTP_404_NOT_FOUND)
+            PostSave.objects.get_or_create(user=request.user, post=p)
+        else:
+            PostSave.objects.filter(user=request.user, post_id=pk).delete()
+        return Response({"id": pk, "saved": want})
 
 
 class PostOpenView(APIView):
