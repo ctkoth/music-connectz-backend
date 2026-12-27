@@ -39,7 +39,7 @@ TEXT_MAX = 5000
 # The member's own public words. Everything declared about themselves is deliberately not here.
 PROFILE_TEXT_FIELDS = ("display_name", "bio", "headline", "location", "pronouns", "label", "links", "genres",
                        "influences", "gear", "cover_url")
-NOUN = {"comment": "comment", "message": "message", "post": "post", "profile": "profile", "board": "board post",
+NOUN = {"comment": "comment", "message": "message", "chat": "message", "post": "post", "profile": "profile", "board": "board post",
         "note": "shared note", "beat": "beat listing"}
 
 
@@ -84,6 +84,10 @@ def _load(kind, rest):
         if kind == "message":
             o = Message.objects.select_related("sender", "recipient").filter(pk=int(rest)).first()
             return o, getattr(o, "sender", None)
+        if kind == "chat":
+            from .models import GroupMessage
+            o = GroupMessage.objects.select_related("sender", "chat").filter(pk=int(rest)).first()
+            return o, getattr(o, "sender", None)
         if kind == "board":
             from .models import BoardPost
             o = BoardPost.objects.select_related("user").filter(pk=int(rest), deleted_at__isnull=True).first()
@@ -115,12 +119,13 @@ def _view(kind, o, author, ref):
     out = {"ref": ref, "kind": kind, "gone": False, "author": getattr(author, "username", None)}
     if kind == "comment":
         out.update(text=o.body, on=o.item_id, created_at=o.created_at.isoformat(), edited=bool(o.edited_at))
-    elif kind == "message":
+    elif kind in ("message", "chat"):
         if not _reported(ref):
             return {"ref": ref, "kind": kind, "gone": False, "locked": True, "author": out["author"],
                     "detail": "A private message can be opened only once somebody has reported it."}
-        out.update(text=o.body, to=o.recipient.username, created_at=o.created_at.isoformat(), edited=bool(o.edited_at),
-                   has_media=bool(o.media_url))
+        out.update(text=o.body, to=o.recipient.username if kind == "message" else o.chat.name, created_at=o.created_at.isoformat(), edited=bool(o.edited_at),
+                   has_media=bool(o.items or getattr(o, "media_url", "")), files=[i.get("title") for i in (o.items or [])],
+                   taken_back=bool(o.deleted_at))
     elif kind == "board":
         out.update(text=o.body, title=o.title, on=o.board, created_at=o.created_at.isoformat(), edited=bool(o.edited_at),
                    has_media=bool(o.items), media=[i.get("url") for i in (o.items or [])], poll=(o.poll or {}).get("options") or [])
@@ -203,7 +208,7 @@ class OwnerModerateView(APIView):
         o, author = _load(kind, rest)
         if o is None:
             return Response({"detail": "That item is already gone."}, status=status.HTTP_404_NOT_FOUND)
-        if kind == "message" and not _reported(ref):
+        if kind in ("message", "chat") and not _reported(ref):
             return Response({"detail": "A private message can be acted on only once somebody has reported it."},
                             status=status.HTTP_403_FORBIDDEN)
         if kind == "profile" and action == "delete":
@@ -248,7 +253,7 @@ class OwnerModerateView(APIView):
         if kind == "note":
             return Response({"detail": "A shared note is the member's own writing, so it is taken down rather than edited. Use delete: only the public link goes, the note stays theirs."},
                             status=status.HTTP_400_BAD_REQUEST)
-        if kind in ("comment", "message", "board"):
+        if kind in ("comment", "message", "chat", "board"):
             if not text or not text.strip():
                 return Response({"detail": "Give the replacement text, or use delete."}, status=status.HTTP_400_BAD_REQUEST)
             o.edit_history = (o.edit_history or []) + [{"body": o.body, "at": now.isoformat(), "by": "owner"}]

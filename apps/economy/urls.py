@@ -161,7 +161,9 @@ from .playlistz import (PlaylistCollaboratorsView, PlaylistDetailView,
                         MyAppearancesView, PostPlaylistAppearancesView)
 from .moderation import ReportView, BlockView
 from .account import AccountExportView, AccountDeleteView
-from .messages_view import (MessagePinView, MessageReactView, MessageReceiptsView, MessageReportView,
+from .chatz import (ChatAnswerView, ChatMessageView, ChatPeopleView, ChatsView, ChatView, MessageSearchView)
+from .msgparts import MessageFileView
+from .messages_view import (MessageDetailView, MessagePinView, MessageReactView, MessageReceiptsView, MessageReportView,
                             MessagesView)
 from .logz import FeaturesView, LogZExportView, LogZView
 from .observationz import ObservationConsentView, ObservationZView
@@ -605,6 +607,14 @@ urlpatterns = [
     path("push/test/", PushTestView.as_view(), name="economy-push-test"),
     path("messages/", MessagesView.as_view(), name="economy-messages"),
     path("messages/receipts/", MessageReceiptsView.as_view(), name="economy-messages-receipts"),
+    path("messages/search/", MessageSearchView.as_view(), name="economy-messages-search"),
+    path("messages/file/<str:token>/", MessageFileView.as_view(), name="economy-message-file"),
+    path("messages/chats/", ChatsView.as_view(), name="economy-chats"),
+    path("messages/chats/<int:pk>/", ChatView.as_view(), name="economy-chat"),
+    path("messages/chats/<int:pk>/answer/", ChatAnswerView.as_view(), name="economy-chat-answer"),
+    path("messages/chats/<int:pk>/people/", ChatPeopleView.as_view(), name="economy-chat-people"),
+    path("messages/chats/<int:pk>/m/<int:mid>/", ChatMessageView.as_view(), name="economy-chat-message"),
+    path("messages/<int:pk>/", MessageDetailView.as_view(), name="economy-message"),
     path("messages/<int:pk>/react/", MessageReactView.as_view(), name="economy-message-react"),
     path("messages/<int:pk>/pin/", MessagePinView.as_view(), name="economy-message-pin"),
     path("messages/<int:pk>/report/", MessageReportView.as_view(), name="economy-message-report"),

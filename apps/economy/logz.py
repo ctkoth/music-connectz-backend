@@ -199,6 +199,14 @@ class LogZExportView(APIView):
             if recipient.id == request.user.id:
                 return Response({"detail": "That's you. Keep it in JournalZ instead."},
                                 status=status.HTTP_400_BAD_REQUEST)
+            # The same doors as a message written in MessageZ. A first message to a stranger has a price, so it is written there.
+            from .messages_view import is_cold, refusal
+            no = refusal(request.user, recipient)
+            if no:
+                return Response(no, status=status.HTTP_403_FORBIDDEN)
+            if is_cold(request.user, recipient):
+                return Response({"detail": f"You and @{recipient.username} haven't talked yet. Say hello in MessageZ first, then send this."},
+                                status=status.HTTP_409_CONFLICT)
             msg = Message.objects.create(sender=request.user, recipient=recipient, body=text)
             notify(recipient, "message", f"@{request.user.username} sent you a LogZ line",
                    actor=request.user, item_id="logz")

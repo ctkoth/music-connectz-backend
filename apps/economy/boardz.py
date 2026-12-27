@@ -45,6 +45,7 @@ from rest_framework.views import APIView
 
 from . import catalog
 from .itemcards import cards, may_post
+from .media import stable_media_url
 from .models import (Block, BoardMark, BoardPollVote, BoardPost, Notification, Reaction, Upload, blocked_user_ids, is_minor,
                      membership_for, minor_user_ids, notify)
 
@@ -235,7 +236,7 @@ def threads(user, key, sort="active", span="week", offset=0):
 
 # ---- writing ---------------------------------------------------------------
 
-def clean_items(user, raw):
+def clean_items(user, raw, request=None):
     """(items, problem). Only this member's own uploads, by their stable address; the kind is the file's, not the request's."""
     if not raw:
         return [], None
@@ -249,12 +250,12 @@ def clean_items(user, raw):
         ids.append(int(m.group(1)))
     mine = {u.id: u for u in Upload.objects.filter(user=user, pk__in=ids)}
     out = []
-    for i, it in zip(ids, raw):
+    for i in ids:
         u = mine.get(i)
         kind = (u.content_type or "").split("/")[0] if u else ""
         if kind not in ("image", "audio", "video"):
             return None, "Boards take pictures, recordings and videos of your own."
-        out.append({"upload": i, "type": kind, "url": str(it["url"])[:500], "title": u.name[:160]})
+        out.append({"upload": i, "type": kind, "url": stable_media_url(u, request), "title": u.name[:160]})
     return out, None
 
 
@@ -301,7 +302,7 @@ def _ceiling(user, thread):
 def _create(request, key, parent, title="", reply_to=None):
     user, d = request.user, request.data
     body = str(d.get("body", "")).strip()
-    items, bad = clean_items(user, d.get("items"))
+    items, bad = clean_items(user, d.get("items"), request)
     poll, bad_poll = clean_poll(d.get("poll")) if parent is None else ({}, None)
     if bad or bad_poll:
         return _bad(bad or bad_poll)
@@ -531,7 +532,7 @@ class BoardPostView(APIView):
                 return _bad(bad)
             p.title = title
         if "items" in d:
-            items, bad = clean_items(request.user, d["items"])
+            items, bad = clean_items(request.user, d["items"], request)
             if bad:
                 return _bad(bad)
             p.items = items

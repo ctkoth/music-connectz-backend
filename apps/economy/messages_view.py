@@ -1,7 +1,11 @@
 """Direct messages — persistent cross-user DMs.
 
 Respects blocks, enforces the sender's tier character limit, and notifies the
-recipient. GET lists conversations (or a thread with ?with=username).
+recipient. GET lists conversations (or a thread with ?with=username, older ones
+with &before=<id>). Files and cards are msgparts.py; group chats are chatz.py.
+
+`refusal` is the one answer to "may I write to this member". Anything that makes
+a Message has to ask it.
 """
 import logging
 
@@ -9,7 +13,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, Count, F, IntegerField, Max, Q, When
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -23,10 +27,32 @@ from .catalog import DM_COLD_ENERGY, DM_PIN_MAX, dm_edit_window_for, limits_for
 from .models import (
     Message, MessageReaction, Notification, Profile, blocked_user_ids, membership_for, notify, spend_energy, wallet_for,
 )
-from . import moods
+from . import moods, msgparts
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
+
+
+PAGE_MAX = 200
+
+
+def refusal(me, other):
+    """Why `me` may not write to `other`, as {"detail": ...}, or None."""
+    if other.id in blocked_user_ids(me):
+        return {"detail": "You've blocked this user (or they blocked you)."}
+    from .models import NO_CROSS_AGE_MESSAGE, may_message
+    if not may_message(me, other):
+        return {"detail": NO_CROSS_AGE_MESSAGE, "age_group": True}
+    from .gates import reach_block
+    return reach_block(me, other)
+
+
+def _int(raw):
+    return int(raw) if str(raw or "").isdigit() and len(str(raw)) < 18 else None
+
+
+def page_size(request):
+    return min(PAGE_MAX, max(20, _int(request.query_params.get("limit")) or PAGE_MAX))
 
 
 def _receipts_on(user):
@@ -59,24 +85,26 @@ def _msg(m, me, extra=None):
         "from": m.sender.username,
         "to": m.recipient.username,
         "mine": m.sender_id == me.id,
-        "body": m.body,
+        "body": "" if m.deleted_at else m.body,
+        "deleted": bool(m.deleted_at),
+        **(msgparts.parts(m, extra["parts"]) if "parts" in extra else {"items": [], "about": None}),
         "media_url": m.media_url,
         "media_type": m.media_type,
         "read": m.read,
         "at": m.created_at.isoformat(),
         "edited_at": m.edited_at.isoformat() if m.edited_at else None,
-        "edit_history": m.edit_history or [] if m.sender_id == me.id else [],
+        "edit_history": m.edit_history or [] if m.sender_id == me.id and not m.deleted_at else [],
         "edited_by_owner": bool(m.edit_history and (m.edit_history[-1] or {}).get("by") == "owner"),
         # Seconds left to edit it (0 = closed), so the screen says "edit for 12 more minutes" BEFORE the member tries.
         "edit_seconds_left": mine_edit_left,
         "status": _status(m, me, extra.get("receipts", {})),
         "pinned": bool(m.pinned_at),
-        "reply_to": ({"id": q.id, "from": q.sender.username, "body": q.body[:140], "media": bool(q.media_url)} if q else None),
+        "reply_to": ({"id": q.id, "from": q.sender.username, "body": msgparts.summary(q)[:140], "media": bool(q.media_url or q.items)} if q else None),
         "reactions": {"counts": rx.get("counts", {}), "mine": rx.get("mine", "")},
     }
 
 
-def _thread_extra(messages, me, other):
+def _thread_extra(messages, me, other, request):
     """Reactions and receipt settings for a whole thread in two queries."""
     ids = [m.id for m in messages]
     counts, mine = {}, {}
@@ -88,7 +116,8 @@ def _thread_extra(messages, me, other):
     reactions = {i: {"counts": counts.get(i, {}), "mine": mine.get(i, "")} for i in ids}
     receipts = {p["user_id"]: p["dm_read_receipts"] for p in
                 Profile.objects.filter(user_id__in=[me.id, other.id]).values("user_id", "dm_read_receipts")}
-    return {"reactions": reactions, "receipts": receipts, "window": dm_edit_window_for(membership_for(me).tier)}
+    return {"reactions": reactions, "receipts": receipts, "window": dm_edit_window_for(membership_for(me).tier),
+            "parts": msgparts.lookup(messages, me, request)}
 
 
 def _email_new_message(recipient, sender, body):
@@ -137,7 +166,7 @@ def _email_new_message(recipient, sender, body):
                 f"Hi {recipient.username},\n\n"
                 f"@{sender.username} sent you a message:\n\n"
                 f"{preview}\n\n"
-                f"Reply here: {getattr(settings, 'FRONTEND_URL', '').rstrip('/')}/message\n\n"
+                f"Reply here: {getattr(settings, 'FRONTEND_URL', '').rstrip('/')}/message?with={sender.username}\n\n"
                 "You're getting this because someone messaged you directly. "
                 "Turn these off in your preferences any time.\n\n"
                 "— Music ConnectZ"
@@ -189,35 +218,49 @@ class MessagesView(APIView):
             thread = Message.objects.filter(
                 Q(sender=me, recipient=other) | Q(sender=other, recipient=me)
             ).select_related("sender", "recipient", "reply_to", "reply_to__sender").order_by("-created_at", "-id")
-            # The NEWEST 200, drawn oldest first. Slicing the default order kept the first 200 ever, so a long chat
-            # stopped showing anything new.
-            thread = list(thread[:200])[::-1]
-            # Mark their messages to me as read, with when (shown to them only if both have receipts on).
-            Message.objects.filter(sender=other, recipient=me, read=False).update(read=True, read_at=timezone.now())
-            extra = _thread_extra(thread, me, other)
-            return Response({"with": other.username, "messages": [_msg(m, me, extra) for m in thread],
-                             "pinned": [_msg(m, me, extra) for m in thread if m.pinned_at],
-                             "pin_max": DM_PIN_MAX, "read_receipts": extra["receipts"].get(me.id, True),
+            # The NEWEST ones, drawn oldest first. Slicing the default order kept the first 200 ever, so a long chat
+            # stopped showing anything new. `before` reads back from there.
+            before, n = _int(request.query_params.get("before")), page_size(request)
+            if before:
+                thread = thread.filter(id__lt=before)
+            thread = list(thread[:n + 1])
+            more, thread = len(thread) > n, thread[:n][::-1]
+            pinned = []
+            if not before:
+                # Mark their messages to me as read, with when (shown to them only if both have receipts on).
+                Message.objects.filter(sender=other, recipient=me, read=False).update(read=True, read_at=timezone.now())
+                Notification.objects.filter(user=me, item_id=f"dm:{other.username}", read=False).update(read=True)
+                # Asked for on their own: something pinned last month is not in the newest page.
+                pinned = list(Message.objects.filter(Q(sender=me, recipient=other) | Q(sender=other, recipient=me), pinned_at__isnull=False)
+                              .select_related("sender", "recipient", "reply_to", "reply_to__sender").order_by("id")[:DM_PIN_MAX])
+            extra = _thread_extra(list({m.id: m for m in thread + pinned}.values()), me, other, request)
+            return Response({"with": other.username, "messages": [_msg(m, me, extra) for m in thread], "more": more,
+                             "pinned": [_msg(m, me, extra) for m in pinned],
+                             "pin_max": DM_PIN_MAX, "read_receipts": extra["receipts"].get(me.id, True), "files": msgparts.RULES,
                              "moods": moods.catalog(), "quick_moods": list(moods.QUICK)})
 
-        # Conversation list: latest message per peer + unread count.
-        msgs = Message.objects.filter(Q(sender=me) | Q(recipient=me)).select_related("sender", "recipient").order_by("-created_at")[:500]
-        convos = {}
-        for m in msgs:
-            other = m.recipient if m.sender_id == me.id else m.sender
-            if other.id not in convos:
-                convos[other.id] = {"user": other.username, "last": m.body[:80], "at": m.created_at.isoformat(), "unread": 0, "last_mine": m.sender_id == me.id}
-            if m.recipient_id == me.id and not m.read:
-                convos[other.id]["unread"] += 1
+        # One row a person, read off every message rather than the newest 500: the count of old messages used to decide
+        # whether a chat was still on the list.
+        mine = Message.objects.filter(Q(sender=me) | Q(recipient=me))
+        rows = list(mine.order_by().annotate(peer=Case(When(sender=me, then=F("recipient_id")), default=F("sender_id"), output_field=IntegerField()))
+                    .values("peer").annotate(last=Max("id"), unread=Count("id", filter=Q(recipient=me, read=False, deleted_at__isnull=True)))
+                    .order_by("-last")[:300])
+        last = {m.id: m for m in Message.objects.filter(pk__in=[r["last"] for r in rows]).select_related("sender", "recipient")}
+        convos = []
+        for r in rows:
+            m = last[r["last"]]
+            convos.append({"user": (m.recipient if m.sender_id == me.id else m.sender).username, "last": msgparts.summary(m)[:80],
+                           "at": m.created_at.isoformat(), "unread": r["unread"], "last_mine": m.sender_id == me.id})
 
-        # inbox/sent are the flat split the MessageZ screen renders. They come
-        # off the same 500 rows already fetched above — no extra queries — and
-        # sit alongside `conversations` so a threaded view can use that instead
-        # without another endpoint.
-        inbox = [_msg(m, me) for m in msgs if m.recipient_id == me.id]
-        sent = [_msg(m, me) for m in msgs if m.sender_id == me.id]
+        # The flat split an older screen renders. Newest 50 is plenty for it.
+        flat = list(mine.select_related("sender", "recipient", "reply_to", "reply_to__sender").order_by("-id")[:50])
+        extra = {"window": dm_edit_window_for(membership_for(me).tier)}
+        inbox = [_msg(m, me, extra) for m in flat if m.recipient_id == me.id]
+        sent = [_msg(m, me, extra) for m in flat if m.sender_id == me.id]
+        from .chatz import list_for
         return Response({
-            "conversations": list(convos.values()),
+            "conversations": convos,
+            **list_for(me),
             "inbox": inbox,
             "sent": sent,
             # What opening a conversation with a stranger costs; replies and
@@ -231,7 +274,7 @@ class MessagesView(APIView):
         # Edit an existing message (sender only, within the tier's edit window).
         edit_id = (request.data or {}).get("edit_id")
         if edit_id is not None:
-            m = Message.objects.filter(pk=edit_id, sender=me).first()
+            m = Message.objects.filter(pk=_int(edit_id), sender=me, deleted_at__isnull=True).first()
             if not m:
                 return Response({"detail": "message not found"}, status=status.HTTP_404_NOT_FOUND)
             window = dm_edit_window_for(membership_for(me).tier)
@@ -239,40 +282,36 @@ class MessagesView(APIView):
                 return Response({"detail": "edit_window_passed", "window_seconds": window,
                                  "message": f"Messages can be edited for {window // 3600} hours after sending on your plan." if window >= 7200 else f"Messages can be edited for {window // 60} minutes after sending on your plan."},
                                 status=status.HTTP_403_FORBIDDEN)
-            if not body:
+            if not body and not (m.items or m.about):
                 return Response({"detail": "body required"}, status=status.HTTP_400_BAD_REQUEST)
             # Record the prior version, then apply the edit.
             m.edit_history = (m.edit_history or []) + [{"body": m.body, "at": timezone.now().isoformat()}]
             m.body = body[: limits_for(membership_for(me).tier)["char_limit"]]
             m.edited_at = timezone.now()
             m.save(update_fields=["body", "edit_history", "edited_at"])
-            return Response(_msg(m, me))
+            return Response(_msg(m, me, {"parts": msgparts.lookup([m], me, request)}))
 
         to = str((request.data or {}).get("to", "")).strip()
-        media_url = str((request.data or {}).get("media_url", "")).strip()[:500]
-        media_type = str((request.data or {}).get("media_type", "")).strip()[:60]
-        if not to or not (body or media_url):
+        d = request.data or {}
+        if not to or not (body or d.get("items") or d.get("about")):
             return Response({"detail": "to and body (or media) required"}, status=status.HTTP_400_BAD_REQUEST)
         other = User.objects.filter(username=to).first()
         if not other:
             return Response({"detail": "unknown user"}, status=status.HTTP_404_NOT_FOUND)
         if other.id == me.id:
             return Response({"detail": "can't message yourself"}, status=status.HTTP_400_BAD_REQUEST)
-        if other.id in blocked_user_ids(me):
-            return Response({"detail": "You've blocked this user (or they blocked you)."}, status=status.HTTP_403_FORBIDDEN)
-        from .models import NO_CROSS_AGE_MESSAGE, may_message
-        if not may_message(me, other):
-            return Response({"detail": NO_CROSS_AGE_MESSAGE, "age_group": True}, status=status.HTTP_403_FORBIDDEN)
-        from .gates import reach_block
-        blocked = reach_block(me, other)
-        if blocked:
-            return Response(blocked, status=status.HTTP_403_FORBIDDEN)
+        no = refusal(me, other)
+        if no:
+            return Response(no, status=status.HTTP_403_FORBIDDEN)
+        items, about, bad = msgparts.clean(me, d)
+        if bad:
+            return Response({"detail": bad}, status=status.HTTP_400_BAD_REQUEST)
         # Quoting: only a message from THIS conversation, so a quote can never carry words out of somebody else's.
         quoted = None
         if (request.data or {}).get("reply_to") not in (None, ""):
             quoted = Message.objects.filter(
                 Q(sender=me, recipient=other) | Q(sender=other, recipient=me),
-                pk=(request.data or {}).get("reply_to")).select_related("sender").first()
+                pk=_int((request.data or {}).get("reply_to")), deleted_at__isnull=True).select_related("sender").first()
             if not quoted:
                 return Response({"detail": "That message isn't in this conversation."}, status=status.HTTP_400_BAD_REQUEST)
         cap = limits_for(membership_for(me).tier)["char_limit"]
@@ -306,7 +345,7 @@ class MessagesView(APIView):
                     "cost": {"resource": "energy", "amount": price},
                     "energy_needed": price, "energy_available": have, "energy_short": price - have,
                 }, status=status.HTTP_402_PAYMENT_REQUIRED)
-            m = Message.objects.create(sender=me, recipient=other, body=body, media_url=media_url, media_type=media_type,
+            m = Message.objects.create(sender=me, recipient=other, body=body, items=items, about=about,
                                        reply_to=quoted)
         if first_to_them:
             from .signbonus import try_award
@@ -319,12 +358,12 @@ class MessagesView(APIView):
             on_reply(me, other)
         except Exception:
             pass
-        _email_new_message(other, me, body)
+        _email_new_message(other, me, msgparts.summary(m))
         notify(other, "message", f"@{me.username} messaged you 💬", actor=me, item_id=f"dm:{me.username}")
         # What it actually paid, on the reply that earned it. The gain half of
         # the cost/gain rule: a reward the member never sees is a coincidence,
         # and a coincidence changes nobody's behaviour.
-        body_out = _msg(m, me)
+        body_out = _msg(m, me, {"parts": msgparts.lookup([m], me, request)})
         body_out["cost_energy"] = price
         if cold and (cold.get("reply") or cold.get("capped")):
             body_out["earned"] = cold
@@ -335,7 +374,20 @@ def _mine_to_act_on(request, pk):
     """A message the caller is a party to, or None. One answer for 'not yours' and 'not found', so a message id cannot
     be used to find out whether somebody else's conversation exists."""
     me = request.user
-    return Message.objects.filter(Q(sender=me) | Q(recipient=me), pk=pk).select_related("sender", "recipient").first()
+    return Message.objects.filter(Q(sender=me) | Q(recipient=me), pk=pk, deleted_at__isnull=True).select_related("sender", "recipient").first()
+
+
+class MessageDetailView(APIView):
+    """DELETE messages/<id>/ — take your own message back, for both people, at any time. Free."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        m = _mine_to_act_on(request, pk)
+        if not m or m.sender_id != request.user.id:
+            return Response({"detail": "message not found"}, status=status.HTTP_404_NOT_FOUND)
+        msgparts.wipe(m, f"message:{m.id}")
+        return Response({"id": m.id, "deleted": True})
 
 
 class MessageReactView(APIView):

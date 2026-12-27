@@ -78,6 +78,7 @@ def _rows():
         ("PostZ & profile", "profile_links", "Portfolio links", "profilez", "portfolio-links", _lim("profile_links"), "", "tier_limits:profile_links"),
         ("PostZ & profile", "widgets_open", "Widgets open at once", "profilez", "widgets", _lim("widgets_open"), "", "tier_limits:widgets_open"),
         ("PostZ & profile", "custom_groups", "Your own groups", "groupz", "", _lim("custom_groups"), "", "tier_limits:custom_groups"),
+        ("PostZ & profile", "group_chats", "Group chats you run (you can be in any number)", "messagez", "", _lim("group_chats"), "", "tier_limits:group_chats"),
         ("PostZ & profile", "soundcloud_import", "SoundCloud tracks imported", "profilez", "", _lim("soundcloud_import"), "", "tier_limits:soundcloud_import"),
         ("PostZ & profile", "releases", "Tracks released a month (DistributeZ)", "distributez", "distributez-releases", releases, "", "releasez.PER_MONTH"),
         ("Make", "clean_modes", "Clean ConnectZ ways to choose what goes", "cleanconnectz", "cleanconnectz:main", _lim("clean_modes"), "", "tier_limits:clean_modes"),

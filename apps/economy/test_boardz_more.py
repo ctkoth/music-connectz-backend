@@ -162,9 +162,10 @@ class WhatCanGoOn(Case):
     def test_only_your_own_files(self):
         up = Upload.objects.create(user=self.a, name="take.wav", content_type="audio/wav", size_bytes=4)
         up.file.save("take.wav", ContentFile(b"RIFF"))
+        from apps.economy.media import stable_media_url
         url = f"/api/economy/media/{up.id}/take.wav"
-        t = self.thread(items=[{"type": "image", "url": url}])
-        self.assertEqual(self.read(self.cb, t)["thread"]["items"], [{"type": "audio", "url": url, "title": "take.wav"}])
+        t = self.thread(items=[{"type": "image", "url": "https://evil.test" + url}])     # our own address is kept, never the one sent
+        self.assertEqual(self.read(self.cb, t)["thread"]["items"], [{"type": "audio", "url": "http://testserver" + stable_media_url(up), "title": "take.wav"}])
         self.post(self.cb, "gear/", 400, title="Not mine at all", items=[{"url": url}])
         self.post(self.ca, "gear/", 400, title="From elsewhere", items=[{"url": "https://evil.test/x.png"}])
 

@@ -3059,6 +3059,10 @@ class Message(models.Model):
     pinned_at = models.DateTimeField(null=True, blank=True)
     pinned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                   related_name="messages_pinned")
+    # Files (`msgparts.py`): [{"upload": id, "type", "title"}], always the sender's own. The address is made when it is read.
+    items = models.JSONField(default=list, blank=True)
+    about = models.CharField(max_length=80, blank=True, default="")      # "post:12", "beat:4"... (itemcards.py)
+    deleted_at = models.DateTimeField(null=True, blank=True)             # taken back by its sender, for both people
 
     class Meta:
         ordering = ("created_at",)
@@ -3071,6 +3075,60 @@ class MessageReaction(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="message_reactions")
     mood = models.CharField(max_length=12)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("message", "user")
+
+
+# ---- Group chats (chatz.py) ----
+class GroupChat(models.Model):
+    """A chat of up to `chatz.MAX_PEOPLE`. `adult_group` is the age group it was made in: nobody from the other one is ever in it."""
+    name = models.CharField(max_length=60)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="chats_run")
+    adult_group = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class GroupChatMember(models.Model):
+    """Being asked is not being in: nothing is readable until `joined`. A "no" stays, so the same chat can't ask twice."""
+    INVITED, JOINED, LEFT, DECLINED = "invited", "joined", "left", "declined"
+    chat = models.ForeignKey(GroupChat, on_delete=models.CASCADE, related_name="members")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_memberships")
+    state = models.CharField(max_length=8, default=INVITED)
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    muted = models.BooleanField(default=False)
+    from_id = models.BigIntegerField(default=0)      # they read what was written after this message: from when they joined
+    read_id = models.BigIntegerField(default=0)
+    asked_at = models.DateTimeField(default=timezone.now)
+    joined_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("chat", "user")
+        indexes = [models.Index(fields=["user", "state"])]
+
+
+class GroupMessage(models.Model):
+    chat = models.ForeignKey(GroupChat, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="group_messages")
+    body = models.TextField(blank=True, default="")
+    items = models.JSONField(default=list, blank=True)
+    about = models.CharField(max_length=80, blank=True, default="")
+    reply_to = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replies")
+    created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edit_history = models.JSONField(default=list, blank=True)
+    pinned_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("id",)
+        indexes = [models.Index(fields=["chat", "-id"])]
+
+
+class GroupMessageReaction(models.Model):
+    message = models.ForeignKey(GroupMessage, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    mood = models.CharField(max_length=12)
 
     class Meta:
         unique_together = ("message", "user")

@@ -151,9 +151,19 @@ class TheExportTests(TestCase):
 
     def test_a_message_lands_and_notifies(self):
         mate = member("mate")
-        r = self.c.post("/api/economy/logz/export/",
-                        {"ids": [self.row.id], "to": "messagez", "to_username": "mate"},
-                        format="json")
+        send = lambda: self.c.post("/api/economy/logz/export/",
+                                   {"ids": [self.row.id], "to": "messagez", "to_username": "mate"}, format="json")
+        # A stranger is written to in MessageZ, where the price is; this door is not a free way round it.
+        self.assertEqual(send().status_code, 409)
+        Message.objects.create(sender=mate, recipient=self.u, body="hey")
+        from apps.economy.models import Block
+        b = Block.objects.create(blocker=mate, blocked=self.u)
+        self.assertEqual(send().status_code, 403)
+        b.delete()
+        Message.objects.all().delete()
+        from apps.economy.models import Follow
+        Follow.objects.create(follower=mate, following=self.u)
+        r = send()
         self.assertEqual(r.status_code, 201)
         self.assertIn("+300", Message.objects.get().body)
         self.assertTrue(mate.notifications.filter(item_id="logz").exists())

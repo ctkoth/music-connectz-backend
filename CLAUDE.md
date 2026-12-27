@@ -5454,3 +5454,15 @@ first guess (boto3's checksums on big files) was wrong; that change stays becaus
 - **No Android permissions in the main app.** The steps screen is BodieZ's alone.
 - **Its icon, splash and banner are the neon handshake** (`tools/make_mcz_play_assets.py`), not the older equaliser mark.
 - `tools/make_upload_key.sh` is how Corey makes the signing key, on his own. Never make it here: this session's output is a chat.
+
+## MessageZ: group chats, files, search, taking a message back (Dec 27, 2026)
+
+`chatz.py` and `msgparts.py` (their docstrings have every rule and what it traded), `messages_view.py`, migration 0350, `test_chatz.py`.
+
+- **`messages_view.refusal(me, other)` is the one answer to "may I write to this member"**, and `is_cold` the one to "does it cost". Anything that makes a `Message` asks both. LogZ's door asked neither until now.
+- **A group is asked, never added**, one age group with no collab exception, blocked people never read each other in it, and somebody new reads from when they joined (`from_id`).
+- Group messages are a table of their own on purpose: every reader of `Message` assumes one sender and one recipient.
+- **Files are kept as upload ids; the address is made when read.** BoardZ stored the address the request sent, so a post could show a picture from anybody's server; it makes its own now. Never store an address from a request.
+- Anything that isn't a picture, sound or video is only ever a download, by a link that runs out. Programs and web pages are refused.
+- A message taken back is emptied, unless it was reported first.
+- The chat list is read off every message. It used to be the newest 500, so an old chat fell off the list.

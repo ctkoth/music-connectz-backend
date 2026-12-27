@@ -228,6 +228,16 @@ FEATURES = [
                  "versions kept. 🐒",
         "polly": "🤝 Maybe you have Premium or StatZ and your friend doesn't? Your plan can cover you both now, and you can make a song together, "
                  "one turn each. ❄️"}},
+    {"key": "messagez_groups", "tab": "messagez", "live": _at(2027, 1, 9), "lines": {
+        "standard": "💬 New in MessageZ: group chats, voice messages, and files on any message. Search what was said, and take back "
+                    "something you sent. Free.",
+        "corey": "💬 Get the whole crew in one chat now. Voice notes, beats, pictures, whatever you're working on goes right in the "
+                 "message. Said the wrong thing? Take it back. Free. 🔥",
+        "lilith": "The people you make things with can be in one place now. MessageZ has group chats and voice messages, and you're "
+                  "always asked before you're in one. It's free. 🌙",
+        "leemy": "💬 MessageZ, updated: group chats, voice messages, files, search, delete. You join a group only if you say yes. Free. 🐒",
+        "polly": "💬 Sometimes a voice is easier than typing. You can send one in MessageZ now, and maybe start a little group with your "
+                 "friends. It's free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

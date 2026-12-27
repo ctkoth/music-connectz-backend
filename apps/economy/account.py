@@ -15,6 +15,8 @@ from .models import (
     JournalEntry,
     Post,
     BoardPost,
+    GroupMessage,
+    Message,
     SocialComment,
     membership_for,
     profile_for,
@@ -65,6 +67,9 @@ class AccountExportView(APIView):
                 "place_name", "place_lat", "place_lng", "items", "visibility",
                 "starred", "journal__name", "created_at", "trashed_at")),
             "ratings_given": list(ItemRating.objects.filter(user=u).values("item_id", "score")),
+            # What they wrote, in both kinds of chat. The other person's half is the other person's.
+            "messages_sent": list(Message.objects.filter(sender=u, deleted_at__isnull=True).values("recipient__username", "body", "items", "created_at")),
+            "group_messages_sent": list(GroupMessage.objects.filter(sender=u, deleted_at__isnull=True).values("chat__name", "body", "items", "created_at")),
             "board_posts": list(BoardPost.objects.filter(user=u, deleted_at__isnull=True).values(
                 "id", "board", "parent_id", "title", "body", "items", "poll", "created_at")),
             "comments": list(SocialComment.objects.filter(user=u).values("item_id", "body", "created_at")),

@@ -70,7 +70,7 @@ DEFAULT_TZ = "America/New_York"
 KINDS = {
     "rate": ("Someone rated your work", True),
     "comment": ("Comments on your posts", True),
-    "message": ("Direct messages", True),
+    "message": ("Messages and group chats", True),
     "board_reply": ("Replies to you on BoardZ, and threads you follow", True),
     "pay": ("Money in or out", True),
     "partnerz": ("PartnerZ and collabs", True),
@@ -135,7 +135,11 @@ def url_for(n):
     item = n.item_id or ""
     if item.startswith("post:"):
         return f"/p/{item.split(':', 1)[1]}"
-    if n.kind == "message" or item.startswith("dm:"):
+    if item.startswith("chat:"):
+        return f"/message?chat={item[5:]}"
+    if item.startswith("dm:"):
+        return f"/message?with={item[3:]}"
+    if n.kind == "message":
         return "/message"
     if item.startswith("habit:"):
         return "/journal"
