@@ -144,6 +144,7 @@ def public_profile_dict(p, request=None):
             "key": persona.get("key", ""),
             "name": persona.get("name", ""),
             "skills": skills,
+            **({"genres": persona["genres"]} if persona.get("genres") else {}),
             **({"roles": persona["roles"]} if persona.get("roles") else {}),
         })
     # Redacted for the anonymous audience: a member who moved bio or links to

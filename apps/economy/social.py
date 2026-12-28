@@ -1738,9 +1738,10 @@ VYBEZ_MINOR_REASON = ("VybeZ is for finding someone, and that part of Music Conn
 
 
 def member_genres(p):
-    """Every genre a member has declared, lower-cased: the profile's own list plus each persona skill's."""
+    """Every genre a member has declared, lower-cased: the profile's own list, each persona's and each persona skill's."""
     out = {str(g).strip().lower() for g in (p.genres or []) if isinstance(g, str)}
     for persona in personas_of(p):
+        out |= {g.strip().lower() for g in persona.get("genres") or []}
         for sk in persona.get("skills") or []:
             if isinstance(sk, dict):
                 out |= {str(g).strip().lower() for g in (sk.get("genres") or []) if isinstance(g, str)}
