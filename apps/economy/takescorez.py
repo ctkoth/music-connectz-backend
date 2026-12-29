@@ -171,9 +171,9 @@ def read_of(payload):
         out["part"] = {"label": str(payload["part"]["label"])[:200],
                        "labels": [str(x)[:60] for x in (payload["part"].get("labels") or [])][:6],
                        "from": payload["part"].get("from"), "to": payload["part"].get("to")}
-        out["parts"] = [{"label": str(x.get("label", ""))[:40], "score": x.get("score"),
-                         "mine": x.get("mine") is True}
-                        for x in (payload.get("parts") or []) if isinstance(x, dict)][:8]
+    if isinstance(payload.get("parts"), list):
+        from .coachsections import kept
+        out["parts"] = kept(payload["parts"])
     if isinstance(payload.get("song_score"), (int, float)):
         out["song_score"] = payload["song_score"]
     if isinstance(payload.get("score_notes"), dict) and payload["score_notes"]:

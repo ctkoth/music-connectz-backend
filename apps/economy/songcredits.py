@@ -66,7 +66,7 @@ def _row(take, p, by):
     from .instruments import profile_for_app
     from .songparts import _icons
     emoji, icon = _icons().get(p["app_key"], ("🎵", ""))
-    return {"app": p["app_key"], "label": profile_for_app(p["app_key"])["label"], "emoji": emoji, "icon": icon,
+    return {"app": p["app_key"], "label": p.get("instrument") or profile_for_app(p["app_key"])["label"], "emoji": emoji, "icon": icon,
             "job": p["job"].rstrip("0123456789 "),      # "Rapper 2" only means something beside Rapper 1
             "exact": p["exact"], "strength": p["strength"], "genre": take.genre, "by": by, "at": take.created_at.isoformat()}
 

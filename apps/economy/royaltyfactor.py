@@ -53,11 +53,15 @@ COACH_WINDOW = 10              # the most recent takes it reads
 COACH_SKILLS = {
     "singz": ("sing", "vocal"),
     "rapz": ("rap", "mc", "emcee"),
+    "bassz": ("bass",),           # before GuitarZ: a bass guitar is a bass
     "guitarz": ("guitar",),
-    "bassz": ("bass",),
     "keyz": ("key", "piano", "synth"),
     "drumz": ("drum", "percussion"),
     "violinz": ("violin", "fiddle", "strings"),
+    "saxz": ("sax",),
+    "trumpetz": ("trumpet",),
+    "flutez": ("flute",),
+    "clarinetz": ("clarinet",),
     "producez": ("produc", "beat"),
 }
 

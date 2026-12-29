@@ -55,6 +55,7 @@ def public_post_dict(p, viewer=None):
     the stranger's locked card.
     """
     from .crosspost import take_state_for
+    from .postparts import summaries as part_summaries
     from .postz import media_slots
 
     # One query, on a single post, to answer the question a shared link asks
@@ -79,6 +80,7 @@ def public_post_dict(p, viewer=None):
         "media_type": p.media_type,
         "media_url": p.media_url,
         "skills_used": p.skills_used or [],
+        "parts": part_summaries([p]).get(p.id, []),
         "is_album": p.is_album,
         "items": p.items or [],
         # The whole stored read ONLY when `coach` says it is shown — see

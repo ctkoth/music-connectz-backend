@@ -27,7 +27,7 @@ from rest_framework.views import APIView
 
 from datetime import timedelta
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from .models import (
@@ -35,6 +35,7 @@ from .models import (
     OverallRating,
     POST_RATE_UNLOCK_SEC,
     Post,
+    PostPart,
     RATING_KINDS,
     RATING_NOTE,
     RATING_REWARD_DAILY_CAP,
@@ -93,22 +94,28 @@ def _work_behind(user, names, viewer):
     Two queries whatever the number of skills. Work is only ever a post `viewer` may open;
     `Post.objects` leaves anonymous posts out, so this never names who wrote one.
     """
-    rows = list(SkillRating.objects.filter(subject=user, skill__in=names, item_id__startswith="post:")
+    rows = list(SkillRating.objects.filter(Q(item_id__startswith="post:") | Q(item_id__startswith="part:"), subject=user, skill__in=names)
                 .order_by("-created_at").values_list("skill", "item_id", "score", "rater__username")[:WORK_SCAN])
-    by_pair, raters_of = {}, {}         # (skill, post id) -> scores; skill -> [(post id, rater, score)]
+    parts = {p.id: p for p in PostPart.objects.filter(pk__in={int(i[5:]) for _, i, _, _ in rows if i[:5] == "part:" and i[5:].isdigit()})
+             } if any(i[:5] == "part:" for _, i, _, _ in rows) else {}
+    by_pair, raters_of = {}, {}         # (skill, post id, part id or None) -> scores; skill -> [(post id, rater, score)]
     for skill, item_id, score, rater in rows:
-        pid = item_id.split(":", 1)[1]
-        if pid.isdigit():
-            raters_of.setdefault(skill, []).append((int(pid), rater, score))
-            by_pair.setdefault((skill, int(pid)), []).append(score)
-    posts = {p.id: p for p in Post.objects.filter(pk__in={pid for _, pid in by_pair})}
+        kind, _, ref = item_id.partition(":")
+        part = parts.get(int(ref)) if kind == "part" and ref.isdigit() else None
+        pid = part.post_id if part else int(ref) if kind == "post" and ref.isdigit() else None
+        if pid is not None:
+            raters_of.setdefault(skill, []).append((pid, rater, score))
+            by_pair.setdefault((skill, pid, part.id if part else None), []).append(score)
+    posts = {p.id: p for p in Post.objects.filter(pk__in={pid for _, pid, _ in by_pair})}
     work = {}
-    for (skill, pid), scores in by_pair.items():           # newest first, as read
+    for (skill, pid, part_id), scores in by_pair.items():           # newest first, as read
         p = posts.get(pid)
         if p is None or not can_view_post(p, viewer):      # a deleted or unopenable post is no link
             continue
         work.setdefault(skill, []).append({
-            "id": p.id, "title": p.title, "url": f"/p/{p.id}", "item_key": f"post:{p.id}",
+            "id": p.id, "url": f"/p/{p.id}",
+            "title": f"{p.title} · {parts[part_id].name}" if part_id else p.title,
+            "item_key": f"part:{part_id}" if part_id else f"post:{p.id}",
             "rating": _median(scores), "count": len(scores),
         })
     for pieces in work.values():

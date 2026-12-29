@@ -1085,11 +1085,15 @@ class SocialView(APIView):
         return Response(self._payload(item, request))
 
     def _rate_skills(self, item, rater, score):
-        """A post rating is also a rating of every skill that made the post.
+        """A post rating is also a rating of every skill that made the post, and a part's of the skills used on it.
 
-        Only posts: `battle:…`, `playlist:…` and `collab:…` items are rated as
+        `battle:…`, `playlist:…` and `collab:…` items are rated as
         themselves and have no skill behind them to credit.
         """
+        if item.startswith("part:"):
+            from .models import PostPart, apply_part_rating
+            part = PostPart.objects.filter(pk=item[5:]).first() if item[5:].isdigit() else None
+            return apply_part_rating(rater, part, score) if part else []
         if not item.startswith("post:"):
             return []
         try:
@@ -1098,8 +1102,26 @@ class SocialView(APIView):
             return []
         return apply_post_rating(rater, post, score)
 
+    def _unrate_skills(self, item, rater):
+        """A rating taken back comes off the skills too. Taking back a part's lets the same member's whole-track one count again."""
+        from .models import PostPart, SkillRating
+        if not item.startswith(("post:", "part:")):
+            return
+        SkillRating.objects.filter(rater=rater, item_id=item).delete()
+        part = PostPart.objects.filter(pk=item[5:]).first() if item.startswith("part:") and item[5:].isdigit() else None
+        whole = ItemRating.objects.filter(user=rater, item_id=f"post:{part.post_id}").first() if part else None
+        if whole:
+            self._rate_skills(whole.item_id, rater, whole.score)
+
     def _notify_target(self, item, kind, text, actor):
-        """If the item is a post, tell its author about the interaction."""
+        """If the item is a post, tell its author about the interaction. A part tells the people who made it."""
+        if item.startswith("part:") and item[5:].isdigit():
+            from .models import PostPart
+            part = PostPart.objects.filter(pk=item[5:]).first()
+            for u in User.objects.filter(username__in=part.credits or []) if part else []:
+                if u.id != actor.id:
+                    notify(u, kind, text.replace("your post", f"your part, {part.name},"), actor=actor, item_id=f"post:{part.post_id}")
+            return
         spec, exists, owner = item_kind(item)
         if spec:
             if exists and owner is not None and owner.id != actor.id:
@@ -1290,6 +1312,7 @@ class SocialView(APIView):
             reason = " ".join(str((request.data or {}).get("reason", "") or "").split())[:200]
             if score == 0:
                 ItemRating.objects.filter(user=request.user, item_id=item).delete()
+                self._unrate_skills(item, request.user)
             elif 1 <= score <= 10:
                 blocked = post_interaction_block(item, request.user, "rate")
                 if blocked:

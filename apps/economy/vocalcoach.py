@@ -325,7 +325,6 @@ def _clamp(v, lo=1, hi=10):
 # with its number so nobody's verse is hidden inside an average.
 PART_CHOICES = ("Verse 1", "Verse 2", "Verse 3", "Verse 4", "Hook / chorus", "Bridge", "Intro", "Outro")
 PART_MAX_CHARS = 60
-PARTS_MAX = 8
 PART_NOTE = ("Pick every verse or chorus you are on and the coach scores those as your take: your score, fixes "
              "and drill are about them alone, and each one gets its own grade. The song keeps its own score. "
              "Another performer scores their own parts from their own account.")
@@ -389,36 +388,7 @@ def part_block(part):
         "taken together. Other performers' parts are not the member's: do not credit or blame the member for them.\n"
         "\"song_score\" stays about the whole song.\n"
         "If you cannot find any of those parts in the recording, say so in \"verdict\" and return \"score\": null "
-        "rather than scoring a different part.\n"
-        "Also return \"parts\": the song's sections in the order they are heard, at most "
-        f"{PARTS_MAX}, each {{\"label\": \"Verse 1\", \"from\": seconds, \"to\": seconds, "
-        "\"score\": 1-10 for how that section is performed, \"mine\": true only for a part the member named}}. "
-        "Give every part the member named its own row and its own score when you heard it. "
-        "Score a section only if you heard it; never invent one.")
-
-
-def clean_parts(raw):
-    """The sections the model listed, whitelisted. A row with no label or no score is
-    dropped: a section with no number is not a rating, and one with no name is nobody's."""
-    out = []
-    for row in raw if isinstance(raw, list) else []:
-        if not isinstance(row, dict):
-            continue
-        label = str(row.get("label") or "").strip()[:40]
-        score = _clamp(row.get("score"))
-        if not label or score is None:
-            continue
-
-        def secs(v):
-            try:
-                return max(0, int(float(v)))
-            except (TypeError, ValueError):
-                return None
-        out.append({"label": label, "score": score, "from": secs(row.get("from")),
-                    "to": secs(row.get("to")), "mine": row.get("mine") is True})
-        if len(out) >= PARTS_MAX:
-            break
-    return out
+        "rather than scoring a different part.")
 
 
 SCORE_RULE = ("Overall leans on your strongest parts — your best dimensions count "
@@ -639,7 +609,7 @@ def listener_reasons(post, limit=5):
 def score_take(app_key, f, content_type, *, genre, target, difficulty, style=None,
                user=None, lyrics=False, mix=False, deadline=None, listeners=None,
                think=True, reference=False, extras=(), counted=(), link_part=None, my_part=None,
-               artists=()):
+               artists=(), declared=()):
     """Send one take to the model. Returns (payload, error) — exactly one is None.
 
     `link_part` is a take the model reads by ADDRESS (a public YouTube video or
@@ -711,6 +681,9 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         # Before the contract, so the JSON instruction is still the last thing read.
         prompt = f"{part_block(my_part)}\n\n{prompt}"
     if not reference:
+        # Before the contract too: the whole AND each part (coachsections.py).
+        from . import coachsections
+        prompt = f"{coachsections.ask(app_key, declared, my_part)}\n\n{prompt}"
         # HealthZ: only what the member switched on, and told to shape advice, never a score. The
         # block is placed before the voice so the JSON contract is still the last thing the model reads.
         from .healthz import coach_context
@@ -980,9 +953,8 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
             "lyrics_note": str(parsed.get("lyrics_note", ""))[:800]} if lyrics else {}),
         **({"mix_note": str(parsed.get("mix_note", ""))[:800]} if mix else {}),
         "heard": clean_heard(parsed.get("heard"), set(perf) | {"other"}),
-        # Only when the member said which part is theirs: what was scored as theirs, and
-        # every section with its own number.
-        **({"part": my_part, "parts": clean_parts(parsed.get("parts"))} if my_part else {}),
+        # Only when the member said which part is theirs. Every section's own number is `parts`, added below.
+        **({"part": my_part} if my_part else {}),
         "strengths": listy(parsed.get("strengths")),
         "fixes": listy(parsed.get("fixes")),
         "next_drill": str(parsed.get("next_drill", ""))[:300],
@@ -1021,6 +993,11 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         from . import songmarket
         if plan := songmarket.clean(parsed.get("marketing")):
             result["marketing"] = plan
+    if not reference:
+        rows = coachsections.clean(parsed.get("parts"), app_key, declared=declared, my_part=my_part,
+                                   lineup=result.get("lineup"), me=getattr(user, "username", "") or "")
+        if rows or my_part:
+            result["parts"] = rows
     return result, None
 
 
@@ -1587,6 +1564,8 @@ class SingZCoachView(APIView):
             target = (_decl.goal_range or _decl.confirmed_range) if _decl else None
         if reference:
             return self._reference(request, f, content_type, genre, link=link)
+        from . import coachsections
+        declared = coachsections.declared_for(post)
         try:
             if stored is not None:
                 # Opened here rather than in the lookup, so a take refused on
@@ -1610,7 +1589,9 @@ class SingZCoachView(APIView):
                 my_part=(None if whole_song else
                          clean_part(data.get("my_part"), data.get("part_from"), data.get("part_to"))),
                 link_part=(link or {}).get("part"),
-                artists=songparts.clean_artists(data.get("artists")) if whole_song else (),
+                artists=((songparts.clean_artists(data.get("artists")) or coachsections.artists_from(declared))
+                         if whole_song else ()),
+                declared=declared,
             )
         except Exception:
             # Almost always a recording that is no longer in storage. Say that,

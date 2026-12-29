@@ -33,11 +33,12 @@ from .ratez import rating_reward
 MAX_PARTS = 12
 NAME_MAX = 60
 MAX_SECONDS = 60 * 60 * 3
+SKILLS_PER_PART = 5
 PART_MIN_RATERS = 3        # a part needs 3 raters (Corey), where the whole track still needs royaltyfactor.MIN_RATERS (5)
 
 NOTE = ("Each part is rated by people outside the credits, and each part's share of the royalty moves by its own rating: "
         f"(median - {rf.PIVOT}) x {int(rf.STEP * 100)}%, once {PART_MIN_RATERS} raters have rated it. The AI coach counts as "
-        f"{rf.COACH_VOTES} raters when a credited member who has let it count scored their take of this track, so the coach alone "
+        f"{rf.COACH_VOTES} raters when a credited member who has let it count had it score this track, so the coach alone "
         "is enough. Once a part has its own rating that is the one that pays, even when the whole track is rated higher. A "
         "part with too few raters follows the whole track's rating. The people credited on a part split its share equally.")
 
@@ -58,13 +59,29 @@ def parts_of(post):
     return list(PostPart.objects.filter(post=post).order_by("position"))
 
 
+def skill_choices(post, names):
+    """{username: [their declared skills]}, the ones the post already names first. Somebody who hides their personas offers none
+    unless it is the author's own part."""
+    from .gates import _members_can_see
+    from .models import profile_for
+    from .postz import declared_skill_names
+    out = {}
+    for u in get_user_model().objects.filter(username__in=names):
+        ok = declared_skill_names(u) if u.id == post.author_id or _members_can_see(profile_for(u), "personas") else ()
+        used = [s for s in (post.skills_used or []) if s in ok]
+        out[u.username] = used + sorted(s for s in ok if s not in used)
+    return out
+
+
 def clean_parts(post, raw):
-    """(rows, error). Rows are {name, start_s, end_s, credits}; credits only from the track's own credited people."""
+    """(rows, error). Rows are {name, start_s, end_s, credits, skills}; credits only from the track's own credited people, and
+    skills only ones that person has on their profile."""
     if not isinstance(raw, list) or not raw:
         return None, "Send at least one part."
     if len(raw) > MAX_PARTS:
         return None, f"A track can have up to {MAX_PARTS} parts."
     allowed = credited_names(post)
+    choices = skill_choices(post, allowed)
     rows = []
     for r in raw:
         if not isinstance(r, dict):
@@ -89,7 +106,17 @@ def clean_parts(post, raw):
                 credits.append(u)
             elif u and u not in allowed:
                 return None, f"@{u} isn't credited on this track, so they can't be credited on a part."
-        rows.append({"name": name, "start_s": start, "end_s": end, "credits": credits or [post.author.username]})
+        credits = credits or [post.author.username]
+        given = r.get("skills") if isinstance(r.get("skills"), dict) else {}
+        skills = {}
+        for u in credits:
+            picked = list(dict.fromkeys(str(s).strip()[:60] for s in (given.get(u) if isinstance(given.get(u), list) else []) if str(s).strip()))
+            missing = [s for s in picked if s not in choices.get(u, ())]
+            if missing:
+                return None, f"{missing[0]} isn't one of @{u}'s skills, so it can't be credited on '{name}'. They add it in PersonaZ."
+            if picked:
+                skills[u] = picked[:SKILLS_PER_PART]
+        rows.append({"name": name, "start_s": start, "end_s": end, "credits": credits, "skills": skills})
     return rows, None
 
 
@@ -110,20 +137,45 @@ def coach_reading(post, part):
 
     Only from a credited member who let the coach count (`Profile.coach_counts_for_skillz`, the same consent skill ratings use,
     because it can lower a rating as well as raise one), and only from the coach's read of THIS track (`TakeScore.ref`), the
-    member's latest. It is the coach's score for the whole take, not for the part alone, and the screen says so. It counts as
+    member's latest. The coach scores each part beside the whole (`coachsections`), so it is that member's own score on this
+    part; a take from before it did falls back to the whole take, and `whole_take` says so. It counts as
     `COACH_VOTES` raters, so a credited member's coach reading alone can satisfy `PART_MIN_RATERS`."""
+    from .coachsections import score_for
     from .models import TakeScore
     names = part.credits or [post.author.username]
-    overalls = []
+    scores, whole = [], False
     for u in get_user_model().objects.filter(username__in=names):
         if not rf.opted_in(u):
             continue
-        t = TakeScore.objects.filter(user=u, ref=f"post:{post.id}", overall__isnull=False).order_by("-created_at").first()
-        if t:
-            overalls.append(t.overall)
-    if not overalls:
+        takes = list(TakeScore.objects.filter(user=u, ref=f"post:{post.id}", overall__isnull=False).order_by("-created_at")[:10])
+        own = next((v for t in takes if (v := score_for(t, part, u.username)) is not None), None)
+        if own is None and takes:
+            own, whole = takes[0].overall, True
+        if own is not None:
+            scores.append(own)
+    if not scores:
         return None
-    return {"median": rf._median(overalls), "takes": len(overalls), "votes": rf.COACH_VOTES}
+    return {"median": round(rf._median(scores), 1), "takes": len(scores), "votes": rf.COACH_VOTES, "whole_take": whole}
+
+
+def summaries(posts):
+    """{post id: [part]} for a page of posts: who made each part, what they used, its own rating. Two queries, or one when no
+    post has parts."""
+    by_post, names = {}, {p.id: credited_names(p) for p in posts}
+    parts = list(PostPart.objects.filter(post_id__in=list(names)).order_by("post_id", "position"))
+    scores = {}
+    if parts:
+        for item, score, who in (ItemRating.objects.filter(item_id__in=[item_of(p) for p in parts])
+                                 .values_list("item_id", "score", "user__username")):
+            scores.setdefault(item, []).append((score, who))
+    anonymous = {p.id for p in posts if p.anonymous}
+    for p in parts:
+        hide = p.post_id in anonymous
+        got = [s for s, who in scores.get(item_of(p), []) if who not in names[p.post_id]]
+        by_post.setdefault(p.post_id, []).append({
+            "id": p.id, "name": p.name, "start_s": p.start_s, "end_s": p.end_s, "credits": [] if hide else p.credits or [],
+            "skills": {} if hide else p.skills or {}, "median": rf._median(got), "raters": len(got)})
+    return by_post
 
 
 def part_rating(post, part, credited=None):
@@ -180,7 +232,7 @@ def part_shares(pots, ratio=1.0):
 def part_dict(post, p, pot, viewer=None):
     median = pot["median"]
     d = {"id": p.id, "item": item_of(p), "position": p.position, "name": p.name,
-         "start_s": p.start_s, "end_s": p.end_s, "credits": p.credits or [],
+         "start_s": p.start_s, "end_s": p.end_s, "credits": p.credits or [], "skills": p.skills or {},
          "share_pct": round(pot["weight"] * 100, 1),
          "median": median, "raters": pot["raters"], "needed": PART_MIN_RATERS, "counted": pot["counted"],
          "coach": pot["coach"],
@@ -219,6 +271,7 @@ class PostPartsView(APIView):
                 "can_edit": mine, "locked": self._locked(parts),
                 "may_rate": request.user.username not in credited,
                 "credit_choices": sorted(credited) if mine else [],
+                "skill_choices": skill_choices(post, credited) if mine else {},
                 "note": NOTE, "max_parts": MAX_PARTS, "rating_reward": rating_reward(request.user)}
 
     @staticmethod

@@ -53,7 +53,7 @@ def skills_for_take(user, app_key, source="", ref=""):
     from .royaltyfactor import coach_skill_key
     ok = declared_skill_names(user)
     if source == "post" and str(ref).startswith("post:") and str(ref)[5:].isdigit():
-        post = Post.everything.filter(pk=int(str(ref)[5:]), author=user).first()
+        post = Post.objects.filter(pk=int(str(ref)[5:]), author=user).first()
         used = [s for s in (post.skills_used or []) if s in ok] if post else []
         if used:
             return used[:SKILLS_MAX]

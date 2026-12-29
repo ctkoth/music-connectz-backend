@@ -5765,6 +5765,7 @@ class PostPart(models.Model):
     start_s = models.FloatField(null=True, blank=True)
     end_s = models.FloatField(null=True, blank=True)
     credits = models.JSONField(default=list, blank=True)       # usernames who made THIS part
+    skills = models.JSONField(default=dict, blank=True)        # {username: [skill, ...]}: what each of them used on it
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -5980,8 +5981,11 @@ def apply_post_rating(rater, post, score):
     number meaningless, and the post rating already refuses it elsewhere.
     """
     out = []
+    # A part this rater scored already says what they think of that person's skill here, and says it better.
+    said = set(SkillRating.objects.filter(rater=rater, item_id__in=[f"part:{i}" for i in post.parts.values_list("id", flat=True)])
+               .values_list("subject_id", "skill"))
     for user, skill in skills_for_post(post):
-        if user.id == rater.id:
+        if user.id == rater.id or (user.id, skill) in said:
             continue
         SkillRating.objects.update_or_create(
             rater=rater, subject=user, skill=skill, item_id=f"post:{post.id}",
@@ -5990,6 +5994,23 @@ def apply_post_rating(rater, post, score):
         out.append({"username": user.username, "skill": skill,
                     "rating": skill_rating_median(user, skill)})
     return out
+
+
+def apply_part_rating(rater, part, score):
+    """Land one part's rating on the skills its own people used on it. The track's overall is a separate number.
+
+    One rater is one voice per skill per track, so their part score takes the place of the score the same skill got from
+    their rating of the whole. Somebody who only rated the whole still counts for it."""
+    from django.contrib.auth import get_user_model
+    users = {u.username: u for u in get_user_model().objects.filter(username__in=list(part.skills or {}))}
+    for name, skills in (part.skills or {}).items():
+        user = users.get(name)
+        if user is None or user.id == rater.id:
+            continue
+        for skill in skills:
+            SkillRating.objects.update_or_create(rater=rater, subject=user, skill=skill, item_id=f"part:{part.id}",
+                                                 defaults={"score": score})
+            SkillRating.objects.filter(rater=rater, subject=user, skill=skill, item_id=f"post:{part.post_id}").delete()
 
 
 class CollabFile(models.Model):

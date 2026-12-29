@@ -33,7 +33,6 @@ from .models import (
     POST_RATE_UNLOCK_SEC,
     DailySubmission,
     Post,
-    PostPart,
     PostSave,
     Follow,
     blocked_user_ids,
@@ -66,6 +65,7 @@ from .models import (
     post_is_collab_eligible,
 )
 from .embedplays import play_count, plays_for
+from .postparts import summaries as part_summaries
 from .promoz import promos_for
 from .postpoll import RULES as POLL_RULES, polls_for
 from .personaz import personas_of
@@ -218,8 +218,10 @@ def _post_dict(p, request, up=0, down=0, collabs=None, price=None, take_state=_U
         # (embedplays.py) — never SoundCloud's own number. 0 = say nothing.
         "mcz_plays": play_count(p) if plays is None else plays,
         # How many named parts (Verse, Chorus...) the author split it into: each is rated and paid on its own
-        # (postparts.py). One batched count per list, one query for a single post.
-        "parts_n": PostPart.objects.filter(post=p).count() if parts is None else parts,
+        # (postparts.py). One batched read per list.
+        "parts_n": len(parts if parts is not None else (parts := part_summaries([p]).get(p.id, []))),
+        # Who made each part, the skills they used on it, and that part's own rating, apart from the track's.
+        "parts": parts,
         # A running Promote campaign on this post: what listening or commenting pays, said before the press (promoz.py).
         "promo": (promos_for([p], request.user).get(p.id) if promo is _UNSET else promo),
         # Its poll as THIS member sees it (postpoll.py), and whether they kept the post. Batched by the feed.
@@ -965,7 +967,7 @@ def _feed_rows(posts, request, reactions, ratings):
     joins = dict(PostJoin.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
     bought = _bought_ids(request, ids)
     plays = plays_for(posts)
-    parts = dict(PostPart.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
+    parts = part_summaries(posts)
     marks = marks_for_posts(posts)
     promo = promos_for(posts, request.user)
     polls = polls_for(posts, request.user)
@@ -975,7 +977,7 @@ def _feed_rows(posts, request, reactions, ratings):
                        take_state=sizes.get(p.id), shares=shares.get(p.id, 0),
                        joins=joins.get(p.id, 0) if p.visibility == "restricted" else 0,
                        rating=ratings.get(f"post:{p.id}"), bought=p.id in bought,
-                       plays=plays.get(p.id, 0), parts=parts.get(p.id, 0), poll=polls.get(p.id), saved=p.id in saved)
+                       plays=plays.get(p.id, 0), parts=parts.get(p.id, []), poll=polls.get(p.id), saved=p.id in saved)
             for p in posts]
 
 
@@ -1627,7 +1629,7 @@ class DiscoveryFeedView(APIView):
         ratings = item_rating_medians([f"post:{i}" for i in ids])
         bought = _bought_ids(request, ids)
         plays = plays_for(recommendations)
-        parts_n = dict(PostPart.objects.filter(post_id__in=ids).values_list("post_id").annotate(n=Count("id")))
+        parts_by = part_summaries(recommendations)
         marks = marks_for_posts(recommendations)
         promo = promos_for(recommendations, request.user)
 
@@ -1639,7 +1641,7 @@ class DiscoveryFeedView(APIView):
                             joins=joins.get(p.id, 0) if p.visibility == "restricted" else 0,
                             rating=ratings.get(f"post:{p.id}"),
                             bought=p.id in bought,
-                            plays=plays.get(p.id, 0), parts=parts_n.get(p.id, 0))
+                            plays=plays.get(p.id, 0), parts=parts_by.get(p.id, []))
                  for p in recommendations]
 
         return Response({
