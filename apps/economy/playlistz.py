@@ -19,6 +19,13 @@ Two rules make it a junction instead of a terminus:
 Ratings and comments are NOT reimplemented. A playlist's `item_key` is
 `playlist:<id>`, which is exactly the id space SocialView already serves, so it
 gets RateZ and a comment thread by reusing what exists.
+
+What a row plays, finding and keeping playlists and naming a pasted link are in playlistplay.py. Three rules live here:
+
+* **Members are told about a playlist once it holds `ANNOUNCE_AT` tracks**, once ever. It used to be the moment it was named,
+  so the notice opened an empty list.
+* **A cover is one of the owner's own uploads**, and its address is made here. An address from a request is never stored.
+* **A private playlist stays private from the people in it too**: no notice, and not in "My work in other sets".
 """
 from django.db import transaction
 from django.db.models import Max
@@ -28,20 +35,23 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .catalog import over_char_limit
+from . import playlistplay
 from .links import safe_browsing_check
 from django.contrib.auth import get_user_model
 
+from .postz import media_slots
 from .models import (
     PLAYLIST_MAX_ITEMS,
     LinkCounter,
     Playlist,
     PlaylistCollaborator,
     PlaylistItem,
+    PlaylistSave,
     Post,
+    Upload,
     blocked_user_ids,
     can_add_to_playlist,
     can_view_post,
-    item_rating_median,
     link_provider,
     membership_for,
     notify,
@@ -50,13 +60,39 @@ from .models import (
 User = get_user_model()
 
 VISIBILITIES = {"public", "restricted", "private"}
+ANNOUNCE_AT = 3
+
+
+def _own_cover(raw, user, request):
+    """(address, problem) for a cover picked from the member's own uploads; blank takes it off."""
+    if raw in (None, "", 0, "0"):
+        return "", None
+    from .media import stable_media_url
+    up = Upload.objects.filter(pk=int(raw), user=user).first() if str(raw).isdigit() and len(str(raw)) < 12 else None
+    if up is None or not up.content_type.startswith("image/") or "svg" in up.content_type:
+        return "", "Pick a picture from your own files for the cover."
+    return stable_media_url(up, request)[:600], None
+
+
+def announce_once(pl):
+    """Tell members about a public playlist when there is something in it to hear."""
+    if pl.announced or pl.visibility != "public" or pl.items.count() < ANNOUNCE_AT:
+        return
+    if not Playlist.objects.filter(pk=pl.pk, announced=False).update(announced=True):
+        return
+    pl.announced = True
+    from .newpost_notify import announce_item
+    announce_item(pl.owner, f"@{pl.owner.username} made a playlist: {pl.title[:60]}", pl.item_key,
+                  own_text=f"Your playlist is up: {pl.title[:60]}")
 
 
 def can_view_playlist(pl, user):
     """Mirrors can_view_post, plus: a collaborator can always see the list they
-    were invited onto, even when it is private."""
+    were invited onto, even when it is private. Not across a block, either way."""
     if pl.owner_id == getattr(user, "id", None):
         return True
+    if pl.owner_id in blocked_user_ids(user):
+        return False
     if pl.visibility == "public":
         return True
     if pl.visibility == "restricted":
@@ -64,13 +100,14 @@ def can_view_playlist(pl, user):
     return can_add_to_playlist(pl, user)
 
 
-def item_dict(it, request=None):
+def item_dict(it, request=None, found=None):
     """One row, always carrying somewhere to go.
 
     A playlist that shows you a track and gives you no way to open it is a
     read-only surface, which is an unfinished one.
     """
     user = getattr(request, "user", None)
+    found = found or playlistplay.lookup([it])
     out = {
         "id": it.id,
         "position": it.position,
@@ -86,6 +123,8 @@ def item_dict(it, request=None):
         out["can_remove"] = (it.playlist.owner_id == user.id
                              or it.added_by_id == user.id
                              or bool(it.post_id and it.post and it.post.author_id == user.id))
+        # An outside link's name is ours to correct; a post's name is its author's.
+        out["can_name"] = it.kind == PlaylistItem.KIND_LINK and user.id in (it.playlist.owner_id, it.added_by_id)
     if it.kind == PlaylistItem.KIND_POST:
         post = it.post
         # A public playlist can hold a members-only post, and the row copied
@@ -102,7 +141,9 @@ def item_dict(it, request=None):
             "author": post.author.username if readable else "",
             "media_type": post.media_type if readable else "",
             "media_url": post.media_url if readable else "",
-            "rating": item_rating_median(f"post:{post.id}") if readable else None,
+            "rating": found["ratings"].get(f"post:{post.id}") if readable else None,
+            "play": playlistplay.plays_of(post, found["takes"].get(post.id)) if readable else [],
+            "image": media_slots(post)["image"] if readable else "",
             "open_in": "social:post",
             "url": f"/p/{it.post_id}" if readable and post.visibility == "public" else "",
         })
@@ -110,7 +151,8 @@ def item_dict(it, request=None):
             out["title"] = "Members-only track"
             out["artist"] = ""
     else:
-        counter = LinkCounter.objects.filter(url=it.url).first()
+        counter = found["counters"].get(it.url)
+        frame = playlistplay._frame(it.url)
         out.update({
             "url": it.url,
             "provider": it.provider,
@@ -120,41 +162,54 @@ def item_dict(it, request=None):
             "clicks": counter.clicks if counter else 0,
             "safe": counter.safe if counter else True,
             "open_in": "external",
+            "play": [frame] if frame else [],
         })
     return out
 
 
-def playlist_dict(pl, request=None, with_items=True):
+def playlist_dict(pl, request=None, with_items=True, facts=None):
     user = getattr(request, "user", None)
-    items = list(pl.items.select_related("post", "post__author")) if with_items else []
-    posts = sum(1 for i in items if i.kind == PlaylistItem.KIND_POST)
+    signed_in = bool(user and getattr(user, "is_authenticated", False))
+    f = facts or playlistplay.card_facts([pl], user)[pl.id]
+    mine = signed_in and pl.owner_id == user.id
     out = {
         "id": pl.id,
         "owner": pl.owner.username,
-        "mine": bool(user and user.is_authenticated and pl.owner_id == user.id),
+        "mine": mine,
         "title": pl.title,
         "description": pl.description,
-        "cover_url": pl.cover_url,
+        "cover_url": pl.cover_url if "/api/economy/media/" in pl.cover_url else "",      # an old address from a request is never shown
+        # Up to four pictures from the tracks, for a playlist with no cover of its own.
+        "art": f["art"],
         "visibility": pl.visibility,
         # RateZ and the comment thread ride on the existing item id space.
         "item_key": pl.item_key,
-        "rating": item_rating_median(pl.item_key),
-        "count": pl.items.count() if not with_items else len(items),
-        "post_count": posts,
-        "link_count": (len(items) - posts) if with_items else None,
+        "rating": f["rating"],
+        "count": f["count"],
+        "post_count": f["posts"],
+        "link_count": f["count"] - f["posts"],
+        # How many members kept it, never who.
+        "kept": f["kept"],
+        "saved": f["saved"],
         "created_at": pl.created_at.isoformat(),
         "updated_at": pl.updated_at.isoformat(),
-        "collaborators": [c.user.username for c in
-                          pl.collaborators.select_related("user")],
+        "collaborators": f["people"],
         # The owner sequences; a collaborator contributes. Two people fighting
         # over the running order means last-save-wins on somebody's set list.
-        "can_add": can_add_to_playlist(pl, user),
-        "can_reorder": bool(user and getattr(user, "is_authenticated", False)
-                            and pl.owner_id == user.id),
+        "can_add": mine or (signed_in and user.username in f["people"]),
+        "can_reorder": mine,
     }
     if with_items:
-        out["items"] = [item_dict(i, request) for i in items]
+        items = list(pl.items.select_related("post", "post__author", "added_by", "playlist"))
+        found = playlistplay.lookup(items)
+        out["items"] = [item_dict(i, request, found) for i in items]
+        out["max_items"] = PLAYLIST_MAX_ITEMS
     return out
+
+
+def _cards(lists, request):
+    facts = playlistplay.card_facts(lists, request.user)
+    return [playlist_dict(p, request, with_items=False, facts=facts[p.id]) for p in lists]
 
 
 def _clean_visibility(raw, fallback="public"):
@@ -168,22 +223,27 @@ class PlaylistsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        blocked = blocked_user_ids(request.user)
-        qs = (Playlist.objects.select_related("owner")
-              .exclude(owner_id__in=blocked)
-              .exclude(visibility="private")[:200])
-        mine = Playlist.objects.select_related("owner").filter(owner=request.user)
+        g, user = request.query_params, request.user
+        feed = g.get("feed")
+        if feed == "find":
+            sort = g.get("sort") if g.get("sort") in playlistplay.SORTS else "new"
+            offset = int(g["offset"]) if str(g.get("offset") or "").isdigit() and len(g["offset"]) < 6 else 0
+            page, nxt = playlistplay.find(user, " ".join((g.get("q") or "").split())[:80], sort, offset)
+            return Response({"playlists": _cards(page, request), "next": nxt, "sort": sort})
+        blocked = blocked_user_ids(user)
+        base = Playlist.objects.select_related("owner")
         # A private list you were invited onto is one of YOUR playlists too —
         # it would be absurd to be a collaborator on something you can't find.
-        joined = (Playlist.objects.select_related("owner")
-                  .filter(collaborators__user=request.user))
-        seen, out = set(), []
-        for pl in list(mine) + list(joined) + list(qs):
-            if pl.id in seen or not can_view_playlist(pl, request.user):
-                continue
-            seen.add(pl.id)
-            out.append(playlist_dict(pl, request, with_items=False))
-        return Response({"playlists": out})
+        mine = list(base.filter(owner=user)) + list(base.filter(collaborators__user=user).exclude(owner_id__in=blocked))
+        if feed == "saved":
+            lists = [p for p in base.filter(saves__user=user).exclude(owner_id__in=blocked).order_by("-saves__created_at")
+                     if can_view_playlist(p, user)]
+        elif feed == "mine":
+            lists = mine
+        else:
+            lists = mine + list(base.exclude(owner_id__in=blocked).exclude(visibility="private")[:200])
+        lists = list({p.id: p for p in lists}.values())
+        return Response({"playlists": _cards(lists, request)})
 
     def post(self, request):
         d = request.data or {}
@@ -199,20 +259,19 @@ class PlaylistsView(APIView):
                  "char_limit": cap},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        cover, problem = _own_cover(d.get("cover_upload_id"), request.user, request)
+        if problem:
+            return Response({"detail": problem}, status=status.HTTP_400_BAD_REQUEST)
         # ZodiacZ — the Goat arranges. The base is on the playlist existing;
         # the stretch (ten tracks) can only be true once items are added, so
         # it fires from the items endpoint rather than being guessed here.
         pl = Playlist.objects.create(
             owner=request.user, title=title[:160], description=description,
-            cover_url=str(d.get("cover_url", ""))[:600],
+            cover_url=cover,
             visibility=_clean_visibility(d.get("visibility")),
         )
         from .signbonus import try_award
         try_award(request.user, "playlist")
-        if pl.visibility == "public":
-            from .newpost_notify import announce_item
-            announce_item(request.user, f"@{request.user.username} made a playlist: {pl.title[:60]}", f"playlist:{pl.pk}",
-                          own_text=f"Your playlist is up: {pl.title[:60]}")
         return Response(playlist_dict(pl, request), status=status.HTTP_201_CREATED)
 
 
@@ -244,14 +303,17 @@ class PlaylistDetailView(APIView):
                 )
             pl.description = d["description"]
             changed.append("description")
-        if isinstance(d.get("cover_url"), str):
-            pl.cover_url = d["cover_url"][:600]
+        if "cover_upload_id" in d:
+            pl.cover_url, problem = _own_cover(d["cover_upload_id"], request.user, request)
+            if problem:
+                return Response({"detail": problem}, status=status.HTTP_400_BAD_REQUEST)
             changed.append("cover_url")
         if d.get("visibility"):
             pl.visibility = _clean_visibility(d["visibility"], pl.visibility)
             changed.append("visibility")
         if changed:
             pl.save(update_fields=changed + ["updated_at"])
+            announce_once(pl)
         return Response(playlist_dict(pl, request))
 
     def delete(self, request, pk):
@@ -260,6 +322,59 @@ class PlaylistDetailView(APIView):
             return Response({"detail": "playlist not found"}, status=status.HTTP_404_NOT_FOUND)
         pl.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _twice(name):
+    return Response({"detail": f"“{name}” is already in this playlist.", "duplicate": True}, status=status.HTTP_409_CONFLICT)
+
+
+class PlaylistSaveView(APIView):
+    """POST {saved: bool} — keep somebody's playlist to come back to. Free, private to you, tells nobody."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        want = (request.data or {}).get("saved")
+        if not isinstance(want, bool):
+            return Response({"detail": "Say saved: true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        if not want:
+            PlaylistSave.objects.filter(user=request.user, playlist_id=pk).delete()
+        else:
+            pl = Playlist.objects.select_related("owner").filter(pk=pk).first()
+            if not pl or not can_view_playlist(pl, request.user):
+                return Response({"detail": "playlist not found"}, status=status.HTTP_404_NOT_FOUND)
+            if pl.owner_id == request.user.id:
+                return Response({"detail": "This one is already yours."}, status=status.HTTP_400_BAD_REQUEST)
+            PlaylistSave.objects.get_or_create(user=request.user, playlist=pl)
+        return Response({"id": pk, "saved": want, "kept": PlaylistSave.objects.filter(playlist_id=pk).count()})
+
+
+class PlaylistCopyView(APIView):
+    """POST — your own private copy, to change as you like. The original isn't touched and nobody is told.
+
+    A track its author keeps out of other people's playlists, or that you can't open, is left out and counted."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        pl = Playlist.objects.select_related("owner").filter(pk=pk).first()
+        if not pl or not can_view_playlist(pl, request.user):
+            return Response({"detail": "playlist not found"}, status=status.HTTP_404_NOT_FOUND)
+        me, rows, left = request.user, [], 0
+        for i in pl.items.select_related("post"):
+            if i.kind == PlaylistItem.KIND_POST and not (
+                    i.post and can_view_post(i.post, me) and (i.post.author_id == me.id or i.post.allow_in_playlists)):
+                left += 1
+                continue
+            rows.append(i)
+        with transaction.atomic():
+            new = Playlist.objects.create(owner=me, title=pl.title, visibility="private")
+            PlaylistItem.objects.bulk_create([PlaylistItem(
+                playlist=new, position=n, kind=i.kind, post=i.post, url=i.url, provider=i.provider, title=i.title,
+                artist=i.artist, added_by=me) for n, i in enumerate(rows, 1)])
+            LinkCounter.objects.bulk_create([LinkCounter(owner=me, url=u) for u in {i.url for i in rows if i.url}],
+                                            ignore_conflicts=True)
+        return Response({**playlist_dict(new, request), "left_out": left}, status=status.HTTP_201_CREATED)
 
 
 class PlaylistItemsView(APIView):
@@ -274,24 +389,33 @@ class PlaylistItemsView(APIView):
         if not can_add_to_playlist(pl, request.user):
             return Response({"detail": "You're not a collaborator on this playlist."},
                             status=status.HTTP_403_FORBIDDEN)
+        d = request.data or {}
         if pl.items.count() >= PLAYLIST_MAX_ITEMS:
             return Response({"detail": f"A playlist holds {PLAYLIST_MAX_ITEMS} tracks. Start another one.",
                              "max_items": PLAYLIST_MAX_ITEMS},
                             status=status.HTTP_400_BAD_REQUEST)
 
-        d = request.data or {}
         kind = str(d.get("kind", "")).lower()
         if kind not in (PlaylistItem.KIND_POST, PlaylistItem.KIND_LINK):
             # Infer rather than refuse: a client that sent one of the two
             # obvious fields has already said which it meant.
             kind = PlaylistItem.KIND_POST if d.get("post_id") else PlaylistItem.KIND_LINK
 
+        again = d.get("again") is True
+        post_id = d.get("post_id")
+        if kind == PlaylistItem.KIND_LINK:
+            # One of our own /p/ addresses is a post: it plays here, pays its author, and answers to their switch.
+            ours = playlistplay.our_post_id(str(d.get("url", "")).strip())
+            if ours:
+                kind, post_id = PlaylistItem.KIND_POST, ours
+
         nxt = (pl.items.aggregate(m=Max("position"))["m"] or 0) + 1
         title = str(d.get("title", "") or "")[:200]
         artist = str(d.get("artist", "") or "")[:160]
 
         if kind == PlaylistItem.KIND_POST:
-            post = Post.objects.select_related("author").filter(pk=d.get("post_id") or 0).first()
+            post = Post.objects.select_related("author").filter(
+                pk=int(post_id) if str(post_id).isdigit() and len(str(post_id)) < 12 else 0).first()
             if not post:
                 return Response({"detail": "That post doesn't exist."},
                                 status=status.HTTP_400_BAD_REQUEST)
@@ -304,6 +428,8 @@ class PlaylistItemsView(APIView):
                     {"detail": f"@{post.author.username} has this track switched off for other people's playlists."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+            if not again and pl.items.filter(post=post).exists():
+                return _twice(post.title)
             item = PlaylistItem.objects.create(
                 playlist=pl, position=nxt, kind=kind, post=post, added_by=request.user,
                 title=title or post.title, artist=artist or post.author.username,
@@ -313,6 +439,8 @@ class PlaylistItemsView(APIView):
             if not url.startswith(("http://", "https://")):
                 return Response({"detail": "Paste a full link, starting with https://"},
                                 status=status.HTTP_400_BAD_REQUEST)
+            if not again and pl.items.filter(url=url).exists():
+                return _twice(title or url[:60])
             # Best-effort scan, same as ProfileZ links. A key-less deploy treats
             # links as unscanned rather than claiming they were checked.
             safe, threat = safe_browsing_check(url)
@@ -320,6 +448,9 @@ class PlaylistItemsView(APIView):
                 return Response({"detail": f"That link is flagged ({threat}) — it can't be added.",
                                  "threat": threat},
                                 status=status.HTTP_400_BAD_REQUEST)
+            if not title:
+                title, named = playlistplay.name_for(url)
+                artist = artist or named
             LinkCounter.objects.get_or_create(
                 owner=request.user, url=url,
                 defaults={"safe": safe, "scanned": bool(threat) or safe, "threat": threat},
@@ -330,6 +461,7 @@ class PlaylistItemsView(APIView):
             )
 
         pl.save(update_fields=["updated_at"])
+        announce_once(pl)
         # ZodiacZ — the Goat's stretch. The owner's own set, ten deep. Counted
         # here because it is the only place the number can be true.
         if pl.owner_id == request.user.id and pl.items.count() >= 10:
@@ -342,7 +474,7 @@ class PlaylistItemsView(APIView):
         # Being picked up for someone else's set is reach. It is also how an
         # author learns the remove lever exists, which is the whole reason
         # opt-out works without an approval queue nobody would ever drain.
-        if item.post_id and item.post.author_id != request.user.id:
+        if item.post_id and item.post.author_id != request.user.id and pl.visibility != "private":
             notify(item.post.author, "system",
                    f"@{request.user.username} added '{item.post.title}' to the playlist '{pl.title}' 🎵",
                    actor=request.user, item_id=pl.item_key)
@@ -352,6 +484,20 @@ class PlaylistItemsView(APIView):
 
 class PlaylistItemDetailView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk, item_pk):
+        """{title?, artist?} for an outside link: a provider that wouldn't say its name, or a better one."""
+        item = (PlaylistItem.objects.select_related("playlist", "playlist__owner", "added_by")
+                .filter(pk=item_pk, playlist_id=pk, kind=PlaylistItem.KIND_LINK).first())
+        if (not item or not can_view_playlist(item.playlist, request.user)
+                or request.user.id not in (item.playlist.owner_id, item.added_by_id)):
+            return Response({"detail": "track not found"}, status=status.HTTP_404_NOT_FOUND)
+        d = request.data or {}
+        for key, cap in (("title", 200), ("artist", 160)):
+            if isinstance(d.get(key), str):
+                setattr(item, key, " ".join(d[key].split())[:cap])
+        item.save(update_fields=["title", "artist"])
+        return Response({"item": item_dict(item, request)})
 
     def delete(self, request, pk, item_pk):
         pl = Playlist.objects.select_related("owner").filter(pk=pk).first()
@@ -395,20 +541,21 @@ class PlaylistReorderView(APIView):
                 continue
         owned = {i.id: i for i in pl.items.all()}
         with transaction.atomic():
-            pos = 0
+            pos, moved = 0, []
             for item_id in ids:
                 item = owned.pop(item_id, None)
                 if item is None:
                     continue
                 pos += 1
                 item.position = pos
-                item.save(update_fields=["position"])
+                moved.append(item)
             # Anything the client didn't mention keeps its relative order at the
             # end, so a partial order can never drop a track off the list.
             for item in sorted(owned.values(), key=lambda i: (i.position, i.id)):
                 pos += 1
                 item.position = pos
-                item.save(update_fields=["position"])
+                moved.append(item)
+            PlaylistItem.objects.bulk_update(moved, ["position"])
         pl.save(update_fields=["updated_at"])
         return Response(playlist_dict(pl, request))
 
@@ -519,6 +666,7 @@ class PostPlaylistAppearancesView(APIView):
             return Response({"detail": "post not found"}, status=status.HTTP_404_NOT_FOUND)
         rows = (PlaylistItem.objects
                 .filter(post=post)
+                .exclude(playlist__visibility="private")
                 .select_related("playlist", "playlist__owner", "added_by"))
         out = []
         for it in rows:
@@ -557,6 +705,7 @@ class MyAppearancesView(APIView):
         rows = (PlaylistItem.objects
                 .filter(post__author=request.user)
                 .exclude(playlist__owner=request.user)
+                .exclude(playlist__visibility="private")
                 .select_related("playlist", "playlist__owner", "post", "added_by")
                 .order_by("-added_at")[:200])
         out = []

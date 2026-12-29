@@ -157,7 +157,7 @@ from .panez import PaneZView
 from .intelligence_royalty import IntelligenceTargetsView, IntelligenceUseDetailView, IntelligenceUsesView
 from .keyconnectz import (KeyboardView, KeySpeakView, KeyTranscribeView,
                           KeyTranslateView)
-from .playlistz import (PlaylistCollaboratorsView, PlaylistDetailView,
+from .playlistz import (PlaylistCollaboratorsView, PlaylistCopyView, PlaylistDetailView, PlaylistSaveView,
                         PlaylistItemDetailView, PlaylistItemsView,
                         PlaylistReorderView, PlaylistsView,
                         MyAppearancesView, PostPlaylistAppearancesView)
@@ -803,6 +803,8 @@ urlpatterns = [
     path("playlistz/", PlaylistsView.as_view(), name="economy-playlistz"),
     path("playlistz/appearances/", MyAppearancesView.as_view(), name="economy-playlist-appearances"),
     path("playlistz/<int:pk>/", PlaylistDetailView.as_view(), name="economy-playlist"),
+    path("playlistz/<int:pk>/save/", PlaylistSaveView.as_view(), name="economy-playlist-save"),
+    path("playlistz/<int:pk>/copy/", PlaylistCopyView.as_view(), name="economy-playlist-copy"),
     path("playlistz/<int:pk>/items/", PlaylistItemsView.as_view(), name="economy-playlist-items"),
     path("playlistz/<int:pk>/items/<int:item_pk>/", PlaylistItemDetailView.as_view(), name="economy-playlist-item"),
     path("playlistz/<int:pk>/reorder/", PlaylistReorderView.as_view(), name="economy-playlist-reorder"),

@@ -5482,3 +5482,16 @@ first guess (boto3's checksums on big files) was wrong; that change stays becaus
 - **`create_post` never cuts the words**: it cut every post at 4,000 characters, StatZ's included. Whoever takes a member's words checks the plan's limit. Everything that can refuse a post is asked before it is charged.
 - Mentions tell only people who may hear from the writer and never say who wasn't told. Answers are one level deep; deleting a comment leaves the answers.
 - Deleting a comment gives its free one back that day. Accepted: nothing pays per comment that a deletion doesn't also void.
+
+## PlaylistZ: playing, finding, keeping, copying (Dec 29, 2026)
+
+`playlistz.py` (the lists), `playlistplay.py` (what a row plays, search, names; its docstring has the rules), migration 0355, `test_playlistplay.py`.
+
+- `play` on a row is what it sounds like: our own files, else a provider's player built by `widgetz`. A file known to be lost, or a post the viewer may not open, gives nothing.
+- **Members are told about a playlist once, when it holds 3 tracks.** It was the moment it was named, so the notice opened an empty list.
+- A private playlist tells nobody whose track is in it, and isn't in "My work in other sets", until it is opened up.
+- **A cover is an upload id; `cover_url` from a request is ignored.** It stored any address, which a public page would now draw.
+- A pasted `/p/<id>` link goes in as the post, so the author's "not in other people's playlists" switch covers it too.
+- A link asks its provider for its name (oEmbed at three fixed addresses, about a URL rebuilt here). **Never run against them** (blocked here).
+- Keeping one is free, private and only a number to its owner. A copy is private and leaves out what the member may not take.
+- A list and a page of lists cost a fixed number of queries; they were several a track.

@@ -4582,6 +4582,7 @@ class Playlist(models.Model):
     description = models.TextField(blank=True, default="")
     cover_url = models.CharField(max_length=600, blank=True, default="")
     visibility = models.CharField(max_length=12, choices=VIS_CHOICES, default="public")
+    announced = models.BooleanField(default=False)       # members were told about it, once (playlistz.announce_once)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -4642,6 +4643,16 @@ class PlaylistCollaborator(models.Model):
     class Meta:
         unique_together = ("playlist", "user")
         ordering = ("added_at",)
+
+
+class PlaylistSave(models.Model):
+    """Somebody else's playlist, kept to come back to. Private to whoever kept it; only the number is shown."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_playlists")
+    playlist = models.ForeignKey(Playlist, on_delete=models.CASCADE, related_name="saves")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "playlist")
 
 
 def can_add_to_playlist(pl, user):

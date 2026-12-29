@@ -248,6 +248,17 @@ FEATURES = [
         "leemy": "📣 PostZ, updated: scheduled posts, drafts, polls, saved posts, search, a following feed, answers under comments. Free. 🐒",
         "polly": "📣 Maybe you're not ready to post it yet? PostZ can hold it and send it later. You can ask a little question too, and people "
                  "pick an answer. It's free. ❄️"}},
+    {"key": "playlistz_play", "tab": "playlistz", "live": _at(2027, 1, 11), "lines": {
+        "standard": "🎧 New in PlaylistZ: press play and the whole list plays, with next, shuffle and repeat. Mix songs from here with YouTube "
+                    "and SoundCloud, and keep other people's lists. Free.",
+        "corey": "🎧 Press play and let it ride. Your playlist runs start to finish now, songs from here next to YouTube and SoundCloud, and "
+                 "the link plays for anybody you send it to. Free. 🔥",
+        "lilith": "Sometimes a feeling needs more than one song. PlaylistZ plays your whole list now, one after another, and you can keep the "
+                  "ones other people made. It's free. 🌙",
+        "leemy": "🎧 PlaylistZ, updated: play all, next, shuffle, repeat. Search for tracks. Paste many links together. Keep or copy a list. "
+                 "Free. 🐒",
+        "polly": "🎧 Your playlists can play by themselves now, one song and then the next. Maybe make one for a friend and send the link? "
+                 "It's free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
