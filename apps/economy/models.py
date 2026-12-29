@@ -10477,6 +10477,8 @@ class MemberStep(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="steps")
     kind = models.CharField(max_length=10, db_index=True)
     key = models.CharField(max_length=40, blank=True, default="")
+    # "phone" / "tablet" / "desktop", measured by the screen; "" for a step from before this or from an older client.
+    device = models.CharField(max_length=8, blank=True, default="")
     at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

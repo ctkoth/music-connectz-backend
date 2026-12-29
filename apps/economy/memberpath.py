@@ -24,6 +24,7 @@ from .models import MemberStep
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,23}$")
 KINDS = ("join", "tab", "download")
+DEVICES = ("phone", "tablet", "desktop")
 DOWNLOADS = ("apk", "exe", "exe-portable", "aab")
 # Anything else a member downloads is kept as "<app>.<file type>" ("songz.png"): never the file's name or what is in it.
 TYPES = ("wav", "mp3", "m4a", "ogg", "flac", "webm", "mp4", "mov", "png", "jpg", "jpeg", "webp", "gif", "svg", "pdf", "txt", "md",
@@ -35,12 +36,12 @@ PER_DAY = 300
 KEEP_DAYS = 90
 LOG_ROWS = 200
 NOTE = ("Your own account is here too, in purple. Names are for you only. It is which screens a signed-in member opened, where they joined from and what they pressed "
-        "download on (the app and the type of file): never a file's name, or what they wrote, said or searched. Downloads other than the app itself are recorded from Dec 2026. The privacy policy says so, and a member's "
+        "download on (the app and the type of file), and whether that was on a phone, tablet or computer (recorded from Dec 29, 2026): never a file's name, or what they wrote, said or searched. Downloads other than the app itself are recorded from Dec 2026. The privacy policy says so, and a member's "
         "deletion removes their rows.")
 
 
 class MemberStepView(APIView):
-    """POST {kind, key} — the member's own step. Anything unrecognised is dropped without an error (a count must never break a page)."""
+    """POST {kind, key, device?} — the member's own step. Anything unrecognised is dropped without an error (a count must never break a page)."""
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -60,7 +61,8 @@ class MemberStepView(APIView):
         day = timezone.now() - timedelta(hours=24)
         if MemberStep.objects.filter(user=u, at__gte=day).count() >= PER_DAY:
             return Response(status=status.HTTP_204_NO_CONTENT)
-        MemberStep.objects.create(user=u, kind=kind, key=key)
+        device = d.get("device")
+        MemberStep.objects.create(user=u, kind=kind, key=key, device=device if device in DEVICES else "")
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -99,6 +101,11 @@ def member_rows(since):
         tabs.setdefault(r["user_id"], []).append({"app": r["key"], "opens": r["n"], "last": _clock(r["last"])})
     for r in steps.filter(kind="download"):
         downs.setdefault(r["user_id"], []).append({"file": r["key"], "times": r["n"], "last": _clock(r["last"])})
+    # Every kind of screen each member was on in the window, the most used first.
+    screens = {}
+    for r in (MemberStep.objects.filter(at__gte=since).exclude(device="").values("user_id", "device")
+              .annotate(n=Count("id")).order_by("-n", "device")):
+        screens.setdefault(r["user_id"], []).append(r["device"])
     members = []
     for u in (get_user_model().objects.select_related("membership")
               .order_by("-is_superuser", "-is_staff", "-date_joined")[:500]):
@@ -109,6 +116,7 @@ def member_rows(since):
             "joined_from": (j.key or "direct") if j else "unknown",      # "unknown": joined before this was recorded
             "recorded": bool(j),
             "last_seen": _clock(getattr(getattr(u, "membership", None), "last_seen", None)),
+            "devices": screens.get(u.pk, []),
             "tabs": t, "tabs_total": sum(x["opens"] for x in t),
             "downloads": downs.get(u.pk, []),
         })
@@ -138,12 +146,13 @@ class MemberPathView(APIView):
         if who:
             tu = get_user_model().objects.filter(username__iexact=who).first()
             if tu:
-                trail = [{"kind": s.kind, "key": s.key or "direct", "at": _clock(s.at)}
+                trail = [{"kind": s.kind, "key": s.key or "direct", "device": s.device, "at": _clock(s.at)}
                          for s in MemberStep.objects.filter(user=tu, at__gte=since).order_by("at")[:300]]
         rows = MemberStep.objects.filter(at__gte=since).select_related("user", "user__membership").order_by("-at", "-id")
         mine = Q(user__is_staff=True) | Q(user__is_superuser=True)
         log = sorted([*rows.exclude(mine)[:LOG_ROWS], *rows.filter(mine)[:OWN_LOG_ROWS]], key=lambda s: (s.at, s.pk), reverse=True)
-        log = [{"username": s.user.username, "tier": tier_of(s.user), "kind": s.kind, "key": s.key or "direct", "at": _clock(s.at)} for s in log]
+        log = [{"username": s.user.username, "tier": tier_of(s.user), "kind": s.kind, "key": s.key or "direct", "device": s.device,
+                "at": _clock(s.at)} for s in log]
         got = {k: sorted({m["username"] for m in members if any(d["file"] == k for d in m["downloads"])}) for k in DOWNLOADS}
         return Response({"days": days, "members": members, "downloads": {k: v for k, v in got.items() if v},
                          "apps": by_key(members, "tabs", "app"), "files": by_key(members, "downloads", "file"),

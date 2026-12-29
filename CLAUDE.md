@@ -4968,6 +4968,10 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 - **A take remembers its post** (`TakeScore.posted_post`, a plain number so a deleted post cannot touch the take); `take_row` serves `post_url` so the take can open and share the post it became.
 - Logged-out downloads are not recorded (no member to name). `test_memberpath`.
 
+**Each step also says which kind of screen it was on** (`MemberStep.device`, migration 0354): phone, tablet or desktop, measured by the
+client's `deviceShape()`, never a user agent. Anything else is stored blank, and so is every step before Dec 29 2026. It stays on this
+owner-only record; the anonymous funnel's `dev` is still never joined to a member. The privacy policy names it.
+
 ## PoliticZ: a declared stance, private by default, and never readable through the search (Dec 2026)
 
 `politicz.py`, `Profile.politics` (migration 0315), `GET /api/economy/politicz/`, `?politics=` on the member search. ReligionZ's shape (closed list, leaf key stored, `""` = hasn't said, junk clears and never refuses, both profile writers use `clean_politics`), with two deliberate differences, both because a political opinion is among the most sensitive things a member can state:

@@ -78,3 +78,15 @@ class MemberPathTests(TestCase):
         self.assertIsNone(TakeScore._meta.get_field("posted_post").default if False else None)
         f = TakeScore._meta.get_field("posted_post")
         self.assertTrue(f.null)
+
+    def test_the_owner_sees_which_kind_of_screen_and_junk_is_blank(self):
+        for device in ("phone", "phone", "desktop", "toaster-4000"):
+            self.c.force_authenticate(self.a)
+            self.c.post("/api/economy/memberstep/", {"kind": "tab", "key": "singz", "device": device}, format="json")
+        U.objects.filter(pk=self.owner.pk).update(is_staff=True)
+        self.owner.refresh_from_db()
+        self.c.force_authenticate(self.owner)
+        r = self.c.get("/api/economy/owner/members/path/?user=alice").json()
+        alice = next(m for m in r["members"] if m["username"] == "alice")
+        self.assertEqual(alice["devices"], ["phone", "desktop"])
+        self.assertEqual([s["device"] for s in r["trail"]], ["phone", "phone", "desktop", ""])
