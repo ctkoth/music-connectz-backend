@@ -151,7 +151,7 @@ def clean(raw, app_key, *, declared=(), my_part=None, lineup=(), me=""):
                     **({"job": who["job"]} if who else {}),
                     **({"part": d["id"], "skills": sorted({s for u in people for s in (d["skills"].get(u) or []) if _judged_by(s, key, who)})} if d else {}),
                     "why": str(row.get("why") or "").strip()[:200]})
-        if len(out) >= MAX_ROWS:
+        if len(out) >= (MAX_ROWS if lineup else MAX_SECTIONS):
             break
     return out
 
