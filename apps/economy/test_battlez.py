@@ -187,7 +187,7 @@ class BattleGateTests(TestCase):
         resp = self.enter(b)
         self.assertEqual(resp.status_code, 403, resp.content)
         self.assertEqual(resp.data["gate"], "rating")
-        self.assertIn("skill rating", resp.data["detail"])
+        self.assertIn("overall rating", resp.data["detail"])
         self.assertFalse(BattleEntry.objects.exists())
 
     def test_somebody_inside_it_gets_in(self):

@@ -1,6 +1,6 @@
 """Range gates — one spec, one evaluation, every surface.
 
-Six ranges decide who can see or join a thing: skill rating, skill price,
+Eight ranges decide who can see or join a thing: skill experience, skill rating, overall rating, skill price,
 attractiveness, age, distance and RankZ. They were written inline in MembersView and
 nowhere else, so a CollabZ or VenueZ post could not require any of them.
 
@@ -31,7 +31,12 @@ Showing it is their choice, the same trade the Thorough class has always made.
 """
 import re
 
-GATE_KEYS = ("rating", "price", "attract", "age", "km", "rank")
+GATE_KEYS = ("exp", "skill", "rating", "price", "attract", "age", "km", "rank")
+# Read from a member's SKILLS: years since each start date, and what the work that used it was rated. With a skill
+# type picked beside them (`skills`), only the skills it covers count, so "Producer, 5 years" is 5 years PRODUCING.
+# `rating` is the older, different number: how members rated the PERSON overall (`overall_median`). It was labelled
+# "skill rating" until these existed; stored gates keep the meaning they always had, under its true name.
+SKILL_KEYS = ("exp", "skill")
 # A CHOICE from a closed list rather than a range on a number: who a poster wants, not how much of something they have.
 CHOICE_KEYS = ("gender", "personality", "skills")
 NAME = "RequirementZ"
@@ -40,7 +45,7 @@ NAME = "RequirementZ"
 CLASS_KEYS = ("thuro", "sexi", "thorough")
 
 LABEL = {
-    "rating": "skill rating", "price": "skill price", "attract": "attractiveness",
+    "exp": "skill experience", "skill": "skill rating", "rating": "overall rating", "price": "skill price", "attract": "attractiveness",
     "age": "age", "km": "distance", "rank": "RankZ",
     "gender": "gender", "personality": "PersonalitieZ", "skills": "skill type",
 }
@@ -300,6 +305,7 @@ class MemberMetrics:
         self.profile = profile
         self.origin = origin
         self._cache = {}
+        self.has_skill_ratings = None      # a page of members sets this from one query; None means "ask"
 
     def get(self, key, default=None):
         if key not in self._cache:
@@ -309,10 +315,38 @@ class MemberMetrics:
 
     __getitem__ = get
 
+    def scoped(self, key, wanted=None):
+        """The member's best years ("exp") or best rating ("skill") across the skills `wanted` covers, or all of
+        them. None when there is none, or when the member hides their personas: never read to let somebody in."""
+        from .personaz import _skill_token, personas_of
+        from .social import _skill_years
+        p = self.profile
+        if not _members_can_see(p, "personas"):
+            return None
+        rated = {}
+        if key == "skill":
+            if self.has_skill_ratings is False:
+                return None
+            if "_rated" not in self._cache:
+                from .ratez import skills_of
+                self._cache["_rated"] = {_skill_token(r["skill"]): r["rating"] for r in skills_of(p.user)}
+            rated = self._cache["_rated"]
+        best = None
+        for persona in personas_of(p):
+            who = _persona_tokens(persona.get("key"), persona.get("name"))
+            for s in persona.get("skills") or []:
+                token = _skill_token(s.get("name") if isinstance(s, dict) else s)
+                if not token or (wanted and not any(_selector_met(w, {"personas": who, "skills": {token}}) for w in wanted)):
+                    continue
+                v = rated.get(token) if key == "skill" else _skill_years(s)
+                if v is not None and (best is None or v > best):
+                    best = v
+        return best
+
     def _compute(self, key):
         from .models import (attractiveness_shown_medians, haversine_km,
                              overall_median, profile_age)
-        from .social import profile_max_experience, profile_skill_rate
+        from .social import profile_skill_rate
         p = self.profile
         if key in CLASS_KEYS:
             from .classz import classes_for
@@ -330,8 +364,8 @@ class MemberMetrics:
             return Membership.objects.filter(user_id=p.user_id, attractiveness_public=False).exists()
         if key == "age":
             return profile_age(p)
-        if key == "exp":
-            return profile_max_experience(p)
+        if key in SKILL_KEYS:
+            return self.scoped(key)
         if key == "km":
             if self.origin[0] is None or not p.share_location or p.lat is None:
                 return None
@@ -372,7 +406,10 @@ def failing_gate(metrics, gates):
         lo, hi = (pair + [None, None])[:2] if isinstance(pair, list) else (None, None)
         if lo is None and hi is None:
             continue
-        value = metrics.get(key)
+        if key in SKILL_KEYS and gates.get("skills") and hasattr(metrics, "scoped"):
+            value = metrics.scoped(key, gates["skills"])
+        else:
+            value = metrics.get(key)
         if value is None:
             # Exclusive: no value, no entry. Except a member who opted out of being rated on attractiveness: the range
             # does not apply to them (see the module note), and their other gates are still checked.
@@ -395,15 +432,20 @@ def describe(key, gates):
     lo, hi = (gates.get(key) or [None, None])[:2]
     label = LABEL.get(key, key)
     if key == "km":
-        return f"within {hi:g} km"
+        return f"within {hi:g} km ({hi / 1.609344:.0f} mi)"
     if key == "rank":
         # Named by the rung the minimum lands on ("Decent 🥈 or higher"), never by its number.
         from .thoroughz import TIERS
         rung = next(((n, e) for f, _k, n, e in reversed(TIERS) if f >= lo), None)
         return f"RankZ {rung[0]} {rung[1]} or higher" if rung else f"RankZ {lo:g} or higher"
+    def say(v):
+        # A price is stored in cents and was read out in them.
+        return f"${v / 100:.2f}".replace(".00", "") if key == "price" else f"{v:g}"
+
+    unit = " years" if key == "exp" else ""
     if lo is not None and hi is not None:
-        return f"{label} {lo:g}–{hi:g}"
-    return f"{label} {'at least' if lo is not None else 'at most'} {lo if lo is not None else hi:g}"
+        return f"{label} {say(lo)}–{say(hi)}{unit}"
+    return f"{label} {'at least' if lo is not None else 'at most'} {say(lo if lo is not None else hi)}{unit}"
 
 
 def _describe_choice(key, wanted):

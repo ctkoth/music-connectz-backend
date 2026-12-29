@@ -87,7 +87,7 @@ class CleanGatesTests(TestCase):
         self.assertEqual(clean_gates([1, 2]), {})
 
     def test_every_declared_key_round_trips(self):
-        raw = {"rating": [1, 10], "price": [0, 5000], "attract": [5, 10],
+        raw = {"exp": [1, None], "skill": [5, 10], "rating": [1, 10], "price": [0, 5000], "attract": [5, 10],
                "age": [18, 99], "km": [None, 50], "rank": "decent"}
         self.assertEqual(set(clean_gates(raw)), set(GATE_KEYS))
 
@@ -121,8 +121,8 @@ class FailingGateTests(TestCase):
         self.assertIsNone(failing_gate({"rating": 4, "age": 21, "km": 50}, self.GATES))
 
     def test_describe_reads_as_the_host_wrote_it(self):
-        self.assertEqual(describe("km", self.GATES), "within 50 km")
-        self.assertEqual(describe("rating", self.GATES), "skill rating 4–8")
+        self.assertEqual(describe("km", self.GATES), "within 50 km (31 mi)")
+        self.assertEqual(describe("rating", self.GATES), "overall rating 4–8")
         self.assertEqual(describe("age", self.GATES), "age at least 21")
 
 

@@ -521,6 +521,7 @@ def _session_dict(sess, sets=None):
         "ended_at": sess.ended_at.isoformat() if sess.ended_at else None,
         "backfilled": sess.backfilled,
         "notes": sess.notes,
+        "skills_used": list(sess.skills_used or []),
         "superset_pairs": list(sess.superset_pairs or []),
         "plan_state": dict(sess.plan_state or {}),
         "floated_at": sess.floated_at.isoformat() if sess.floated_at else None,
@@ -1214,7 +1215,9 @@ class BodieZSessionsView(APIView):
                     .exclude(superset_pairs=[]).order_by("-ended_at").first())
             if last is not None:
                 inherited = list(last.superset_pairs or [])[:MAX_PAIRS]
-        sess = BodieZSession.objects.create(user=request.user, routine=routine, superset_pairs=inherited)
+        from .skillcredit import routine_skills
+        sess = BodieZSession.objects.create(user=request.user, routine=routine, superset_pairs=inherited,
+                                            skills_used=routine_skills(request.user, routine))
         return Response(_session_dict(sess), status=status.HTTP_201_CREATED)
 
 
@@ -1507,6 +1510,7 @@ def session_summary(sess):
                    .values_list("coach__username", flat=True))
     return {
         "session_id": sess.id,
+        "skills_used": list(sess.skills_used or []),
         "routine_title": sess.routine.title if sess.routine_id and sess.routine else None,
         # So the ended-session card can offer "Improve this routine" and land on THAT routine. None for a custom
         # session, and after the routine is deleted (SET_NULL) — the card then offers nothing rather than a dead door.
@@ -1832,6 +1836,12 @@ class BodieZSessionDetailView(APIView):
             # A finished workout can only pair lifts it actually contains; a live one may pair a lift it has not logged yet.
             sess.superset_pairs = (prune_pairs(pairs, set(sess.sets.values_list("exercise_id", flat=True)))
                                    if sess.ended_at else pairs)
+        if "skills_used" in request.data:
+            from .skillcredit import clean_skills
+            skills, refused = clean_skills(request.user, request.data.get("skills_used"), keep=sess.skills_used)
+            if refused:
+                return Response(refused[0], status=refused[1])
+            sess.skills_used = skills
         if "plan_state" in request.data:
             # Today's plan (drag order, set targets, auto-trim marks), kept on the account so another device opens the session
             # as it was left. clean_plan_state drops anything it cannot use, so a stale client never blocks the save.

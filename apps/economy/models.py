@@ -7538,6 +7538,8 @@ class BodieZSession(models.Model):
     # chosen. Set once, by a conditional update, and never cleared: it is the row the tier's daily number counts,
     # and a counter you can reset is not a count. See `bodiez_float.py`.
     floated_at = models.DateTimeField(null=True, blank=True)
+    # The member's own skills this workout was practice of ("bodybuilding"). Declared skills only (`skillcredit.py`).
+    skills_used = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ("-started_at",)
@@ -8397,6 +8399,8 @@ class TakeScore(models.Model):
     # The post this take was written up as (a take is posted by TakePostView). A number, not a foreign key: a deleted post
     # must leave the take alone, and the row only needs to find the post again to open or share it.
     posted_post = models.PositiveIntegerField(null=True, blank=True)
+    # The member's own skills this take was a take OF. Declared skills only (`skillcredit.py`).
+    skills_used = models.JSONField(default=list, blank=True)
 
     objects = _MyTakes()
     everything = models.Manager()

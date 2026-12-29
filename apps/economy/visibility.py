@@ -280,6 +280,7 @@ _DERIVED = {
     "personality_axes": "personality",
     "real_name": "first_name",
     "song_credits": "coach_best",
+    "skill_ratings": "personas",
 }
 
 

@@ -251,7 +251,7 @@ class DescribeTests(TestCase):
         self.assertIn("RequirementZ", refusal("rating", {"rating": [7.0, None]})["detail"])
 
     def test_the_ranges_still_read_as_they_did(self):
-        self.assertEqual(describe("rating", {"rating": [4.0, 8.0]}), "skill rating 4–8")
+        self.assertEqual(describe("rating", {"rating": [4.0, 8.0]}), "overall rating 4–8")
         self.assertEqual(describe("rank", {"rank": [7.5, None]}), "RankZ Decent 🥈 or higher")
 
 

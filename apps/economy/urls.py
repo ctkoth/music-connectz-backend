@@ -221,6 +221,7 @@ from .inventoryz import InventoryAIView, InventoryView
 from .superfanz import SuperfanzView
 from .bugz import BugTriageView, BugzView
 from .logicz import LogicZView
+from .skillcredit import TakeSkillsView
 from .ratez import DeclaredSkillsView, RateQueueView, RatezView, RatingKindsView
 from .occ_workz import (OccWorkDetailView, OccWorkShareView, OccWorkUnshareView,
                         OccWorkzView, PostOccWorkView)
@@ -685,6 +686,7 @@ urlpatterns = [
     path("badgez/holders/", BadgeHoldersView.as_view(), name="economy-badgez-holders"),
     path("ratez/", RatezView.as_view(), name="economy-ratez"),
     path("ratez/kinds/", RatingKindsView.as_view(), name="economy-ratez-kinds"),
+    path("takescorez/<int:pk>/skills/", TakeSkillsView.as_view(), name="economy-take-skills"),
     path("ratez/skills/", DeclaredSkillsView.as_view(), name="economy-ratez-skills"),
     path("ratez/queue/", RateQueueView.as_view(), name="economy-ratez-queue"),
     path("profile/checklist/", ProfileChecklistView.as_view(), name="economy-profile-checklist"),

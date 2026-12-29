@@ -735,6 +735,7 @@ def _profile_card(p, request=None, badges=None, audience=None, batched=None):
 
 def _profile_full(p, request, recheck=False):
     from .skillzhub import best_scores
+    from .ratez import skill_showcase
     from .songcredits import song_credits
     """The whole profile. `recheck` re-runs the badge checks first.
 
@@ -779,6 +780,8 @@ def _profile_full(p, request, recheck=False):
         "badges_open_in": "badgez",
         # The best score each coach has given them; redacted below unless their setting lets this viewer see it.
         "coach_best": best_scores(p.user),
+        # Each rated skill with the work that earned it. Hidden with `personas`.
+        "skill_ratings": skill_showcase(p.user, request.user),
         # Parts on SongZ songs they confirmed, with that coach's number. Same setting as the row above.
         "song_credits": song_credits(p.user, request.user),
         # Coarse recency, redacted below unless the member's `last_active` setting lets this viewer see it.
@@ -1855,6 +1858,8 @@ class MembersView(APIView):
         # (the number is not served for minors either — `attractiveness_shown_medians`).
         _attr = [None, None] if is_minor(request.user) else [num("attr_min"), num("attr_max")]
         gates = clean_gates({
+            "exp": [num("exp_min"), num("exp_max")],            # years since a skill's start date
+            "skill": [num("skill_min"), num("skill_max")],      # what the work that used a skill was rated
             "rating": [num("rating_min"), num("rating_max")],
             "price": [num("price_min"), num("price_max")],
             "attract": _attr,
@@ -1867,7 +1872,6 @@ class MembersView(APIView):
             # RankZ: a MINIMUM rung, by key ("decent") or by its floor (7.5). Read from the rung a member wears.
             "rank": request.query_params.get("rank_min"),
         })
-        exp_min, exp_max = num("exp_min"), num("exp_max")  # years-of-experience range
 
         me = profile_for(request.user)
         origin = (me.lat, me.lng) if (me.share_location and me.lat is not None) else (None, None)
@@ -1911,6 +1915,10 @@ class MembersView(APIView):
         # The rung each member WEARS, for the whole page in one query, and only when the search asked for a rank at all.
         _rank = ({uid: float(m["rating"]) for uid, m in thoroughz.marks_for(card_ids).items()}
                  if "rank" in gates else {})
+        # Who has a skill rating at all, in one query: everybody else is out of a skill-rating range without a read each.
+        from .models import SkillRating
+        _skill_rated = (set(SkillRating.objects.filter(subject_id__in=card_ids).values_list("subject_id", flat=True))
+                        if "skill" in gates else set())
         class_skipped = 0
         from .healthz import shared_map
         shared_conditions = shared_map(qs, request.user) if (condition_terms or condition_not) else {}
@@ -1977,16 +1985,14 @@ class MembersView(APIView):
             # so "ThuroZ only" costs no read per member.
             for _ck in ("thuro", "sexi", "thorough"):
                 metrics._cache[_ck] = _ck in batched["classes"].get(p.user_id, ())
+            if "skill" in gates:
+                metrics.has_skill_ratings = p.user_id in _skill_rated
             if "rank" in gates:
                 metrics._cache["rank"] = _rank.get(p.user_id)
             if gates and failing_gate(metrics, gates):
                 if any(gates.get(k) and not metrics.get(k) for k in ("thuro", "sexi", "thorough")):
                     class_skipped += 1
                 continue
-            if exp_min is not None or exp_max is not None:
-                exp = metrics.get("exp")
-                if exp is None or (exp_min is not None and exp < exp_min) or (exp_max is not None and exp > exp_max):
-                    continue
             # The distance GATE lives in the spec above; this is the number
             # shown on the card. Computed once in member_metrics either way.
             dist = metrics.get("km")

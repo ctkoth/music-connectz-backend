@@ -108,7 +108,7 @@ class DealGatesAreEnforcedTests(TestCase):
         self.assertEqual(resp.status_code, 403, resp.content)
         self.assertEqual(resp.data["gate"], "rating")
         self.assertEqual(resp.data["username"], "weak")
-        self.assertIn("skill rating", resp.data["detail"])
+        self.assertIn("overall rating", resp.data["detail"])
         self.assertFalse(CollabDeal.objects.exists())
 
     def test_somebody_inside_it_can(self):

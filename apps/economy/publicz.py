@@ -38,7 +38,7 @@ from .models import (
     item_rating_median,
 )
 from .personaz import links_of, personas_of, rate_unit_of
-from .ratez import skills_of
+from .ratez import skill_showcase, skills_of
 
 
 def public_post_dict(p, viewer=None):
@@ -78,6 +78,7 @@ def public_post_dict(p, viewer=None):
         "links": links_of(p),
         "media_type": p.media_type,
         "media_url": p.media_url,
+        "skills_used": p.skills_used or [],
         "is_album": p.is_album,
         "items": p.items or [],
         # The whole stored read ONLY when `coach` says it is shown — see
@@ -158,6 +159,8 @@ def public_profile_dict(p, request=None):
         "real_name": public_name(p),
         "bio": p.bio or "",
         "personas": personas,
+        # Each rated skill with the PUBLIC posts that earned it. Hidden with `personas`.
+        "skill_ratings": skill_showcase(p.user, None),
         # The work-facing popular-site fields. Timezone stays off the
         # logged-out card: it narrows where somebody lives for no hiring gain.
         "pronouns": p.pronouns, "headline": p.headline, "genres": p.genres or [],

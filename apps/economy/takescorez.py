@@ -245,7 +245,9 @@ def record(user, app_key, payload, *, difficulty="", genre="", target="",
                    else round(sum(scores.values()) / len(scores)) if scores else None)
         weakest = min(scores, key=lambda k: scores[k]) if scores else ""
         cls, low, high = parse_range(payload.get("range_profile"), prof["ranges"])
+        from .skillcredit import skills_for_take
         take = TakeScore.objects.create(
+            skills_used=skills_for_take(user, app_key, source, ref),
             user=user, app_key=app_key, scores=scores, overall=overall,
             weakest=weakest, difficulty=str(difficulty or "")[:16],
             genre=str(genre or "")[:60], target=str(target or "")[:60],
@@ -993,7 +995,9 @@ def not_mine_door(take):
     """"Not me": a declaration, like "Whose is this file?", for a take that is already in the history.
     Nothing can tell whose voice is on a file, so this is the member's word and is reversible."""
     return {"key": "not_mine", "label": "Not me \u2014 leave it out of my scores", "kind": "not_mine",
-            "tab": take.app_key, "target": "", "id": take.pk, "carry": {}, "cost": None, "note": NOT_MINE_NOTE}
+            "tab": take.app_key, "target": "", "id": take.pk, "carry": {}, "cost": None, "note": NOT_MINE_NOTE,
+            # The fresh result credits its skills beside this door: both are the member's word about the take.
+            "skills_used": list(take.skills_used or [])}
 
 
 def set_mine(take, mine):
@@ -1237,7 +1241,7 @@ def take_row(take, label, price=None, best=None, lessons_ctx=None, usual=None):
     ask = range_check(None, take.app_key, take, usual) if usual else None   # `usual` is passed, so no user lookup per row
     return {"range_check": ask, "pb": is_pb, "file": file_of(take), "share_url": f"/s/{take.share_token}" if take.share_token else "",
             "post_url": f"/p/{take.posted_post}" if take.posted_post else "", "post_id": take.posted_post,
-            "id": take.pk, "overall": take.overall, "exact": r.get("exact"), "scores": take.scores,
+            "id": take.pk, "skills_used": list(take.skills_used or []), "overall": take.overall, "exact": r.get("exact"), "scores": take.scores,
             "weakest": take.weakest, "difficulty": take.difficulty, "genre": take.genre,
             "style": take.style, "target": take.target, "range_class": take.range_class,
             "low": take.low_note, "high": take.high_note, "at": take.created_at.isoformat(),
