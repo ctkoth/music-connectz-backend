@@ -31,20 +31,20 @@ class AutoTrimTests(TestCase):
                            {"exercise_ids": ids}, format="json")
 
     def test_the_tier_numbers_are_coreys(self):
-        self.assertEqual([limits_for(t)["bodiez_autotrim"] for t in ("free", "premium", "statz")], [3, 6, None])
+        self.assertEqual([limits_for(t)["bodiez_autotrim"] for t in ("free", "premium", "statz")], [6, 12, None])
 
     def test_the_number_is_stated_before_anything_is_trimmed(self):
         d = self.c.get("/api/economy/bodiez/autotrim/").json()
-        self.assertEqual((d["limit"], d["used"], d["left"], d["next_limit"]), (3, 0, 3, 6))
+        self.assertEqual((d["limit"], d["used"], d["left"], d["next_limit"]), (6, 0, 6, 12))
         self.assertIn("Free", d["cost"])
 
     def test_free_trims_three_then_refuses_with_the_way_to_do_it_by_hand(self):
-        r = self.trim([1, 2, 3, 4]).json()
-        self.assertEqual(r["granted"], [1, 2, 3])
-        self.assertEqual(r["refused"], [4])
+        r = self.trim([1, 2, 3, 4, 5, 6, 7]).json()
+        self.assertEqual(r["granted"], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(r["refused"], [7])
         self.assertIn("Tap its sets", r["detail"])
         self.assertIn("Nothing was charged", r["detail"])
-        self.assertEqual(BodieZAutoTrim.objects.count(), 3)          # the refusal wrote nothing
+        self.assertEqual(BodieZAutoTrim.objects.count(), 6)          # the refusal wrote nothing
 
     def test_a_lift_counts_once_a_session(self):
         self.trim([1])
@@ -54,10 +54,10 @@ class AutoTrimTests(TestCase):
 
     def test_premium_six_statz_unlimited(self):
         self.tier("premium")
-        self.assertEqual(self.trim(list(range(1, 9))).json()["granted"], list(range(1, 7)))
+        self.assertEqual(self.trim(list(range(1, 15))).json()["granted"], list(range(1, 13)))
         self.tier("statz")
-        r = self.trim(list(range(9, 29))).json()
-        self.assertEqual(r["granted"], list(range(9, 29)))
+        r = self.trim(list(range(15, 35))).json()
+        self.assertEqual(r["granted"], list(range(15, 35)))
         self.assertEqual(r["refused"], [])
         self.assertTrue(r["autotrim"]["unlimited"])
 

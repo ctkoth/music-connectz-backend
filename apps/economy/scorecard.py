@@ -207,6 +207,27 @@ ADVICE = {
                  "steps": ["Match a reference track you like at the same playback volume.",
                            "Keep the peaks under control and the quiet parts audible."],
                  "why": "The mix is too quiet or squashed. A reference shows the level you're aiming at."},
+    # the finished song, heard as a release
+    "opening": {"title": "Three openings", "minutes": 15,
+                "steps": ["Bounce three versions: one starting as it is, one on the hook, and one with the intro cut in half.",
+                          "Play the first 10 seconds of each to somebody new and ask which one they'd let run."],
+                "why": "The start doesn't give a reason to stay. Hearing three side by side shows which one does."},
+    "replay": {"title": "Find the drop-off", "minutes": 10,
+               "steps": ["Listen once without stopping and write down the time your attention first slips.",
+                         "Cut, shorten or change that section, then listen through again."],
+               "why": "The song loses people part way. Fixing the first slip keeps them for what comes after."},
+    "identity": {"title": "The only-you line", "minutes": 10,
+                 "steps": ["Write down three things in the song nobody else would have done: a line, a sound, a way of saying it.",
+                           "Short of three? Change one generic line or sound to something only you would use."],
+                 "why": "The song could be by anybody. One unmistakable detail gives people something to know you by."},
+    "clip": {"title": "The 15-second cut", "minutes": 10,
+             "steps": ["Cut three different 15-second clips and play each to somebody who hasn't heard the song.",
+                       "Keep the one they ask about, and start it on the first word or hit, not before it."],
+             "why": "No part of the song stands on its own yet. Testing clips shows which moment needs no explaining."},
+    "finish": {"title": "Side by side", "minutes": 15,
+               "steps": ["Play your song straight after a released song in the same style, at the same volume.",
+                         "Write down the first difference you notice, fix only that, and compare again."],
+               "why": "The recording still sounds unfinished. One difference at a time closes the gap without over-mixing."},
     # the two reads that count beside a take
     "hookz": {"title": "Hook test", "minutes": 8,
               "steps": ["Play the hook alone and ask: would I hum it tomorrow?",
@@ -325,7 +346,45 @@ def feedback_line(strong, weak, best, polish, advice=True):
     return ""
 
 
-def build(scores, *, exact, app_key, strengths=(), fixes=(), advice=True):
+# Where a What if puts one part: up to strong (8 on the scale), or two higher when it is nearly there already.
+WHAT_IF_STEP, WHAT_IF_STRONG = 2, 8
+
+
+def what_if_target(value):
+    return min(10, max(value + WHAT_IF_STEP, WHAT_IF_STRONG))
+
+
+WHAT_IF_NOTE = ("Arithmetic on this song's own scores: the same number worked out again with one part higher. "
+                "It says where the work pays, not what the next version will get.")
+
+
+def what_if(parts, exact):
+    """What the number would be with one part raised, biggest move first, or None.
+
+    The same formula that made the number, never a guess. If the parts on the card don't reproduce the number they
+    sit under (an extra score that was shown but not counted), there is no honest sum to show, so there is none.
+    """
+    from .vocalcoach import strength_weighted_exact
+    now = {p["key"]: p["value"] for p in parts}
+    if strength_weighted_exact(now) != exact:
+        return None
+    rows = []
+    for p in parts:
+        to = what_if_target(p["value"])
+        overall = strength_weighted_exact({**now, p["key"]: to})
+        if overall > exact:
+            rows.append({"key": p["key"], "label": p["label"], "from": p["value"], "to": to, "overall": overall,
+                         "gain": round(overall - exact, 1), "title": (ADVICE.get(p["key"]) or {}).get("title", "")})
+    # Between two that move it the same, the lower part: there is more room to get there.
+    rows.sort(key=lambda r: (-r["gain"], r["from"], r["label"]))
+    # The number leans on strengths, so ranking by gain alone would only ever say "polish what's already good". The
+    # weakest part keeps a row, with the smaller move it honestly makes.
+    lowest = min(rows, key=lambda r: (r["from"], r["label"])) if rows else None
+    shown = rows[:3] if lowest in rows[:3] else rows[:2] + [lowest]
+    return {"now": exact, "rows": shown, "note": WHAT_IF_NOTE} if rows else None
+
+
+def build(scores, *, exact, app_key, strengths=(), fixes=(), advice=True, what_ifs=None):
     """The card for one take.
 
     `scores` are the take's parts (1-10 each, HookZ and FeelZ included when they counted), `exact` the overall to
@@ -371,5 +430,9 @@ def build(scores, *, exact, app_key, strengths=(), fixes=(), advice=True):
         "praise": [str(s)[:300] for s in (strengths or [])][:2],
         "fixes": [str(f)[:300] for f in (fixes or [])][:2] if advice else [],
         "weighting": WEIGHTING,
+        # SongZ and the parts of its report (`what_ifs`); None everywhere else, and on a reference listen (it is
+        # advice, and that isn't their song).
+        "what_if": (what_if(parts, exact) if advice and (profile_for_app(app_key).get("whole_song")
+                                                       if what_ifs is None else what_ifs) else None),
         "ladder": ladder(),
     }

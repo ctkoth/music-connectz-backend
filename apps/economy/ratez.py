@@ -27,7 +27,7 @@ from rest_framework.views import APIView
 
 from datetime import timedelta
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from .models import (
@@ -35,6 +35,7 @@ from .models import (
     OverallRating,
     POST_RATE_UNLOCK_SEC,
     Post,
+    PostPart,
     RATING_KINDS,
     RATING_NOTE,
     RATING_REWARD_DAILY_CAP,
@@ -87,13 +88,70 @@ WORK_PER_SKILL = 5      # how many pieces of work are named beside a skill's rat
 RATERS_PER_SKILL = 10   # named raters beside a skill (StatZ)
 WORK_SCAN = 600         # newest rating rows read in total — bounds the work one request can do
 
+def _work_behind(user, names, viewer):
+    """(rater rows by skill, posts by id, work by skill): the posts that gave each skill its rating.
+
+    Two queries whatever the number of skills. Work is only ever a post `viewer` may open;
+    `Post.objects` leaves anonymous posts out, so this never names who wrote one.
+    """
+    rows = list(SkillRating.objects.filter(Q(item_id__startswith="post:") | Q(item_id__startswith="part:"), subject=user, skill__in=names)
+                .order_by("-created_at").values_list("skill", "item_id", "score", "rater__username")[:WORK_SCAN])
+    parts = {p.id: p for p in PostPart.objects.filter(pk__in={int(i[5:]) for _, i, _, _ in rows if i[:5] == "part:" and i[5:].isdigit()})
+             } if any(i[:5] == "part:" for _, i, _, _ in rows) else {}
+    by_pair, raters_of = {}, {}         # (skill, post id, part id or None) -> scores; skill -> [(post id, rater, score)]
+    for skill, item_id, score, rater in rows:
+        kind, _, ref = item_id.partition(":")
+        part = parts.get(int(ref)) if kind == "part" and ref.isdigit() else None
+        pid = part.post_id if part else int(ref) if kind == "post" and ref.isdigit() else None
+        if pid is not None:
+            raters_of.setdefault(skill, []).append((pid, rater, score))
+            by_pair.setdefault((skill, pid, part.id if part else None), []).append(score)
+    posts = {p.id: p for p in Post.objects.filter(pk__in={pid for _, pid, _ in by_pair})}
+    work = {}
+    for (skill, pid, part_id), scores in by_pair.items():           # newest first, as read
+        p = posts.get(pid)
+        if p is None or not can_view_post(p, viewer):      # a deleted or unopenable post is no link
+            continue
+        work.setdefault(skill, []).append({
+            "id": p.id, "url": f"/p/{p.id}",
+            "title": f"{p.title} · {parts[part_id].name}" if part_id else p.title,
+            "item_key": f"part:{part_id}" if part_id else f"post:{p.id}",
+            "rating": _median(scores), "count": len(scores),
+        })
+    for pieces in work.values():
+        pieces.sort(key=lambda w: -w["count"])             # stable: ties stay newest-first
+    return raters_of, posts, work
+
+
+def skill_showcase(user, viewer):
+    """What a profile says for each skill: when it started, the work, the rating, the price.
+
+    `declared_skills` for somebody else's eyes, flat, best-evidenced first. A skill that is not on the
+    profile, such as a part credited on a collab, follows only when there is work here to show for it.
+    """
+    out = [{**s, "persona": per["key"]} for per in declared_skills(user, viewer) for s in per["skills"]]
+    declared = {s["skill"] for s in out}
+    extra = [r for r in skills_of(user) if r["skill"] not in declared]
+    if extra:
+        _, _, work = _work_behind(user, [r["skill"] for r in extra], viewer)
+        out += [{"persona": "", "skill": r["skill"], "rating": r["rating"], "count": r["count"],
+                 "work": work[r["skill"]][:WORK_PER_SKILL], "work_total": len(work[r["skill"]]),
+                 "takes": [], "sessions": 0, "learned": None, "periods": [], "years": None}
+                for r in extra if r["skill"] in work]
+    out.sort(key=lambda s: (-s["count"], -(len(s["takes"]) + s["sessions"])))
+    return out
+
+
 DECLARED_NOTE = (
     "Only skills you have added to your profile can be picked here. A skill's rating is the "
     "median of what members scored the posts that used it, and each rating links to that work."
 )
 
 
-def declared_skills(user):
+_OWN = object()     # "the member themself", told apart from None, which is a logged-out stranger
+
+
+def declared_skills(user, viewer=_OWN):
     """The skills this member has LEARNED (declared on their profile), each with its rating
     and the work that earned it. What the "Skills used on this" picker offers.
 
@@ -106,50 +164,31 @@ def declared_skills(user):
     an empty rating invites a real one and a fake one ends the question.
 
     Work is read from the rating rows (`SkillRating.item_id`), so a link is only ever to a post
-    that actually produced a rating, and only one this member may open.
+    that actually produced a rating, and only one `viewer` may open. WHO rated is only ever told to
+    the member themself.
     """
     from .models import profile_for
-    from .personaz import personas_of
+    from .personaz import personas_of, rate_unit_of
 
     from .postz import declared_skill_names
+    from .skillcredit import practice_behind
     from .social import _periods_of, _skill_years, skill_activity
 
+    own = viewer is _OWN or (viewer is not None and viewer.pk == user.pk)
+    viewer = user if own else viewer
     personas = personas_of(profile_for(user))
     seen = declared_skill_names(user)           # the one rule, shared with the write paths
     names = sorted(seen)
 
     rated = {r["skill"]: r for r in skills_of(user) if r["skill"] in seen}
 
-    # Which posts gave each skill its rating: one query for the rows, one for the posts.
-    rows = list(SkillRating.objects.filter(subject=user, skill__in=names, item_id__startswith="post:")
-                .order_by("-created_at").values_list("skill", "item_id", "score", "rater__username")[:WORK_SCAN])
-    by_pair = {}
-    raters_of = {}          # skill -> [(post id, rater, score)], newest first
-    for skill, item_id, score, rater in rows:
-        _pid = item_id.split(":", 1)[1]
-        if _pid.isdigit():
-            raters_of.setdefault(skill, []).append((int(_pid), rater, score))
-        pid = item_id.split(":", 1)[1]
-        if pid.isdigit():
-            by_pair.setdefault((skill, int(pid)), []).append(score)
-    posts = {p.id: p for p in Post.objects.filter(pk__in={pid for _, pid in by_pair})}
-    work = {}
-    for (skill, pid), scores in by_pair.items():           # newest first, as read
-        p = posts.get(pid)
-        if p is None or not can_view_post(p, user):        # a deleted or unopenable post is no link
-            continue
-        scores = sorted(scores)
-        n = len(scores)
-        work.setdefault(skill, []).append({
-            "id": p.id, "title": p.title, "url": f"/p/{p.id}", "item_key": f"post:{p.id}",
-            "rating": scores[n // 2] if n % 2 else round((scores[n // 2 - 1] + scores[n // 2]) / 2, 1),
-            "count": n,
-        })
+    raters_of, posts, work = _work_behind(user, names, viewer)
+    takes, sessions = practice_behind(user, seen, viewer)
 
     # WHO rated is StatZ's (or the sample's); the numbers and counts stay everybody's. A rater is
     # named only beside a post the owner may open, so this never names someone on a hidden post.
     from .statz_trial import has_statz
-    show_raters = has_statz(user)
+    show_raters = own and has_statz(user)
     out, claimed = [], set()
     for persona in personas:
         skills = []
@@ -167,12 +206,17 @@ def declared_skills(user):
                        **({"end_precision": "year"} if b and raw.get(a, {}).get("end_precision") == "year" else {})}
                       for a, b in _periods_of(s)]
             earliest = min(stints, key=lambda x: x["start"], default=None)
-            pieces = sorted(work.get(name, []), key=lambda w: -w["count"])   # stable: ties stay newest-first
+            pieces = work.get(name, [])
             skills.append({
                 "skill": name,
                 "rating": r["rating"] if r else None,
                 "count": r["count"] if r else 0,
                 **({"coach": r["coach"]} if r and r.get("coach") else {}),
+                # The member's own price. Set by them, never worked out from the rating beside it.
+                **({"rate_cents": s["rate_cents"], "rate_unit": rate_unit_of(s)} if s.get("rate_cents") else {}),
+                # Coach takes and BodieZ workouts the member credited to this skill.
+                "takes": takes.get(name, []),
+                "sessions": sessions.get(name, 0),
                 # Experience is time SERVED on the skill, summed from the stints the member declared
                 # (never elapsed time, never inferred). None, not 0, when it was never dated.
                 #   `learned` is the date they say they learned it (the earliest stint), `periods` the
@@ -194,7 +238,7 @@ def declared_skills(user):
                 "approximate": any(x.get("precision") == "year" or x.get("end_precision") == "year" for x in stints),
                 "work": pieces[:WORK_PER_SKILL],
                 "work_total": len(pieces),
-                "raters_locked": not show_raters,
+                **({"raters_locked": not show_raters} if own else {}),
                 **({"raters": [{"username": u, "score": sc, "post_id": pid, "title": posts[pid].title}
                                for pid, u, sc in raters_of.get(name, [])
                                if pid in posts and can_view_post(posts[pid], user)][:RATERS_PER_SKILL]}

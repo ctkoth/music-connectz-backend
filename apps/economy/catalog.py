@@ -54,7 +54,7 @@ SPECZ_VALUE_MAX = 200
 # than printing this number.
 UNLIMITED_CHARS = 10 ** 9
 
-# Per-tier limits. Single-file uploads in MB (Free 100MB / Premium 1GB /
+# Per-tier limits. Single-file uploads in MB (Free 300MB / Premium 1GB /
 # StatZ 10GB), total vault storage in MB (Free 500MB / Premium 5GB /
 # StatZ 100GB), char limits for messages/posts/comments/AI prompts.
 #
@@ -180,12 +180,12 @@ UNLIMITED_CHARS = 10 ** 9
 # defeat, nor moving around (Spot, jumping to a hit). The count is of FINISHED edits only (`dawpro.py`).
 #
 # `eq_bands` is how many bands one EQ holds — TrackZ's channel strip in Mix ConnectZ and the EQ effect in every DAW
-# (Corey's numbers: Free 3, Premium 6, StatZ 12; the engine runs to 32). Three is a whole EQ (lows, one
+# (Free 5, Premium 10 since Dec 2026, StatZ unlimited; the engine runs to 32). Three is already a whole EQ (lows, one
 # middle, highs); a tier buys how many more, never whether. The low cut is a filter, not a band, and is not counted.
 # Nothing is lost when it moves: an EQ already over the count keeps playing every band and only adding one locks.
 #
-# `album_songs` is how many songs one Mix ConnectZ album master holds: Free 8, Premium 11 (Corey's numbers
-# plus five, Nov 2026), so Free holds a whole EP and Premium an album. StatZ is unlimited (a recommendation,
+# `album_songs` is how many songs one Mix ConnectZ album master holds: Free 12, Premium 16 (raised
+# from 8 and 11, Dec 2026), so Free holds a whole EP and Premium an album. StatZ is unlimited (a recommendation,
 # Nov 2026), not 12: a deluxe album can run well past twelve tracks, and a cap of 12 would split one album
 # across two masters at two loudness targets, which is the thing album mastering exists to prevent. Mastering
 # runs on the member's device and is free; the tier says how many songs are brought to one loudness and tone
@@ -202,6 +202,8 @@ UNLIMITED_CHARS = 10 ** 9
 #
 # `facez_faces` is how many faces a member may keep in FaceZ, by the same numbers (Corey's call: Free 3, Premium 6, StatZ 12).
 # Nobody loses a face when it moves: over the ceiling, a member keeps every face and cannot add.
+# `group_chats` is how many group chats a member may RUN at once (`chatz.py`). Being in one is never counted, and nobody loses a
+# chat when the number moves: only a new one is refused.
 # `clean_modes` is how much of Clean ConnectZ a tier holds, in ONE number: how many of its three ways of choosing what
 # goes (Size, then Frequency, then Priority) are open — Free 1, Premium 2, StatZ all three. It says how MUCH, never whether: every tier can pick a folder, see every file
 # and clear space by a target percent or size. A recommendation of Corey's rule, reversible in one line.
@@ -209,12 +211,12 @@ UNLIMITED_CHARS = 10 ** 9
 # Free 3, Premium 6, StatZ 12. The finder is open on every plan; the tier says how OFTEN. A scan counts once it has
 # finished (a cancelled or failed one costs nothing), and `cleandupes.py` serves the number before the button is pressed.
 TIER_LIMITS = {
-    TIER_FREE: {"char_limit": 400, "upload_mb": 100, "storage_mb": 500, "embeds_per_post": 3,
-                "widgets_open": 3, "custom_groups": 3, "soundcloud_import": 10, "profile_links": 25,
-                "imagez_layers": 3, "imagez_fonts": 3, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 3, "glow_colors": 3, "split_opens": 3, "album_songs": 8, "bodiez_float": 3, "bodiez_autotrim": 3, "clean_modes": 1, "clean_dupe_runs": 3, "daw_pro_runs": 3, "daw_pitch_tenths": 3, "daw_pitch_runs": 3, "daw_undo_steps": 3, "coach_opus_monthly": 0, "parcel_templates": 3, "parcel_groups": 3, "journals": 3, "journal_templates": 3, "dock_apps": 3, "note_versions": 3, "note_folders": 3, "note_links": 3, "budget_goals": 3},
-    TIER_PREMIUM: {"char_limit": 1500, "upload_mb": 1024, "storage_mb": 5120, "embeds_per_post": 6,
-                   "widgets_open": 6, "custom_groups": 6, "soundcloud_import": 25, "profile_links": 100,
-                   "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 6, "glow_colors": 6, "split_opens": 6, "album_songs": 11, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 2, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 6, "daw_pitch_runs": 6, "daw_undo_steps": 6, "coach_opus_monthly": 5, "parcel_templates": 6, "parcel_groups": 6, "journals": 6, "journal_templates": 6, "dock_apps": 6, "note_versions": 6, "note_folders": 6, "note_links": 6, "budget_goals": 6},
+    TIER_FREE: {"bookz_minutes": 5, "char_limit": 1000, "upload_mb": 300, "storage_mb": 2048, "embeds_per_post": 6,
+                "widgets_open": 6, "custom_groups": 6, "soundcloud_import": 25, "profile_links": 25,
+                "imagez_layers": 6, "imagez_fonts": 6, "facez_faces": 3, "tone_presets": 3, "anime_shots": 3, "eq_bands": 5, "glow_colors": 5, "split_opens": 6, "album_songs": 12, "bodiez_float": 6, "bodiez_autotrim": 6, "clean_modes": 1, "clean_dupe_runs": 6, "daw_pro_runs": 6, "daw_pitch_tenths": 3, "daw_pitch_runs": 6, "daw_undo_steps": 20, "coach_opus_monthly": 0, "parcel_templates": 6, "parcel_groups": 6, "journals": 6, "journal_templates": 6, "dock_apps": 5, "note_versions": 6, "note_folders": 6, "note_links": 6, "budget_goals": 6, "budget_cat_rules": 6, "group_chats": 6, "scheduled_posts": 6, "breath_patterns": 6},
+    TIER_PREMIUM: {"bookz_minutes": 10, "char_limit": 3000, "upload_mb": 1024, "storage_mb": 10240, "embeds_per_post": 12,
+                   "widgets_open": 12, "custom_groups": 12, "soundcloud_import": 50, "profile_links": 100,
+                   "imagez_layers": 12, "imagez_fonts": 12, "facez_faces": 6, "tone_presets": 6, "anime_shots": 6, "eq_bands": 10, "glow_colors": 8, "split_opens": 12, "album_songs": 16, "bodiez_float": 12, "bodiez_autotrim": 12, "clean_modes": 2, "clean_dupe_runs": 12, "daw_pro_runs": 12, "daw_pitch_tenths": 6, "daw_pitch_runs": 12, "daw_undo_steps": 50, "coach_opus_monthly": 5, "parcel_templates": 12, "parcel_groups": 12, "journals": 12, "journal_templates": 12, "dock_apps": 10, "note_versions": 12, "note_folders": 12, "note_links": 12, "budget_goals": 12, "budget_cat_rules": 12, "group_chats": 12, "scheduled_posts": 12, "breath_patterns": 12},
     # StatZ writes without a character cap (Corey's call). It was 5,000 for a
     # day; nothing was lost either way, since the cap is applied on write.
     #
@@ -233,13 +235,13 @@ TIER_LIMITS = {
     #   anime_shots None       a MovieZ scene is about sixty shots; twelve would be 96 seconds.
     #   clean_modes None       there are three ways to choose; 12 would be a false number.
     #   glow_colors None       the palette has 12 colours; a fixed 12 would lock a 13th colour added later.
-    TIER_STATZ: {"char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 12,
-                 "widgets_open": 12, "custom_groups": 12, "soundcloud_import": None, "profile_links": None,
-                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": 12, "parcel_templates": 12, "parcel_groups": 12, "journals": 12, "journal_templates": 12, "dock_apps": 12, "note_versions": 12, "note_folders": 12, "note_links": 12, "budget_goals": 12},
+    TIER_STATZ: {"bookz_minutes": 15, "char_limit": UNLIMITED_CHARS, "upload_mb": 10240, "storage_mb": 102400, "embeds_per_post": 24,
+                 "widgets_open": 24, "custom_groups": 24, "soundcloud_import": None, "profile_links": None,
+                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": 12, "tone_presets": 12, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": 12, "parcel_templates": 24, "parcel_groups": 24, "journals": 24, "journal_templates": 24, "dock_apps": 20, "note_versions": 24, "note_folders": 24, "note_links": 24, "budget_goals": 24, "budget_cat_rules": 24, "group_chats": 24, "scheduled_posts": 24, "breath_patterns": 24},
     # Owner god-mode: effectively unlimited.
-    TIER_DEBUG: {"char_limit": UNLIMITED_CHARS, "upload_mb": 1048576, "storage_mb": 10485760, "embeds_per_post": 999,
+    TIER_DEBUG: {"bookz_minutes": 15, "char_limit": UNLIMITED_CHARS, "upload_mb": 1048576, "storage_mb": 10485760, "embeds_per_post": 999,
                  "widgets_open": 999, "custom_groups": 999, "soundcloud_import": None, "profile_links": 999,
-                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": None, "tone_presets": None, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": None, "parcel_templates": None, "parcel_groups": None, "journals": None, "journal_templates": None, "dock_apps": None, "note_versions": None, "note_folders": None, "note_links": None, "budget_goals": None},
+                 "imagez_layers": None, "imagez_fonts": None, "facez_faces": None, "tone_presets": None, "anime_shots": None, "eq_bands": None, "glow_colors": None, "split_opens": None, "album_songs": None, "bodiez_float": None, "bodiez_autotrim": None, "clean_modes": None, "clean_dupe_runs": None, "daw_pro_runs": None, "daw_pitch_tenths": None, "daw_pitch_runs": None, "daw_undo_steps": None, "coach_opus_monthly": None, "parcel_templates": None, "parcel_groups": None, "journals": None, "journal_templates": None, "dock_apps": None, "note_versions": None, "note_folders": None, "note_links": None, "budget_goals": None, "budget_cat_rules": None, "group_chats": None, "scheduled_posts": None, "breath_patterns": None},
 }
 
 
@@ -275,7 +277,7 @@ def tier_ladder():
     would buy.
 
     `TierUpgradePrompt.jsx` carried its own copy of this
-    (`upload_mb: {free: 100, premium: 1024, statz: 10240}`), which is the same
+    (`upload_mb: {free: 300, premium: 1024, statz: 10240}`), which is the same
     table typed twice — and the copy in the client is the one nobody updates
     when the ladder moves, so a member would be sold a number the server does
     not honour.
@@ -406,6 +408,19 @@ def key_voice_ladder():
             for t in (TIER_FREE, TIER_PREMIUM, TIER_STATZ)]
 
 
+# Genre detections a day (genredetect.py). Free at every tier: the picker always works by hand.
+GENRE_DETECT_DAILY = {
+    TIER_FREE: 20,
+    TIER_PREMIUM: 60,
+    TIER_STATZ: 200,
+    TIER_DEBUG: 10 ** 6,
+}
+
+
+def genre_detect_cap(tier):
+    return GENRE_DETECT_DAILY.get(tier, GENRE_DETECT_DAILY[TIER_FREE])
+
+
 # Sentence ConnectZ's brief is not a post. It is the material the writer works
 # FROM — a resume is written from a pasted work history, an essay from the sources
 # it must cite — and the 400 characters a Free member may publish in a post is a
@@ -416,8 +431,8 @@ def key_voice_ladder():
 # costs is bounded by DAILY_PROMPT_MAX_CENTS, which caps the price of a free run
 # whatever its length.
 WRITER_BRIEF_CHARS = {
-    TIER_FREE: 3000,
-    TIER_PREMIUM: 6000,
+    TIER_FREE: 6000,
+    TIER_PREMIUM: 12000,
     TIER_STATZ: UNLIMITED_CHARS,
     TIER_DEBUG: UNLIMITED_CHARS,
 }
@@ -526,11 +541,11 @@ def over_char_limit(text, tier):
 
 
 # How long after posting a message/comment/post/rating you can still edit it, by
-# tier: Free 4 min, Premium 40 min, StatZ 4 hours. (Owner/debug: no limit.)
+# tier: Free 15 min, Premium 2 hours, StatZ 24 hours. (Owner/debug: no limit.)
 EDIT_WINDOW_SECONDS = {
-    TIER_FREE: 4 * 60,
-    TIER_PREMIUM: 40 * 60,
-    TIER_STATZ: 4 * 3600,
+    TIER_FREE: 15 * 60,          # raised from 4 minutes (Dec 2026): a typo noticed a few minutes later is fixable
+    TIER_PREMIUM: 2 * 3600,
+    TIER_STATZ: 24 * 3600,
     TIER_DEBUG: 10 ** 9,
 }
 
@@ -581,11 +596,13 @@ JOURNAL_LIMITS = {
     # It lowers Premium (tags 20, people 10, entries a day 10) and StatZ (tags 60) and Free's tags (5), so the
     # rule that makes that safe is in `journalz._edit`: an edit keeps whatever the entry already holds, and a
     # number only ever refuses a NEW tag, person, attachment or entry.
-    TIER_FREE: {"attachments": 3, "tags": 3, "people": 3, "per_day": 3},
-    TIER_PREMIUM: {"attachments": 6, "tags": 6, "people": 6, "per_day": 6},
-    TIER_STATZ: {"attachments": 12, "tags": 12, "people": 12, "per_day": 12},
+    # Raised (Dec 2026, while the platform is small and comfort matters more than scarcity): 5 / 10 / 20. A number only
+    # ever refuses a NEW tag, person, attachment or entry, so nothing a member holds is touched.
+    TIER_FREE: {"attachments": 6, "tags": 6, "people": 6, "per_day": 6},
+    TIER_PREMIUM: {"attachments": 12, "tags": 12, "people": 12, "per_day": 12},
+    TIER_STATZ: {"attachments": 24, "tags": 24, "people": 24, "per_day": 24},
     # The owner keeps the old generous numbers where they were above 12; attachments follow the engine's bound.
-    TIER_DEBUG: {"attachments": 12, "tags": 60, "people": 30, "per_day": 500},
+    TIER_DEBUG: {"attachments": 24, "tags": 60, "people": 30, "per_day": 500},
 }
 
 
@@ -1142,15 +1159,15 @@ OCC_MAX_FILE_CHARS = 200_000        # one file; matches modal_sandbox.MAX_SOURCE
 OCC_MAX_PROJECT_NAME_CHARS = 80
 # StatZ's 4,000 files stay: files in ONE project are volume, not a count of things made (projects are 3 / 6 / 12).
 OCC_PROJECT_FILES = {               # files per project, by tier
-    TIER_FREE: 40,
-    TIER_PREMIUM: 400,
+    TIER_FREE: 100,
+    TIER_PREMIUM: 1_000,
     TIER_STATZ: 4_000,
     TIER_DEBUG: 40_000,
 }
 OCC_PROJECTS = {                    # projects per member, by tier: 3 / 6 / 12 (Corey, Dec 2026); only a NEW one is refused
-    TIER_FREE: 3,
-    TIER_PREMIUM: 6,
-    TIER_STATZ: 12,
+    TIER_FREE: 5,
+    TIER_PREMIUM: 10,
+    TIER_STATZ: 20,
     TIER_DEBUG: 2_000,
 }
 

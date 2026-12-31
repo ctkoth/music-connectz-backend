@@ -31,7 +31,7 @@ anthropic>=0.40
 # The sandbox OCC runs code in. Active only when MODAL_TOKEN_ID and
 # MODAL_TOKEN_SECRET are set; until then the run endpoint 503s with the reason
 # and /occ/spec/ reports can_execute=False.
-modal>=1.5
+modal>=1.7
 # Pitch and timing analysis of a take (apps/economy/take_analyzer.py). Unlike
 # every optional dependency above, this one has no key to leave unset — it is
 # either installed or the analysis endpoint says it is unavailable, which is

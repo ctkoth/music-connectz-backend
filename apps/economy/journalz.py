@@ -50,6 +50,7 @@ from rest_framework.views import APIView
 from django.contrib.auth import get_user_model
 
 from .catalog import TIER_LIMITS, higher_tiers_keep, journal_limits_for, over_char_limit
+from . import journalz_trash as trash
 from .features import can_use, gate_detail
 from .instruments import profile_for_app
 from .models import (
@@ -75,6 +76,12 @@ MOOD_LABEL = dict(JOURNAL_MOODS)
 # not a year — the date filters below are how you reach further back, and they
 # are free at every tier.
 PAGE = 200
+
+# What an entry's attachments can be filtered by: the PostZ slot names, which is what `items[].type` holds.
+HAS_KINDS = ("image", "audio", "video", "text")
+HAS_LABELS = {"image": "a picture", "audio": "a recording", "video": "a video", "text": "a script"}
+OLDER_NOTE = ("Entries come newest first, %d at a time. Older ones are one press away; nothing is skipped "
+              "and nothing is counted again.") % PAGE
 
 # The QuestZ daily an entry completes. Named here so the composer can quote the
 # reward before anything is written, and imported by questz.py so the number
@@ -611,18 +618,43 @@ class JournalZView(APIView):
         # only looks at the top of the pile is worse than no search.
         tag = (q.get("tag") or "").strip().lstrip("#").lower()
         person = (q.get("person") or "").strip().lstrip("@").lower()
-        if tag or person:
+        # Entries that carry a picture, a recording, a video or a script. Junk is refused for the same reason a
+        # junk shelf is: "entries with a hologram" answered with everything would read as if all of them had one.
+        has = (q.get("has") or "").strip().lower()
+        if has and has not in HAS_KINDS:
+            return Response({"detail": "has must be one of: " + ", ".join(HAS_KINDS) + "."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        # Where to start. Newest first, so 0 is the top and each press of "older" asks for the next page.
+        # A junk offset is refused, not read as 0: it would hand the same page back and a loop would never end.
+        raw_off = q.get("offset")
+        offset = 0
+        if raw_off not in (None, ""):
+            if not str(raw_off).isdigit():
+                return Response({"detail": "offset must be a whole number, 0 or more."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            offset = int(raw_off)
+        # One more than a page is read, only to learn whether there is another page. It is never served.
+        want = offset + PAGE + 1
+        if tag or person or has:
+            seen = 0
             entries = []
             for e in qs.iterator(chunk_size=200):
                 if tag and tag not in (e.tags or []):
                     continue
                 if person and person not in [str(x).lower() for x in (e.people or [])]:
                     continue
+                if has and not any(isinstance(i, dict) and i.get("type") == has for i in (e.items or [])):
+                    continue
+                seen += 1
+                if seen <= offset:
+                    continue
                 entries.append(e)
-                if len(entries) >= PAGE:
+                if len(entries) > PAGE:
                     break
         else:
-            entries = list(qs[:PAGE])
+            entries = list(qs[offset:want])
+        more = len(entries) > PAGE
+        entries = entries[:PAGE]
 
         # Read ONCE for the page, like the coach's price on the PostZ feed: it
         # reads the wallet and every row's share door quotes it.
@@ -642,9 +674,18 @@ class JournalZView(APIView):
             "entries": rows,
             "view": view,
             "count": len(rows),
+            # Paging: `more` says there is an older page, `next_offset` is where it starts. `older_note` is the sentence.
+            "offset": offset,
+            "more": more,
+            "next_offset": offset + len(rows) if more else None,
+            "page_size": PAGE,
+            "older_note": OLDER_NOTE,
+            "has_kinds": [{"key": k, "label": HAS_LABELS[k]} for k in HAS_KINDS],
             "streak": streak_days(request.user),
             "days_kept": mine_all.values("day").distinct().count(),
             "entries_kept": mine_all.count(),
+            # How many are in the Trash (restorable), so the screen can offer the door only when there is something behind it.
+            "trash_n": JournalEntry.everything.filter(author=request.user, trashed_at__isnull=False).count(),
             "tags": [{"tag": t, "count": n} for t, n in
                      sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))[:40]],
             "moods": [{"key": k, "label": v} for k, v in JOURNAL_MOODS],
@@ -884,20 +925,25 @@ class JournalEntryView(APIView):
         return Response(entry_dict(e, request.user, share_cost=share_quote(request.user)))
 
     def delete(self, request, pk):
+        """Moves the entry to the Trash (restorable for a month); `?forever=1` deletes it for good, as it always did."""
         e = JournalEntry.objects.filter(pk=pk, author=request.user).first()
         if not e:
             return Response({"detail": "entry not found"}, status=status.HTTP_404_NOT_FOUND)
         day, post_id = str(e.day), e.shared_post_id
-        e.delete()
-        return Response({
-            "deleted": True, "id": pk, "day": day,
-            # Deleting the diary entry does not unpublish the post it became —
-            # said plainly, because a member who assumes it does has just left
-            # something public they meant to take down.
-            "shared_post_id": post_id,
-            "note": ("The post you published from this entry is still up — "
-                     "delete it in PostZ if you want it gone." if post_id else ""),
-        })
+        # Deleting the diary entry does not unpublish the post it became — said plainly, because a member who assumes it
+        # does has just left something public they meant to take down.
+        post_note = ("The post you published from this entry is still up — "
+                     "delete it in PostZ if you want it gone." if post_id else "")
+        if (request.query_params.get("forever") or "").lower() in ("1", "true", "yes"):
+            e.delete()
+            return Response({"deleted": True, "id": pk, "day": day, "shared_post_id": post_id, "note": post_note})
+        pushed = trash.move_to_trash(e)
+        e.refresh_from_db()
+        note = f"Moved to the Trash. You can restore it for {trash.TRASH_DAYS} days. {post_note}"
+        if pushed:
+            note += f" The Trash holds {trash.MAX_TRASHED}, so the oldest {pushed} left it for good."
+        return Response({"deleted": True, "trashed": True, "id": pk, "day": day, "shared_post_id": post_id,
+                         "purge_at": trash.purge_at(e).isoformat(), "pushed_out": pushed, "note": note.strip()})
 
 
 class JournalShareView(APIView):
@@ -919,6 +965,7 @@ class JournalShareView(APIView):
         e = self._entry(request, pk)
         if not e:
             return Response({"detail": "entry not found"}, status=status.HTTP_404_NOT_FOUND)
+        from .journalz_media import has_several
         skills = [s for s in (x.strip() for x in
                               (request.query_params.get("skills") or "").split(",")) if s]
         already = set(e.mentions.values_list("user__username", flat=True))
@@ -932,6 +979,10 @@ class JournalShareView(APIView):
             "place_shared": e.place_name or "",
             "coordinates_shared": bool(e.place_exact and e.place_lat is not None),
             "currently": e.visibility,
+            # Several of a kind publish together as an album, because a post otherwise carries one of each. Said here
+            # so the member knows before pressing; it used to be a refusal naming a box this screen does not have.
+            "album": has_several(e.items),
+            "attachments": len(e.items or []),
             "warn": ("This entry is private. Publishing it changes that — the "
                      "words leave your diary and the entry is marked shared."
                      if e.is_private else ""),
@@ -955,6 +1006,7 @@ class JournalShareView(APIView):
             return Response({"detail": "Publishing to just yourself is what the entry "
                                        "already is. Pick public or members only."},
                             status=status.HTTP_400_BAD_REQUEST)
+        from .journalz_media import has_several
         media = entry_media(e)
         body = e.body or ""
         if e.place_name:
@@ -967,6 +1019,7 @@ class JournalShareView(APIView):
             "media_type": next((k for k in ("audio", "video", "image") if media.get(k)), ""),
             "media_url": next((media[k] for k in ("audio", "video", "image") if media.get(k)), ""),
             "items": e.items or [],
+            "is_album": has_several(e.items),
         })
         if err:
             # The entry is untouched when the post refuses — the daily submission
@@ -986,29 +1039,16 @@ class JournalShareView(APIView):
 
 
 class JournalLookbackView(APIView):
-    """GET /api/economy/journalz/lookback/ — this date, in every year you kept it.
+    """GET /api/economy/journalz/lookback/ — this date, in every other year you kept it, as whole entries.
 
-    Premium, through the standard gate: `can_use` decides, `gate_detail` writes
-    the refusal, and the client renders the lock from `/features/` rather than
-    keeping its own copy of the rule.
-
-    Gated rather than free because of what it is: it only exists for a member
-    who already has years of entries, which means it is a reason to stay rather
-    than a toll on starting. The diary itself is free, and a paywall on writing
-    something down is one this app is not going to have.
+    Free, like `journalz/onthisday/`. This one was Premium while that one, which shows the same entries, was not, so a
+    member was being sold something already on the screen for nothing. The screen uses `onthisday/`; this stays for a
+    page that was open before the change.
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        tier = membership_for(request.user).tier
-        if not can_use(tier, "journalz_lookback"):
-            return Response({**gate_detail("journalz_lookback"),
-                             # A gate that only says no is a dead end. Say what is
-                             # behind it, so the upgrade is a decision and not a
-                             # guess.
-                             "preview": self._preview(request.user)},
-                            status=status.HTTP_403_FORBIDDEN)
         day = parse_day(request.query_params.get("day") or str(timezone.localdate()))
         rows = [e for e in JournalEntry.objects.filter(
             author=request.user, day__month=day.month, day__day=day.day)
@@ -1020,21 +1060,6 @@ class JournalLookbackView(APIView):
                                  mentions=told.get(e.id, 0)) for e in rows],
             "count": len(rows),
         })
-
-    @staticmethod
-    def _preview(user):
-        """How many entries are waiting behind the gate, without showing one.
-        A count is honest and a teaser is not — this says what upgrading opens
-        for THIS member, which for a member with no history is nothing, and it
-        says that too."""
-        today = timezone.localdate()
-        n = JournalEntry.objects.filter(author=user, day__month=today.month,
-                                        day__day=today.day).exclude(day=today).count()
-        return {"entries_on_this_date": n,
-                "what": (f"You have {n} entr{'y' if n == 1 else 'ies'} written on this "
-                         "date in other years." if n else
-                         "Nothing on this date in another year yet — this one grows "
-                         "as you keep it.")}
 
 
 class JournalExportView(APIView):

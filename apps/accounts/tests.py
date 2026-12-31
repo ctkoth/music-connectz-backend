@@ -60,11 +60,13 @@ class AuthFlowTests(TestCase):
     def test_me_refuses_a_bio_over_the_tier_limit(self):
         """The bio used to be sliced to the column width here, which silently
         cut a Premium member. It is now refused with the cap named."""
+        from apps.economy.catalog import limits_for
+        cap = limits_for("free")["char_limit"]
         user = User.objects.create_user("bio", "bio@example.com", PASSWORD)
         self.client.force_authenticate(user)
-        resp = self.client.patch("/api/auth/me/", {"bio": "B" * 900}, format="json")
+        resp = self.client.patch("/api/auth/me/", {"bio": "B" * (cap + 1)}, format="json")
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertEqual(resp.data["char_limit"], 400)   # Free
+        self.assertEqual(resp.data["char_limit"], cap)
         self.assertEqual(profile_for(user).bio, "")
 
     def test_me_accepts_a_bio_the_tier_allows(self):

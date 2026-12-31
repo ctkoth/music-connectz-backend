@@ -44,6 +44,7 @@ from .characterz import prompt_block
 from .gemini import _bill, _key, generate_content
 from .mangaz import STYLES, chars_for, price as plan_price
 from .media import stable_media_url
+from . import characterz
 from .models import AnimeWork, Character, VideoWork, membership_for, wallet_for, is_platform_owner
 from .videostitch import ffmpeg_exe
 from .videoz import CLIP_SECONDS, poll, price_cents, start_render
@@ -232,7 +233,7 @@ def advance(work):
     """Move a rendering piece forward: poll its shots, start queued ones, join when nothing is left."""
     if work.status != AnimeWork.STATUS_RENDERING:
         return
-    chars = list(Character.objects.filter(user=work.user, id__in=work.character_ids))
+    chars = list(characterz.usable(work.user).filter(id__in=work.character_ids))
     for w in _works(work).values():
         if w.status == VideoWork.STATUS_PENDING:
             poll(w)
@@ -288,7 +289,7 @@ class AnimeConnectZView(APIView):
             formats.append({"key": k, **{x: f[x] for x in ("label", "emoji", "min", "max", "aspects", "what")},
                             "allowed": rng is not None, "shots_max": rng[1] if rng else 0,
                             "locked": "" if rng else f"{f['label']} starts at {f['min']} shots; your plan holds {shot_cap(request.user)}."})
-        chars = [{"id": c.id, "name": c.name} for c in Character.objects.filter(user=request.user)[:60]]
+        chars = [{"id": c.id, "name": c.name} for c in characterz.usable(request.user)[:60]]
         return Response({
             "formats": formats, "styles": STYLES, "clip_seconds": CLIP_SECONDS, "clip_price_cents": price_cents(),
             "shot_cap": shot_cap(request.user),
@@ -340,7 +341,7 @@ class AnimePlanView(APIView):
             return Response({"detail": f"Your tier casts {cap} characters — pick fewer"
                                        + (f", or upgrade ({words})." if words else ".")},
                             status=status.HTTP_403_FORBIDDEN)
-        chars = list(Character.objects.filter(user=request.user, id__in=ids))
+        chars = list(characterz.usable(request.user).filter(id__in=ids))
         if not chars:
             return Response({"detail": "Cast at least one of your characters (make one in CharacterZ)."}, status=status.HTTP_400_BAD_REQUEST)
         aspect = d.get("aspect") if d.get("aspect") in FORMATS[fmt]["aspects"] else FORMATS[fmt]["aspects"][0]
@@ -441,7 +442,7 @@ class AnimeRenderView(APIView):
         if not won:
             return Response({"detail": "This one is already rendering."}, status=status.HTTP_409_CONFLICT)
         work.refresh_from_db()
-        _start_some(work, list(Character.objects.filter(user=request.user, id__in=work.character_ids)))
+        _start_some(work, list(characterz.usable(request.user).filter(id__in=work.character_ids)))
         work.refresh_from_db()
         if all(s.get("failed") for s in work.shots):
             _fail(work, "None of the shots could start. Nothing was charged.")

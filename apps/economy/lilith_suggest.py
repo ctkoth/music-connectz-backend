@@ -39,6 +39,7 @@ CACHE_SECONDS = 600
 PERSONA_ROUTINES = {
     ("indieartist", "independentartist"): ["breathe_first", "with_the_click", "weekly_challenge", "ship_one"],
     ("producer",): ["ship_one", "release_day", "tidy_portfolio", "weekly_challenge"],
+    ("deejay", "dj"): ["ship_one", "read_the_room", "with_the_click", "tidy_portfolio"],
     ("mixengineer",): ["ship_one", "skill_check", "tidy_portfolio"],
     ("ghostwriter",): ["one_paragraph", "ship_one", "tidy_portfolio"],
     ("designer", "videographer", "director"): ["ship_one", "tidy_portfolio", "read_the_room"],
@@ -70,6 +71,7 @@ PERSONA_TASKS = {
     ("designer",): ["make_image", "edit_picture", "manga_page", "make_face"],
     ("videographer", "director"): ["cut_video", "make_video", "make_image"],
     ("producer",): ["make_instrumental", "master_mix", "post_finished"],
+    ("deejay", "dj"): ["master_mix", "post_finished", "message_member"],
     ("mixengineer",): ["master_mix", "post_finished"],
     ("ghostwriter",): ["write_hook", "journal_one"],
     ("indieartist", "independentartist"): ["post_finished", "weekly_challenge", "release_day"],

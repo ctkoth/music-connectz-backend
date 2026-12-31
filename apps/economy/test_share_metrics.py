@@ -5,13 +5,12 @@ suggestions, and the rest of the read (where they are, what they aim at, the son
 An audit found a share made from the HISTORY thinner than one made from the live result, so the two
 are pinned to the same fields here."""
 from django.contrib.auth import get_user_model
-from django.core.files.base import ContentFile
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from . import scoreshare
 from . import takescorez as T
-from .models import Post, ScoreShare, TakeScore, Upload
+from .models import Post, ScoreShare, TakeScore
 
 User = get_user_model()
 
@@ -100,14 +99,16 @@ class AMetricRichPost(TestCase):
     def setUp(self):
         self.u = User.objects.create_user("po", "po@e.com", "pw12345!")
         self.take = make_take(self.u)
+        from django.core.files.base import ContentFile
+        from .models import TakeScore, Upload
+        up = Upload.objects.create(user=self.u, name="t.webm", size_bytes=3, content_type="audio/webm")
+        up.file.save("t.webm", ContentFile(b"abc"))
+        TakeScore.objects.filter(pk=self.take.pk).update(upload=up)     # a score is posted with its recording
         self.c = APIClient()
         self.c.force_authenticate(self.u)
 
     def test_posting_a_take_puts_hook_feelz_and_tips_on_the_read_card(self):
-        up = Upload.objects.create(user=self.u, name="take.webm", size_bytes=10, content_type="audio/webm")
-        up.file.save("take.webm", ContentFile(b"x" * 10))
-        TakeScore.objects.filter(pk=self.take.pk).update(upload=up)
-        r = self.c.post(f"/api/rapz/take/{self.take.pk}/post/", {"score": True, "feedback": True, "recording": False},
+        r = self.c.post(f"/api/rapz/take/{self.take.pk}/post/", {"score": True, "feedback": True, "recording": True},
                         format="json")
         self.assertEqual(r.status_code, 201, r.content)
         pid = r.json()["post_id"]

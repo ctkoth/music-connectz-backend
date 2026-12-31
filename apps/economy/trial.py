@@ -45,6 +45,7 @@ from .models import (
     TrialTake,
     trial_daily_cap,
 )
+from . import songparts
 from .scorehelp import DESCRIBE
 from .vocalcoach import score_take
 
@@ -250,6 +251,7 @@ class TrialCoachView(APIView):
             # response carries six is how a chip row ends up one short of
             # the answer.
             "scores": scores_for(self.app_key),
+            "lineup": songparts.offer(self.app_key, "free"),
             "range_label": profile["range_label"],
             "ranges": [{"key": k, "label": l} for k, l in profile["ranges"]],
             "difficulties": DIFFICULTIES,
@@ -323,6 +325,8 @@ class TrialCoachView(APIView):
             # Same reason as lyrics above: the trial is the product, so a
             # visitor who wants the mix read gets the mix read.
             mix=str(data.get("rate_mix", "")).lower() in ("1", "true", "yes", "on"),
+            artists=(songparts.clean_artists(data.get("artists"))
+                     if profile_for_app(self.app_key).get("whole_song") else ()),
         )
         if err:
             # A take the coach couldn't read doesn't burn the visitor's one
@@ -330,6 +334,10 @@ class TrialCoachView(APIView):
             body, code = err
             return Response(body, status=code)
 
+        # The visitor gets the free view, and that is all that is stored: this row is readable by its token.
+        full = payload.pop("lineup", None)
+        if full:
+            payload["lineup"] = songparts.view(full, "free")
         # Every call we paid for is written down — the address ceiling and the
         # global cap both count these rows, and a model call that left no row
         # would be money spent off the books. `scored` is what decides whether
@@ -348,7 +356,8 @@ class TrialCoachView(APIView):
             body, _code = remind_arm(take, data.get("email"), anon_id)
             emailed = body
         from .models import mint_score_share
-        share = mint_score_share(self.app_key, payload, genre=data.get("genre", ""))
+        share = mint_score_share(self.app_key, {**payload, **({"song_parts": songparts.public(full)} if full else {})},
+                                 genre=data.get("genre", ""))
         # The second take's whole point: the change since this browser's last scored one on this coach.
         previous = None
         if take.scored and anon_id:

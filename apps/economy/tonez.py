@@ -46,10 +46,19 @@ PARAMS = {
     "limiter": ("drive", "ceiling", "release"),
     "glue": ("threshold", "ratio", "attack", "release", "makeup", "mix"),
     "proverb": ("type", "decay", "predelay", "damp", "width", "mix"),
-    "prodelay": ("time", "sync", "feedback", "lowcut", "highcut", "mix"),
+    "prodelay": ("time", "sync", "offset", "pingpong", "feedback", "lowcut", "highcut", "drive", "wobble", "mix"),
     "widen": ("width",),
+    "duck": ("threshold", "ratio", "attack", "release", "depth"),
+    # The effects that hold something besides their numbers: a formula's text, a split's chains, the Grid's patch.
+    "formula": ("a", "b", "mix"),
+    "split": ("mix", *(f"{k}{n}" for k in ("level", "pan") for n in "ABCD"), "low", "high"),
+    "grid": ("level",),
 }
 MAX_INSERTS = 8
+MAX_CHAINS, MAX_PATCH, MAX_DEPTH = 4, 6, 3          # the engine's own bounds (src/daw/plugins.js)
+MAX_NESTED = 64                                     # effects in one preset, however they are nested
+MAX_EXPR = 200
+MAX_MODS, MAX_STEPS = 4, 16
 # An EQ's bands ride beside its params: how many is the tier's (`eq_bands`, said on the screen, applied there),
 # the engine's own bound is MAX_BANDS, and each band is a known type with finite numbers. A preset keeps every
 # band it was saved with, like a member over a ceiling keeps what they have.
@@ -82,35 +91,72 @@ NOTE_MAX = 200
 WHO = "Your presets are yours: they follow you to every DAW and every device. Nobody else sees them."
 
 
-def clean_chain(raw):
-    """The chain as stored: known effects only, on/off, finite numbers under their own names."""
+def _numbers(given, names):
+    out = {}
+    for k in names:
+        try:
+            v = float(given.get(k))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(v):
+            out[k] = v
+    return out
+
+
+def clean_mods(raw):
+    """What moves an effect's settings by itself: an LFO, steps, a track's loudness, its hits. The SHAPE only, like everything here."""
+    out = []
+    for m in raw if isinstance(raw, list) else []:
+        if not isinstance(m, dict) or not m.get("p"):
+            continue
+        row = {k: str(m[k])[:40] for k in ("id", "p", "kind", "shape", "src") if isinstance(m.get(k), str)}
+        row.update(_numbers(m, ("depth", "beats", "rise", "fall")))
+        row.update({k: True for k in ("glide", "oct") if m.get(k) is True})
+        if isinstance(m.get("steps"), list):
+            row["steps"] = [float(v) for v in m["steps"][:MAX_STEPS] if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)]
+        out.append(row)
+    return out[:MAX_MODS]
+
+
+def clean_chain(raw, depth=0, room=None):
+    """The chain as stored: known effects only, on/off, finite numbers under their own names, and what an effect holds inside it.
+    `room` is how many more effects this preset may hold, counted across every level of it."""
+    room = room if room is not None else [MAX_NESTED]
     out = []
     for ins in raw if isinstance(raw, list) else []:
-        if not isinstance(ins, dict) or ins.get("type") not in PARAMS:
+        if not isinstance(ins, dict) or ins.get("type") not in PARAMS or room[0] <= 0 or len(out) >= MAX_INSERTS:
             continue
-        params = {}
+        kind = ins["type"]
+        if kind == "split" and depth >= MAX_DEPTH:
+            continue
+        room[0] -= 1
         given = ins.get("params") if isinstance(ins.get("params"), dict) else {}
-        for k in PARAMS[ins["type"]]:
-            try:
-                v = float(given.get(k))
-            except (TypeError, ValueError):
-                continue
-            if math.isfinite(v):
-                params[k] = v
-        row = {"type": ins["type"], "on": ins.get("on") is not False, "params": params}
-        if ins["type"] == "eq" and isinstance(ins.get("bands"), list):
+        row = {"type": kind, "on": ins.get("on") is not False, "params": _numbers(given, PARAMS[kind])}
+        if kind == "eq" and isinstance(ins.get("bands"), list):
             row["bands"] = clean_bands(ins["bands"])
+        if kind == "formula" and isinstance(ins.get("expr"), str):
+            row["expr"] = ins["expr"][:MAX_EXPR]
+        if kind == "split":
+            row["chains"] = [clean_chain(c, depth + 1, room) for c in (ins.get("chains") if isinstance(ins.get("chains"), list) else [])[:MAX_CHAINS]]
+            if ins.get("way") in ("bands", "ms"):
+                row["way"] = ins["way"]
+            if isinstance(ins.get("strip"), list):
+                row["strip"] = [{k: True for k in ("mute", "solo") if isinstance(x, dict) and x.get(k) is True} for x in ins["strip"][:MAX_CHAINS]]
+        if kind == "grid":
+            row["patch"] = []
+            for m in (ins.get("patch") if isinstance(ins.get("patch"), list) else [])[:MAX_PATCH]:
+                inside = [] if not isinstance(m, dict) or m.get("type") in ("grid", "split", "duck") else clean_chain([m], depth + 1, room)
+                if inside:
+                    row["patch"].append({**inside[0], "id": str(m.get("id") or "")[:40], "from": str(m.get("from") or "in")[:40], "out": m.get("out") is True})
+        mods = clean_mods(ins.get("mods"))
+        if mods:
+            row["mods"] = mods
         # StatZ's blend: how much of the effect is heard against the untouched sound. Kept only when it is not
         # the full 100, so a chain saved before it existed reads exactly as it did.
-        try:
-            amt = float(ins.get("amount"))
-        except (TypeError, ValueError):
-            amt = 100.0
-        if math.isfinite(amt) and amt < 100:
+        amt = _numbers(ins, ("amount",)).get("amount", 100.0)
+        if amt < 100:
             row["amount"] = max(0.0, amt)
         out.append(row)
-        if len(out) >= MAX_INSERTS:
-            break
     return out
 
 

@@ -248,6 +248,7 @@ INSTRUMENT_PACKS = {
     "clarinetz": ["daily_clarinetz", "breathe_first", "with_the_click"],
     "trumpetz": ["daily_trumpetz", "breathe_first", "with_the_click"],
     "producez": ["daily_producez", "weekly_challenge"],
+    "songz": ["daily_songz", "weekly_challenge"],
 }
 
 # Starters about "my instrument" rather than a particular one: they open on the coach the member

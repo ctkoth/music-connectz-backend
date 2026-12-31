@@ -14,6 +14,11 @@ from .models import (
     ItemRating,
     JournalEntry,
     Post,
+    BoardPost,
+    GroupMessage,
+    Message,
+    PostDraft,
+    PostSave,
     SocialComment,
     membership_for,
     profile_for,
@@ -59,11 +64,18 @@ class AccountExportView(APIView):
             # This is the free floor under the Premium `journalz_export`, and
             # that gate's own refusal says so: what Premium buys is a formatted
             # file, never access to a member's own words.
-            "journal": list(JournalEntry.objects.filter(author=u).values(
+            "journal": list(JournalEntry.everything.filter(author=u).values(
                 "id", "day", "title", "body", "mood", "weather", "tags", "people",
                 "place_name", "place_lat", "place_lng", "items", "visibility",
-                "starred", "journal__name", "created_at")),
+                "starred", "journal__name", "created_at", "trashed_at")),
             "ratings_given": list(ItemRating.objects.filter(user=u).values("item_id", "score")),
+            # What they wrote, in both kinds of chat. The other person's half is the other person's.
+            "messages_sent": list(Message.objects.filter(sender=u, deleted_at__isnull=True).values("recipient__username", "body", "items", "created_at")),
+            "group_messages_sent": list(GroupMessage.objects.filter(sender=u, deleted_at__isnull=True).values("chat__name", "body", "items", "created_at")),
+            "board_posts": list(BoardPost.objects.filter(user=u, deleted_at__isnull=True).values(
+                "id", "board", "parent_id", "title", "body", "items", "poll", "created_at")),
+            "post_drafts": list(PostDraft.objects.filter(user=u).values("payload", "post_at", "updated_at")),
+            "saved_posts": list(PostSave.objects.filter(user=u).values("post_id", "created_at")),
             "comments": list(SocialComment.objects.filter(user=u).values("item_id", "body", "created_at")),
         })
 

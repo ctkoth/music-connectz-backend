@@ -50,14 +50,17 @@ def lift_progress(user, exercise_id, side=""):
     rows = (BodieZSet.objects
             .filter(session__user=user, session__ended_at__isnull=False, exercise_id=exercise_id, one_sided=side)
             .exclude(kind="warmup")          # a warm-up is not progress on the lift
-            .values("session_id", "session__started_at", "reps", "weight_kg")
+            .values("session_id", "session__started_at", "reps", "weight_kg", "rpe")
             .order_by("session__started_at", "session_id"))
     by = {}
     for r in rows:
         g = by.setdefault(r["session_id"], {"session_id": r["session_id"], "date": r["session__started_at"].isoformat(),
-                                            "sets": 0, "reps": 0, "volume_kg": 0.0, "top": None, "e1rm_kg": None, "best_reps": 0})
+                                            "sets": 0, "reps": 0, "volume_kg": 0.0, "top": None, "e1rm_kg": None, "best_reps": 0,
+                                            "_rpe": []})
         w, n = r["weight_kg"], r["reps"]
         g["sets"] += 1; g["reps"] += n; g["best_reps"] = max(g["best_reps"], n)
+        if r["rpe"] is not None:
+            g["_rpe"].append(float(r["rpe"]))
         if w is not None:
             g["volume_kg"] += float(w) * n
             if g["top"] is None or (float(w), n) > (g["top"]["weight_kg"], g["top"]["reps"]):
@@ -68,6 +71,11 @@ def lift_progress(user, exercise_id, side=""):
     sessions = list(by.values())[-MAX_SESSIONS:]
     for g in sessions:
         g["volume_kg"] = round(g["volume_kg"], 1)
+        # The member's own number, averaged over the sets they gave one. None (never 0) when they gave none, and the
+        # count says how many sets it covers so "7.5" of one set is not read as the whole session.
+        rpes = g.pop("_rpe")
+        g["rpe_avg"] = round(sum(rpes) / len(rpes), 1) if rpes else None
+        g["rpe_sets"] = len(rpes)
     weighted = any(g["top"] for g in sessions)
     best = {
         "e1rm_kg": max((g["e1rm_kg"] for g in sessions if g["e1rm_kg"] is not None), default=None),

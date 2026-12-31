@@ -24,12 +24,12 @@ class GoalTests(TestCase):
         self.assertEqual(self.c.patch(f"{URL}{gid}/", {"add": "x"}, format="json").status_code, 400)
 
     def test_free_keeps_three_and_only_stops_a_new_one(self):
-        for i in range(3):
+        for i in range(6):
             self.assertEqual(self.c.post(URL, {"name": f"g{i}", "target": "10"}, format="json").status_code, 201)
         r = self.c.post(URL, {"name": "g4", "target": "10"}, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertIn("stays", r.data["detail"])
-        self.assertEqual(len(self.c.get(URL).data["goals"]), 3)
+        self.assertEqual(len(self.c.get(URL).data["goals"]), 6)
 
     def test_not_anothers_and_junk(self):
         o = U.objects.create_user("o", "o@x.com", "pw12345!")

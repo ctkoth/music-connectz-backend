@@ -248,7 +248,7 @@ def account_card(u):
         "is_owner": is_owner(u),
         "posts": Post.objects.filter(author=u).count(),
         "uploads": Upload.objects.filter(user=u).count(),
-        "journal_entries": JournalEntry.objects.filter(author=u).count(),
+        "journal_entries": JournalEntry.everything.filter(author=u).count(),
         # Cents, both of them, and named so no client divides one and not the
         # other. These are the two that a delete must never quietly destroy.
         "money_cents": w.money_cents,

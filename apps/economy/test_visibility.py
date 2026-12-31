@@ -140,7 +140,7 @@ class TheScreenSeesEveryFieldTests(TestCase):
         """A member can only check what they're exposing by seeing the whole
         list — the same reason ZodiacZ publishes all twenty-four bonuses."""
         rows = settings_for(profile_for(member("allfields")))
-        self.assertEqual({r["field"] for r in rows}, set(DEFAULTS))
+        self.assertEqual({r["field"] for r in rows}, set(DEFAULTS) - {"platform_charts"})   # the owner's alone
         for r in rows:
             self.assertTrue(set(r["level"]) <= {PRIVATE, MEMBER, PUBLIC})
             self.assertEqual(r["default"], [DEFAULTS[r["field"]]])

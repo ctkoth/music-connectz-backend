@@ -15,7 +15,7 @@ from apps.economy.models import (
 User = get_user_model()
 
 PREMIUM_CAP = TIER_LIMITS[TIER_PREMIUM]["char_limit"]   # 1,500
-FREE_CAP = TIER_LIMITS[TIER_FREE]["char_limit"]         # 400
+FREE_CAP = TIER_LIMITS[TIER_FREE]["char_limit"]
 
 
 def as_tier(user, tier):
@@ -71,7 +71,7 @@ class BioLengthTests(TestCase):
         as_tier(self.user, TIER_FREE)
         resp = self.client.post("/api/economy/profile/", {"bio": "b" * (FREE_CAP + 1)}, format="json")
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn(str(FREE_CAP), resp.data["detail"])
+        self.assertIn(f"{FREE_CAP:,}", resp.data["detail"])
         self.assertEqual(resp.data["char_limit"], FREE_CAP)
 
     def test_a_refused_bio_is_not_written(self):
@@ -128,5 +128,5 @@ class CommentLengthTests(TestCase):
         as_tier(self.user, TIER_FREE)
         resp = self._comment("c" * (FREE_CAP + 1))
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn(str(FREE_CAP), resp.data["detail"])
+        self.assertIn(f"{FREE_CAP:,}", resp.data["detail"])
         self.assertFalse(SocialComment.objects.exists())

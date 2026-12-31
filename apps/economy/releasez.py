@@ -27,7 +27,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import (DEV_TAX, TIER_FREE, CollabDeal, Post, Release, membership_for,
-                     notify, profile_for)
+                     notify, profile_for, wallet_for)
 from .postz import media_slots
 
 
@@ -45,7 +45,12 @@ HOW_IT_WORKS = ("Submitting sends the release to the Music ConnectZ team, who pu
 # Corey's ladder (Nov 2026, replacing 1 / 5 / 10): Free 3, Premium 6, StatZ 12 tracks a calendar month.
 # A member over the count keeps every release already sent; only a new submission is refused. The
 # owner's own tier (debug) is uncapped.
-PER_MONTH = {TIER_FREE: 3, "premium": 6, "statz": 12}
+#
+# Corey, Dec 26, 2026: past Premium's 6 each one more is $5, past Free's 3 it is $10, from the wallet, said when they go to send it. StatZ never pays a fee to
+# distribute, so it has no count either: a paid seventh on Premium and a refused thirteenth on StatZ would make the dearer plan the
+# smaller one. What that traded away: nothing limits what StatZ sends to whoever distributes it.
+PER_MONTH = {TIER_FREE: 3, "premium": 6, "statz": None}
+EXTRA_CENTS = {TIER_FREE: 1000, "premium": 500}
 FREE_PER_MONTH = PER_MONTH[TIER_FREE]
 
 
@@ -69,7 +74,8 @@ def quota_for(user):
     tier = membership_for(user).tier
     cap = PER_MONTH.get(tier)
     if cap is None:
-        return {"tier": tier, "per_month": None, "used": None, "left": None, "next_per_month": None}
+        return {"tier": tier, "per_month": None, "used": None, "left": None, "next_per_month": None,
+                "next_unlimited": False, "extra_cents": None, "upgrade_extra_cents": None}
     now = timezone.now()
     used = Release.objects.filter(user=user, status=Release.STATUS_SUBMITTED,
                                   submitted_at__year=now.year, submitted_at__month=now.month).count()
@@ -79,7 +85,36 @@ def quota_for(user):
     # `next_unlimited`: the next plan has no monthly cap at all (Premium -> StatZ), which a
     # None in `next_per_month` alone cannot tell apart from "there is no next plan".
     return {"tier": tier, "per_month": cap, "used": used, "left": max(0, cap - used),
-            "next_per_month": nxt, "next_unlimited": has_next and nxt is None}
+            "next_per_month": nxt, "next_unlimited": has_next and nxt is None,
+            # What one more costs once the month's are used, and what it would cost on the next plan. None: it isn't sold there.
+            "statz": _statz_offer(user) if used >= cap else None,
+            "extra_cents": EXTRA_CENTS.get(tier), "upgrade_extra_cents": EXTRA_CENTS.get(order[order.index(tier) + 1]) if has_next else None}
+
+
+def _statz_offer(user):
+    """What going up to StatZ costs them, for the button shown when the month's releases are used: {cents, then_cents}, a month."""
+    from . import planupgrade
+    from .catalog import FOUNDING_PLANS, STATZ_PLANS
+    from .models import founding_status
+    up = ((planupgrade.quote(user) or {}).get("plans") or {}).get("month")
+    if up:
+        return {"cents": up["cents"], "then_cents": up["then_cents"], "target": "membershipz-upgrade"}
+    founding = founding_status()["remaining"] > 0
+    cents = (FOUNDING_PLANS if founding else STATZ_PLANS)["month"]["cents"]
+    return {"cents": cents, "then_cents": cents, "target": "membershipz-founding" if founding else "membershipz-statz"}
+
+
+def _pay(user, cents, release):
+    """Take it from the wallet in one statement, or take nothing."""
+    from django.db.models import F
+
+    from .models import Transaction, Wallet, log_resource
+    wallet_for(user)
+    if not Wallet.objects.filter(user=user, money_cents__gte=cents).update(money_cents=F("money_cents") - cents, updated_at=timezone.now()):
+        return False
+    log_resource(user, Transaction.RES_MONEY, -cents, f"One more release this month: {release.title}"[:200],
+                 app_key="distributez", target="distributez-releases")
+    return True
 
 
 def release_dict(r):
@@ -201,6 +236,7 @@ class ReleasesView(APIView):
             # Before the button, never after: how many you can still send this
             # month, and what sending actually does.
             "quota": quota_for(request.user),
+            "balance_cents": wallet_for(request.user).money_cents or 0,
             "how_it_works": HOW_IT_WORKS,
             "royalty_tax": royalty_tax(request.user),
             "is_owner": bool(request.user.is_staff or request.user.is_superuser),
@@ -311,18 +347,25 @@ class ReleaseSubmitView(APIView):
                                                "have all signed. Still waiting on " + ", ".join(f"@{u}" for u in waiting) + ".",
                                      "waiting_on": waiting}, status=status.HTTP_409_CONFLICT)
         q = quota_for(request.user)
-        if q["per_month"] is not None and q["left"] <= 0:
-            return Response(
-                {"detail": f"Your plan sends {q['per_month']} release{'s' if q['per_month'] != 1 else ''} a month "
-                           "and this month's are used. It stays ready here — send it next month"
-                           + (f", or the next plan sends {q['next_per_month']} a month." if q["next_per_month"]
-                              else ", or StatZ sends as many as you like." if q.get("next_unlimited") else "."),
-                 "quota": q, "upgrade": {"tab": "membershipz", "target": "membershipz-plans"}},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        r.status = Release.STATUS_SUBMITTED
-        r.submitted_at = timezone.now()
-        r.save(update_fields=["status", "submitted_at", "updated_at"])
+        over = q["per_month"] is not None and q["left"] <= 0
+        price = q["extra_cents"] if over else 0
+        # The price they were shown comes back with the press, so nobody is ever charged one they didn't see.
+        if price and request.data.get("pay_cents") != price:
+            return Response({"detail": f"This month's {q['per_month']} are used. One more is ${price / 100:.2f}. Nothing was sent or charged.",
+                             "quota": q, "extra_cents": price}, status=status.HTTP_402_PAYMENT_REQUIRED)
+        from django.db import transaction
+        now = timezone.now()
+        with transaction.atomic():
+            if price and not _pay(request.user, price, r):
+                have = wallet_for(request.user).money_cents or 0
+                return Response({"detail": f"One more release is ${price / 100:.2f} and your wallet has ${have / 100:.2f}. Nothing was sent or charged.",
+                                 "quota": q, "extra_cents": price, "balance_cents": have}, status=status.HTTP_402_PAYMENT_REQUIRED)
+            # Claimed in one statement, so two presses send it once and are charged once.
+            if not Release.objects.filter(pk=r.pk).exclude(status=Release.STATUS_SUBMITTED).update(
+                    status=Release.STATUS_SUBMITTED, submitted_at=now, updated_at=now):
+                transaction.set_rollback(True)
+                return Response({"detail": "That one has already gone out."}, status=status.HTTP_409_CONFLICT)
+        r.status, r.submitted_at = Release.STATUS_SUBMITTED, now
         # The owner distributes it, so the owner is told — a queue nobody is
         # told about is a release that sits.
         from .views import platform_owner
@@ -330,7 +373,7 @@ class ReleaseSubmitView(APIView):
         if owner and owner.id != request.user.id:
             notify(owner, "system", f"@{request.user.username} sent a release: “{r.title}”",
                    actor=request.user, item_id=f"release:{r.id}")
-        return Response({**release_dict(r), "quota": quota_for(request.user)})
+        return Response({**release_dict(r), "paid_cents": price, "quota": quota_for(request.user)})
 
 
 class ReleaseQueueView(APIView):

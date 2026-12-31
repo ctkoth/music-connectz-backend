@@ -7,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
+from . import coachsections as cs
 from . import vocalcoach as vc
 from .takescorez import read_of
 
@@ -47,18 +48,19 @@ class CleaningTests(TestCase):
         b = vc.part_block(p)
         for label in p["labels"]:
             self.assertIn(f"- {label}", b)
-        self.assertIn("its own row and its own score", b)
+        self.assertIn("Give every part the member named its own row", cs.ask("rapz", my_part=p))
 
     def test_sections_are_whitelisted_and_a_section_with_no_number_is_dropped(self):
-        got = vc.clean_parts([
+        got = cs.clean([
             {"label": "Verse 1", "score": 7, "from": 10, "to": 40, "mine": False, "extra": "x"},
             {"label": "Verse 2", "score": 8.4, "mine": True},
             {"label": "Hook"}, {"score": 9}, "junk",
-        ] + [{"label": f"S{i}", "score": 5} for i in range(20)])
-        self.assertEqual(got[0], {"label": "Verse 1", "score": 7, "from": 10, "to": 40, "mine": False})
-        self.assertEqual((got[1]["score"], got[1]["mine"]), (8, True))
-        self.assertEqual(len(got), vc.PARTS_MAX)
-        self.assertEqual(vc.clean_parts(None), [])
+        ] + [{"label": f"S{i}", "score": 5} for i in range(20)], "rapz", my_part=vc.clean_part("Verse 2"), me="ana")
+        self.assertEqual(got[0], {"label": "Verse 1", "score": 7, "exact": 7.0, "from": 10, "to": 40, "mine": False, "who": [],
+                                  "app_key": "rapz", "why": ""})
+        self.assertEqual((got[1]["score"], got[1]["mine"], got[1]["who"]), (8, True, ["ana"]))
+        self.assertEqual(len(got), cs.MAX_SECTIONS)
+        self.assertEqual(cs.clean(None, "rapz"), [])
 
     def test_the_history_keeps_which_part_was_scored(self):
         r = read_of({"verdict": "v", "part": {"label": "Verse 2", "labels": ["Verse 2"], "from": 45, "to": 80},
@@ -101,12 +103,12 @@ class ThePromptTests(TestCase):
         self.assertEqual(payload["part"]["label"], "Verse 2")
         self.assertEqual([p["score"] for p in payload["parts"]], [7, 8])
 
-    def test_no_part_asks_for_nothing_extra(self):
+    def test_no_part_named_scores_the_sections_and_claims_none_as_yours(self):
         payload, err, prompt = self.run_take()
         if err is not None:
             self.skipTest("transport not reachable through this stub")
         self.assertNotIn("WHOSE PART TO SCORE", prompt)
-        self.assertNotIn("parts", payload)
+        self.assertEqual([(p["score"], p["mine"], p["who"]) for p in payload["parts"]], [(7, False, []), (8, False, [])])
         self.assertNotIn("part", payload, "the audio payload must never ride out in the answer")
 
 

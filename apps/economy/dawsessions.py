@@ -19,6 +19,7 @@ names one (a copy made in another DAW shares sources). It never touches the devi
 import json
 
 from django.http import FileResponse
+from django.utils import timezone
 
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -29,6 +30,7 @@ from .models import DawSession, Upload
 
 MAX_SESSIONS = 200
 MAX_JSON_BYTES = 2_000_000
+DEVICES = ("phone", "tablet", "desktop")
 SID_OK = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
 WHO = ("Kept on your account so it opens on your other devices. The sound counts against your storage "
        "and shows in FileZ. Nobody else sees it.")
@@ -41,6 +43,7 @@ def _sid_ok(sid):
 def _summary(r):
     s = r.data if isinstance(r.data, dict) else {}
     return {"id": r.sid, "app": r.app, "name": r.name, "updated": r.updated_ms,
+            "opened": r.opened_ms, "opened_on": r.opened_on,
             "genre": str(s.get("genre") or "")[:40], "key": str(s.get("key") or "")[:12], "bpm": s.get("bpm"),
             "skills": s.get("skills") if isinstance(s.get("skills"), list) else []}
 
@@ -65,7 +68,8 @@ class DawSessionsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        rows = list(DawSession.objects.filter(owner=request.user))
+        # Most recently opened first, whichever device that was on. An edit counts as an opening.
+        rows = sorted(DawSession.objects.filter(owner=request.user), key=lambda r: -max(r.opened_ms, r.updated_ms))
         return Response({"sessions": [_summary(r) for r in rows], "who": WHO, "limit": MAX_SESSIONS})
 
 
@@ -132,6 +136,25 @@ class DawSessionDetailView(APIView):
             _delete_unshared_audio(request.user, row)
             row.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DawSessionOpenedView(APIView):
+    """POST {on}: this session was just opened on a phone, tablet or desktop.
+
+    It is what puts the same session at the top of the list on every device. The time is the server's, because two
+    devices' clocks disagree; `updated_ms` is not touched, so opening something can never count as an edit and win
+    over a real one. A session that isn't on the account has nothing to mark (404)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, sid):
+        on = str((request.data or {}).get("on") or "")
+        now = int(timezone.now().timestamp() * 1000)
+        done = DawSession.objects.filter(owner=request.user, sid=sid).update(
+            opened_ms=now, opened_on=on if on in DEVICES else "")
+        if not done:
+            return Response({"detail": "That session isn't on your account."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"id": sid, "opened": now})
 
 
 class DawSessionAudioView(APIView):

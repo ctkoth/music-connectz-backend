@@ -82,11 +82,11 @@ INLINE_MAX_MB = 14
 # that decides what can be coached, and this is a judgement about what one take
 # IS rather than what the wire can carry.
 #
-# 200MB is roughly three hours of 128kbps audio, or a long video take. A Boss
+# 300MB is roughly five hours of 128kbps audio, or a long video take. A Boss
 # Take is one take; anything past this is a session, and scoring a session as a
 # take produces a number about the wrong thing. Env-overridable because that
 # judgement may want moving without a deploy.
-MAX_MB = int(os.environ.get("COACH_MAX_MB", "200"))
+MAX_MB = int(os.environ.get("COACH_MAX_MB", "300"))
 
 # Gemini's default sampling temperature (roughly 1.0) is tuned for creative
 # variety, and a coaching score is a judgement, not a creative task — two
@@ -165,7 +165,7 @@ def cap_for(user):
     While MAX_MB was 14 the coach's was always the smaller, so the app could
     say "this isn't your tier's limit" and be right for everybody — which is
     why `max_mb_is_tier_limit` has been a hardcoded False. At 200MB that stops
-    being true: a Free member can only upload 100MB, so THEIR ceiling is their
+    being true: a Free member can only upload 300MB, so THEIR ceiling is their
     tier's, and telling them otherwise would be the app stating a size it can't
     honour with a sentence explicitly denying whose limit it is.
 
@@ -325,7 +325,6 @@ def _clamp(v, lo=1, hi=10):
 # with its number so nobody's verse is hidden inside an average.
 PART_CHOICES = ("Verse 1", "Verse 2", "Verse 3", "Verse 4", "Hook / chorus", "Bridge", "Intro", "Outro")
 PART_MAX_CHARS = 60
-PARTS_MAX = 8
 PART_NOTE = ("Pick every verse or chorus you are on and the coach scores those as your take: your score, fixes "
              "and drill are about them alone, and each one gets its own grade. The song keeps its own score. "
              "Another performer scores their own parts from their own account.")
@@ -389,36 +388,7 @@ def part_block(part):
         "taken together. Other performers' parts are not the member's: do not credit or blame the member for them.\n"
         "\"song_score\" stays about the whole song.\n"
         "If you cannot find any of those parts in the recording, say so in \"verdict\" and return \"score\": null "
-        "rather than scoring a different part.\n"
-        "Also return \"parts\": the song's sections in the order they are heard, at most "
-        f"{PARTS_MAX}, each {{\"label\": \"Verse 1\", \"from\": seconds, \"to\": seconds, "
-        "\"score\": 1-10 for how that section is performed, \"mine\": true only for a part the member named}}. "
-        "Give every part the member named its own row and its own score when you heard it. "
-        "Score a section only if you heard it; never invent one.")
-
-
-def clean_parts(raw):
-    """The sections the model listed, whitelisted. A row with no label or no score is
-    dropped: a section with no number is not a rating, and one with no name is nobody's."""
-    out = []
-    for row in raw if isinstance(raw, list) else []:
-        if not isinstance(row, dict):
-            continue
-        label = str(row.get("label") or "").strip()[:40]
-        score = _clamp(row.get("score"))
-        if not label or score is None:
-            continue
-
-        def secs(v):
-            try:
-                return max(0, int(float(v)))
-            except (TypeError, ValueError):
-                return None
-        out.append({"label": label, "score": score, "from": secs(row.get("from")),
-                    "to": secs(row.get("to")), "mine": row.get("mine") is True})
-        if len(out) >= PARTS_MAX:
-            break
-    return out
+        "rather than scoring a different part.")
 
 
 SCORE_RULE = ("Overall leans on your strongest parts — your best dimensions count "
@@ -638,7 +608,8 @@ def listener_reasons(post, limit=5):
 
 def score_take(app_key, f, content_type, *, genre, target, difficulty, style=None,
                user=None, lyrics=False, mix=False, deadline=None, listeners=None,
-               think=True, reference=False, extras=(), counted=(), link_part=None, my_part=None):
+               think=True, reference=False, extras=(), counted=(), link_part=None, my_part=None,
+               artists=(), declared=()):
     """Send one take to the model. Returns (payload, error) — exactly one is None.
 
     `link_part` is a take the model reads by ADDRESS (a public YouTube video or
@@ -696,6 +667,7 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         mix=mix,
         listeners=listeners,
         extras=extras,
+        artists=artists,
     )
     # The house voice for the PROSE inside the scored fields, from the member's
     # own row — the short form, not the full preamble. `prompt_for` states the
@@ -709,6 +681,9 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         # Before the contract, so the JSON instruction is still the last thing read.
         prompt = f"{part_block(my_part)}\n\n{prompt}"
     if not reference:
+        # Before the contract too: the whole AND each part (coachsections.py).
+        from . import coachsections
+        prompt = f"{coachsections.ask(app_key, declared, my_part)}\n\n{prompt}"
         # HealthZ: only what the member switched on, and told to shape advice, never a score. The
         # block is placed before the voice so the JSON contract is still the last thing the model reads.
         from .healthz import coach_context
@@ -978,9 +953,8 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
             "lyrics_note": str(parsed.get("lyrics_note", ""))[:800]} if lyrics else {}),
         **({"mix_note": str(parsed.get("mix_note", ""))[:800]} if mix else {}),
         "heard": clean_heard(parsed.get("heard"), set(perf) | {"other"}),
-        # Only when the member said which part is theirs: what was scored as theirs, and
-        # every section with its own number.
-        **({"part": my_part, "parts": clean_parts(parsed.get("parts"))} if my_part else {}),
+        # Only when the member said which part is theirs. Every section's own number is `parts`, added below.
+        **({"part": my_part} if my_part else {}),
         "strengths": listy(parsed.get("strengths")),
         "fixes": listy(parsed.get("fixes")),
         "next_drill": str(parsed.get("next_drill", ""))[:300],
@@ -1012,6 +986,18 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
          **({"hookz": hook} if hook_counted else {}), **({"feelz": feelz} if feelz_counted else {})},
         exact=result["score_exact"], app_key=app_key,
         strengths=result.get("strengths"), fixes=result.get("fixes"), advice=not reference)
+    if profile_for_app(app_key).get("whole_song") and not reference:
+        # The FULL line-up, for the caller to take off with `songparts.take_off` before anything is served or stored.
+        from .songparts import clean_lineup
+        result["lineup"] = clean_lineup(parsed.get("lineup"), artists)
+        from . import songmarket
+        if plan := songmarket.clean(parsed.get("marketing")):
+            result["marketing"] = plan
+    if not reference:
+        rows = coachsections.clean(parsed.get("parts"), app_key, declared=declared, my_part=my_part,
+                                   lineup=result.get("lineup"), me=getattr(user, "username", "") or "")
+        if rows or my_part:
+            result["parts"] = rows
     return result, None
 
 
@@ -1286,6 +1272,8 @@ class SingZCoachView(APIView):
         daily prompt covers it, how many they have left, and what it falls back
         to if not.
         """
+        from . import songparts
+        from .statz_trial import feature_tier
         profile = profile_for_app(self.app_key)
         tier = membership_for(request.user).tier
         cap_mb, cap_is_tier = cap_for(request.user)
@@ -1385,8 +1373,11 @@ class SingZCoachView(APIView):
             # the screen must not keep its own copy of which dimensions exist.
             "rates_mix": rates_mix(self.app_key),
             # "Which part is yours?": the choices and the sentence, so the screen types neither.
-            "my_part": {"choices": list(PART_CHOICES), "note": PART_NOTE, "max_chars": PART_MAX_CHARS,
-                        "max_parts": MY_PARTS_MAX},
+            # Not on SongZ, which scores the whole song and then everybody on it (`lineup`).
+            "my_part": (None if profile.get("whole_song") else
+                        {"choices": list(PART_CHOICES), "note": PART_NOTE, "max_chars": PART_MAX_CHARS,
+                         "max_parts": MY_PARTS_MAX}),
+            "lineup": songparts.offer(self.app_key, membership_for(request.user).tier),
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
             # What each score the coach can give means, so the result card can say beside each number what it measures.
@@ -1413,6 +1404,8 @@ class SingZCoachView(APIView):
         })
 
     def post(self, request):
+        from . import songparts
+        whole_song = bool(profile_for_app(self.app_key).get("whole_song"))
         # Rate limit check first: prevent rapid-fire abuse before doing any work.
         rate_limit_response = coach_rate_limit_check(request.user)
         if rate_limit_response:
@@ -1571,6 +1564,8 @@ class SingZCoachView(APIView):
             target = (_decl.goal_range or _decl.confirmed_range) if _decl else None
         if reference:
             return self._reference(request, f, content_type, genre, link=link)
+        from . import coachsections
+        declared = coachsections.declared_for(post)
         try:
             if stored is not None:
                 # Opened here rather than in the lookup, so a take refused on
@@ -1591,8 +1586,12 @@ class SingZCoachView(APIView):
                 listeners=listeners_for(post) or listeners_for(
                     post_for_upload(getattr(f, "instance", None), request.user)),
                 deadline=Deadline(COACH_BUDGET_SECONDS),
-                my_part=clean_part(data.get("my_part"), data.get("part_from"), data.get("part_to")),
+                my_part=(None if whole_song else
+                         clean_part(data.get("my_part"), data.get("part_from"), data.get("part_to"))),
                 link_part=(link or {}).get("part"),
+                artists=((songparts.clean_artists(data.get("artists")) or coachsections.artists_from(declared))
+                         if whole_song else ()),
+                declared=declared,
             )
         except Exception:
             # Almost always a recording that is no longer in storage. Say that,
@@ -1638,6 +1637,9 @@ class SingZCoachView(APIView):
             if link is not None and code == status.HTTP_502_BAD_GATEWAY:
                 body = {**body, "detail": LINK_UNREACHABLE, "link_unreachable": True}
             return Response(body, status=code)
+
+        # Off the payload before anything serves, shares or stores it: only `songparts.view` may show a line-up.
+        lineup = payload.pop("lineup", None)
 
         # Only bill once a usable result exists — a failed take is not charged.
         # count_daily: a coached take is a flat text-model run, so the tier's
@@ -1695,6 +1697,7 @@ class SingZCoachView(APIView):
                  str((stored or {}).get("id") or "")),
             context={"heard": payload.get("heard") or [], "verdict": payload.get("verdict", ""),
                      "genre": genre, "target": target},
+            lineup=lineup,
         )
         if _row is not None:
             # Point the ledger row for this spend at the take it bought, so LogZ
@@ -1714,7 +1717,15 @@ class SingZCoachView(APIView):
         from .models import mint_score_share
         from .challengez import challenge_tag
         _tag = challenge_tag(self.app_key, genre, data.get("difficulty"))
-        _share = mint_score_share(self.app_key, {**payload, **({"challenge": _tag} if _tag else {})},
+        if lineup:
+            if _row is not None:
+                from .songcredits import tag_artists
+                notes = tag_artists(request.user, _row)
+                out["lineup"] = {**songparts.report_for(request.user, _row), "tag_notes": notes}
+            else:
+                out["lineup"] = songparts.view(lineup, membership_for(request.user).tier)
+        _share = mint_score_share(self.app_key, {**payload, **({"challenge": _tag} if _tag else {}),
+                                                 **({"song_parts": songparts.public(lineup)} if lineup else {})},
                                   user=request.user, genre=genre)
         out["share_url"] = f"/s/{_share}" if _share else ""
         # Tie the card to the take it came from, so a card the member lets play

@@ -100,6 +100,26 @@ def _today_count(profile):
     return TrainingEvent.objects.filter(profile=profile, created_at__gte=since, xp_awarded__gt=0).count()
 
 
+def state(user):
+    """Everything the BreathZ screen shows."""
+    from apps.skillz.models import TrainingProfile
+    from .breathz_mine import mine
+    profile = TrainingProfile.objects.filter(user=user, app_key=APP_KEY).first()
+    return {
+        "patterns": [_pattern_dict(p) for p in PATTERNS],
+        "caveat": CAVEAT,
+        "free": True,
+        "counted_per_day": COUNTED_PER_DAY,
+        "counted_today": _today_count(profile) if profile else 0,
+        "xp": profile.xp if profile else 0,
+        "level": profile.level if profile else 1,
+        "streak": profile.current_streak if profile else 0,
+        "longest_streak": profile.longest_streak if profile else 0,
+        "breath": _breath_scores(user),
+        **mine(user),
+    }
+
+
 class BreathZView(APIView):
     """GET: the patterns, what is left today, XP and streak, and the Breath score
     from the coach. POST {pattern, seconds, bpm?}: log a finished session."""
@@ -107,26 +127,14 @@ class BreathZView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        from apps.skillz.models import TrainingProfile
-        profile = TrainingProfile.objects.filter(user=request.user, app_key=APP_KEY).first()
-        return Response({
-            "patterns": [_pattern_dict(p) for p in PATTERNS],
-            "caveat": CAVEAT,
-            "free": True,
-            "counted_per_day": COUNTED_PER_DAY,
-            "counted_today": _today_count(profile) if profile else 0,
-            "xp": profile.xp if profile else 0,
-            "level": profile.level if profile else 1,
-            "streak": profile.current_streak if profile else 0,
-            "longest_streak": profile.longest_streak if profile else 0,
-            "breath": _breath_scores(request.user),
-        })
+        return Response(state(request.user))
 
     @transaction.atomic
     def post(self, request):
         from apps.skillz.models import TrainingEvent, TrainingProfile
+        from .breathz_mine import pattern_of
         d = request.data or {}
-        p = BY_KEY.get(str(d.get("pattern", "")))
+        p = BY_KEY.get(str(d.get("pattern", ""))) or pattern_of(request.user, d.get("pattern", ""))
         if not p:
             return Response({"detail": "Pick a pattern."}, status=status.HTTP_400_BAD_REQUEST)
         try:

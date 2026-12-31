@@ -213,7 +213,7 @@ class BattleEntryCredits(Base):
         self.assertEqual(partcredit.credits_for_items("battlez", [7], self.me), {})
         cid = self.s.get(URL).json()["waiting"][0]["id"]
         self.s.post(f"{URL}{cid}/", {"accept": True}, format="json")
-        with self.assertNumQueries(4):     # the two block reads, the credits, and the one age check for sam (not one per entry)
+        with self.assertNumQueries(3):     # the block read, the credits, and the one age check for sam (not one per entry)
             got = partcredit.credits_for_items("battlez", [7, 8], self.me)
         self.assertEqual(got["7"][0]["username"], "sam")
         Block.objects.create(blocker=self.me, blocked=self.sam)

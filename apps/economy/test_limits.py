@@ -13,8 +13,8 @@ User = get_user_model()
 
 class CharLimitTests(TestCase):
     def test_free_and_premium_keep_their_caps(self):
-        self.assertEqual(limits_for(TIER_FREE)["char_limit"], 400)
-        self.assertEqual(limits_for(TIER_PREMIUM)["char_limit"], 1500)
+        self.assertEqual(limits_for(TIER_FREE)["char_limit"], 1000)
+        self.assertEqual(limits_for(TIER_PREMIUM)["char_limit"], 3000)
         self.assertFalse(chars_unlimited(TIER_FREE))
         self.assertFalse(chars_unlimited(TIER_PREMIUM))
 
@@ -37,12 +37,12 @@ class MessageCapTests(TestCase):
         m.tier = tier
         m.save(update_fields=["tier", "updated_at"])
 
-    def test_free_still_refused_past_400(self):
+    def test_free_still_refused_past_1000(self):
         self._tier(TIER_FREE)
         resp = self.client.post("/api/economy/messages/",
-                                {"to": "peer", "body": "x" * 401}, format="json")
+                                {"to": "peer", "body": "x" * 1001}, format="json")
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("400-character limit", resp.data["detail"])
+        self.assertIn("1000-character limit", resp.data["detail"])
 
     def test_statz_sends_far_past_the_old_5000_cap(self):
         self._tier(TIER_STATZ)
@@ -60,7 +60,7 @@ class MessageCapTests(TestCase):
         self._tier(TIER_PREMIUM)
         data = self.client.get("/api/economy/limits/").data
         self.assertFalse(data["char_limit_unlimited"])
-        self.assertEqual(data["char_limit"], 1500)
+        self.assertEqual(data["char_limit"], 3000)
 
 
 class TierUploadLimitsTests(TestCase):
@@ -68,11 +68,11 @@ class TierUploadLimitsTests(TestCase):
 
     def test_the_table(self):
         from apps.economy.catalog import limits_for
-        self.assertEqual(limits_for(TIER_FREE)["upload_mb"], 100)
+        self.assertEqual(limits_for(TIER_FREE)["upload_mb"], 300)
         self.assertEqual(limits_for(TIER_PREMIUM)["upload_mb"], 1024)       # 1GB
         self.assertEqual(limits_for(TIER_STATZ)["upload_mb"], 10240)        # 10GB
-        self.assertEqual(limits_for(TIER_FREE)["storage_mb"], 500)
-        self.assertEqual(limits_for(TIER_PREMIUM)["storage_mb"], 5120)      # 5GB
+        self.assertEqual(limits_for(TIER_FREE)["storage_mb"], 2048)
+        self.assertEqual(limits_for(TIER_PREMIUM)["storage_mb"], 10240)     # 10GB
         self.assertEqual(limits_for(TIER_STATZ)["storage_mb"], 102400)      # 100GB
 
     def test_a_vault_always_holds_the_file_it_admits(self):
@@ -135,10 +135,23 @@ class TierUploadLimitsTests(TestCase):
         u = User.objects.create_user(username="freebie", password="hunter2hunter2")
         m = membership_for(u); m.tier = TIER_FREE; m.save()
         c = APIClient(); c.force_authenticate(u)
-        d = c.get("/api/singz/coach/").data
+        # Free now uploads as much as the coach takes, so the tier is only the binding limit when the coach's own
+        # ceiling is moved above it (COACH_MAX_MB is env-tunable); that is the case this pins.
+        from unittest import mock
+        with mock.patch("apps.economy.vocalcoach.MAX_MB", 600):
+            d = c.get("/api/singz/coach/").data
         self.assertTrue(d["max_mb_is_tier_limit"])
         # ...and what a tier up would buy is on the same screen.
         self.assertGreater(d["coach_max_mb"], d["max_mb"])
+
+    def test_a_free_member_gets_the_coachs_full_ceiling(self):
+        from apps.economy.vocalcoach import MAX_MB
+        u = User.objects.create_user(username="freebie2", password="hunter2hunter2")
+        m = membership_for(u); m.tier = TIER_FREE; m.save()
+        c = APIClient(); c.force_authenticate(u)
+        d = c.get("/api/singz/coach/").data
+        self.assertEqual(d["max_mb"], MAX_MB)          # the biggest take the coach scores, on a free account
+        self.assertFalse(d["max_mb_is_tier_limit"])
 
     def test_a_statz_member_gets_the_coachs_own_ceiling(self):
         from apps.economy.vocalcoach import MAX_MB
@@ -212,8 +225,8 @@ class ImageZLayersTests(TestCase):
 
     def test_the_ladder(self):
         from .catalog import limits_for
-        self.assertEqual(limits_for("free")["imagez_layers"], 3)
-        self.assertEqual(limits_for("premium")["imagez_layers"], 6)
+        self.assertEqual(limits_for("free")["imagez_layers"], 6)
+        self.assertEqual(limits_for("premium")["imagez_layers"], 12)
         self.assertIsNone(limits_for("statz")["imagez_layers"])
 
     def test_fonts(self):
@@ -228,4 +241,4 @@ class DockAppsTests(TestCase):
     then their most-used ones fill what is left (Corey's 3 / 6 / 12)."""
 
     def test_the_dock_holds_the_tier_numbers(self):
-        self.assertEqual([limits_for(t)["dock_apps"] for t in ("free", "premium", "statz", "debug")], [3, 6, 12, None])
+        self.assertEqual([limits_for(t)["dock_apps"] for t in ("free", "premium", "statz", "debug")], [5, 10, 20, None])

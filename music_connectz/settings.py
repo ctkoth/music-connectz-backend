@@ -178,11 +178,12 @@ MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT") or (BASE_DIR / "media"))
 _static_storage = {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"}
 
 if os.environ.get("S3_BUCKET_NAME"):
+    from music_connectz.mediastorage import client_config as _client_config, env as _s3
     _s3_options = {
-        "bucket_name": os.environ["S3_BUCKET_NAME"],
-        "access_key": os.environ.get("S3_ACCESS_KEY_ID"),
-        "secret_key": os.environ.get("S3_SECRET_ACCESS_KEY"),
-        "region_name": os.environ.get("S3_REGION", "auto"),
+        "bucket_name": _s3("S3_BUCKET_NAME"),
+        "access_key": _s3("S3_ACCESS_KEY_ID", None),
+        "secret_key": _s3("S3_SECRET_ACCESS_KEY", None),
+        "region_name": _s3("S3_REGION", "auto"),
         "file_overwrite": False,          # keep distinct uploads distinct
         "default_acl": None,              # R2 rejects ACLs; S3 buckets can be private
         "signature_version": "s3v4",
@@ -196,13 +197,22 @@ if os.environ.get("S3_BUCKET_NAME"):
     }
     # Cloudflare R2 (or any non-AWS S3) needs an explicit endpoint.
     if os.environ.get("S3_ENDPOINT_URL"):
-        _s3_options["endpoint_url"] = os.environ["S3_ENDPOINT_URL"]
+        # An endpoint is scheme + host and nothing else. Pasting the bucket URL (…/bucket-name), a trailing slash or a bare host
+        # makes every request fail inside botocore as HTTPClientError, which reached members as "We couldn't store that picture".
+        # Normalised here so the common paste still works; `manage.py check_storage` reports what was done.
+        from urllib.parse import urlparse as _urlparse
+        _raw_ep = _s3("S3_ENDPOINT_URL")
+        if "://" not in _raw_ep:
+            _raw_ep = "https://" + _raw_ep
+        _ep = _urlparse(_raw_ep)
+        _s3_options["endpoint_url"] = f"{_ep.scheme}://{_ep.netloc}"
     # Serve via a public CDN/custom domain instead of signed URLs when set.
     if os.environ.get("S3_CUSTOM_DOMAIN"):
-        _s3_options["custom_domain"] = os.environ["S3_CUSTOM_DOMAIN"]
+        _s3_options["custom_domain"] = _s3("S3_CUSTOM_DOMAIN")
         _s3_options["querystring_auth"] = False
+    _s3_options["client_config"] = _client_config()
     STORAGES = {
-        "default": {"BACKEND": "storages.backends.s3boto3.S3Boto3Storage", "OPTIONS": _s3_options},
+        "default": {"BACKEND": "music_connectz.mediastorage.MediaStorage", "OPTIONS": _s3_options},
         "staticfiles": _static_storage,
     }
 else:

@@ -45,6 +45,12 @@ DESCRIBE = {
     "arrangement": "How the parts are built and laid out over time: intro, build, drop, and how it develops.",
     "harmony": "The chords and melody: do they fit together and carry the track?",
     "mix": "How the mix sounds: balance between the parts, clarity and punch.",
+    # the finished song, heard as a release
+    "opening": "The first 10-15 seconds: do they give a new listener a reason to stay?",
+    "replay": "Whether you'd play it again: how the song develops, pays off and holds attention to the end.",
+    "identity": "What makes it recognisably yours: a voice, a sound or a point of view.",
+    "clip": "The best 10-20 seconds on their own: would they land on somebody who has never heard the song?",
+    "finish": "Whether the recording would sit beside released songs in its own lane. Judged on what is heard, never the gear.",
     # every coach
     "style_match": "How close the take sounds to the style you are aiming at.",
     # lyrics, where the coach reads the words

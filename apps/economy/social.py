@@ -735,6 +735,8 @@ def _profile_card(p, request=None, badges=None, audience=None, batched=None):
 
 def _profile_full(p, request, recheck=False):
     from .skillzhub import best_scores
+    from .ratez import skill_showcase
+    from .songcredits import song_credits
     """The whole profile. `recheck` re-runs the badge checks first.
 
     Opening your own ProfileZ is the moment to find out you earned something,
@@ -778,6 +780,10 @@ def _profile_full(p, request, recheck=False):
         "badges_open_in": "badgez",
         # The best score each coach has given them; redacted below unless their setting lets this viewer see it.
         "coach_best": best_scores(p.user),
+        # Each rated skill with the work that earned it. Hidden with `personas`.
+        "skill_ratings": skill_showcase(p.user, request.user),
+        # Parts on SongZ songs they confirmed, with that coach's number. Same setting as the row above.
+        "song_credits": song_credits(p.user, request.user),
         # Coarse recency, redacted below unless the member's `last_active` setting lets this viewer see it.
         "last_active": activity.bucket(p.last_active_at),
     })
@@ -937,6 +943,13 @@ def opens_for(item):
     return []
 
 
+def item_card(item, user):
+    from .itemcards import cards
+    if str(item or "").startswith("skill:"):          # a skill on a song sends the song
+        item = "post:" + str(item).split(":")[1]
+    return cards([item], user).get(item)
+
+
 def item_kind(item):
     """(spec, exists, owner) for a registered kind; (None, None, None) otherwise."""
     kind, _, ref = str(item or "").partition(":")
@@ -1029,7 +1042,9 @@ class SocialView(APIView):
              # What it earned, once settled. Zero after settling is a real
              # answer ("nobody voted it up"); null means not settled yet.
              "karma_energy": c.karma_energy if c.karma_settled_at else None,
-             "superfan": c.user_id in fans}
+             "superfan": c.user_id in fans,
+             # Which comment it answers (one level deep), and whether it is mine to take back.
+             "parent": c.parent_id, "mine": c.user_id == request.user.id}
             for c in rows
         ]
         # Stable: superfans first, everyone else in the order they already had.
@@ -1038,6 +1053,7 @@ class SocialView(APIView):
         heard = ListenProgress.objects.filter(user=request.user, item_id=item).first()
         return {
             "item": item, "up": ups, "down": downs, "my": mine.value if mine else 0, "comments": comments,
+            "comments_total": len(rows) if len(rows) < 100 else SocialComment.objects.filter(item_id=item).count(),
             "rating": item_rating_median(item), "my_rating": my_r.score if my_r else None,
             "rating_count": ItemRating.objects.filter(item_id=item).count(),
             "my_rating_at": my_r.created_at.isoformat() if (my_r and my_r.created_at) else None,
@@ -1055,6 +1071,8 @@ class SocialView(APIView):
             # guesses: where this item can be linked to, and where it opens.
             "share": share_for(item),
             "opens": opens_for(item),
+            # What "Send to any app" carries: its name, its maker and its page (itemcards.py). None when it has no page.
+            "card": item_card(item, request.user),
             # Moods: the server's list, how many of each, and this member's own.
             "moods": self._moods(item, request.user),
             **self._comment_quote(item, request.user),
@@ -1067,11 +1085,15 @@ class SocialView(APIView):
         return Response(self._payload(item, request))
 
     def _rate_skills(self, item, rater, score):
-        """A post rating is also a rating of every skill that made the post.
+        """A post rating is also a rating of every skill that made the post, and a part's of the skills used on it.
 
-        Only posts: `battle:…`, `playlist:…` and `collab:…` items are rated as
+        `battle:…`, `playlist:…` and `collab:…` items are rated as
         themselves and have no skill behind them to credit.
         """
+        if item.startswith("part:"):
+            from .models import PostPart, apply_part_rating
+            part = PostPart.objects.filter(pk=item[5:]).first() if item[5:].isdigit() else None
+            return apply_part_rating(rater, part, score) if part else []
         if not item.startswith("post:"):
             return []
         try:
@@ -1080,8 +1102,26 @@ class SocialView(APIView):
             return []
         return apply_post_rating(rater, post, score)
 
+    def _unrate_skills(self, item, rater):
+        """A rating taken back comes off the skills too. Taking back a part's lets the same member's whole-track one count again."""
+        from .models import PostPart, SkillRating
+        if not item.startswith(("post:", "part:")):
+            return
+        SkillRating.objects.filter(rater=rater, item_id=item).delete()
+        part = PostPart.objects.filter(pk=item[5:]).first() if item.startswith("part:") and item[5:].isdigit() else None
+        whole = ItemRating.objects.filter(user=rater, item_id=f"post:{part.post_id}").first() if part else None
+        if whole:
+            self._rate_skills(whole.item_id, rater, whole.score)
+
     def _notify_target(self, item, kind, text, actor):
-        """If the item is a post, tell its author about the interaction."""
+        """If the item is a post, tell its author about the interaction. A part tells the people who made it."""
+        if item.startswith("part:") and item[5:].isdigit():
+            from .models import PostPart
+            part = PostPart.objects.filter(pk=item[5:]).first()
+            for u in User.objects.filter(username__in=part.credits or []) if part else []:
+                if u.id != actor.id:
+                    notify(u, kind, text.replace("your post", f"your part, {part.name},"), actor=actor, item_id=f"post:{part.post_id}")
+            return
         spec, exists, owner = item_kind(item)
         if spec:
             if exists and owner is not None and owner.id != actor.id:
@@ -1188,6 +1228,8 @@ class SocialView(APIView):
                 Reaction.objects.update_or_create(user=request.user, item_id=item, defaults={"value": value})
                 if value == 1:
                     self._notify_target(item, "like", f"@{request.user.username} liked your post 👍", request.user)
+                    from .follow_notify import fan_out
+                    fan_out(request.user, "like", f"@{request.user.username} liked a post 👍", item_id=item)
         elif action == "comment":
             # Was hardcoded [:500], which silently cut a Premium member's 1,500
             # characters and refused a StatZ member the unlimited they paid for.
@@ -1200,6 +1242,13 @@ class SocialView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             comment_id = (request.data or {}).get("comment_id")
+            if comment_id is not None and (request.data or {}).get("delete") is True:
+                # Take your own back, at any time. What people answered stays. A comment that cost ⚡ isn't refunded, and
+                # one a promoted post was holding 🍥 for pays nothing (promoz checks that it still stands).
+                gone, _ = SocialComment.objects.filter(pk=comment_id, user=request.user, item_id=item).delete()
+                if not gone:
+                    return Response({"detail": "That comment isn't here any more."}, status=status.HTTP_404_NOT_FOUND)
+                return Response(self._payload(item, request))
             if comment_id is not None:
                 # Edit your own comment within the tier's edit window.
                 from datetime import timedelta
@@ -1223,6 +1272,14 @@ class SocialView(APIView):
             blocked = post_interaction_block(item, request.user, "comment")
             if blocked:
                 return Response(blocked, status=status.HTTP_403_FORBIDDEN)
+            answered = None
+            if (request.data or {}).get("reply_to") is not None:
+                answered = SocialComment.objects.select_related("user", "parent").filter(
+                    pk=(request.data or {}).get("reply_to") if str((request.data or {}).get("reply_to")).isdigit() else 0,
+                    item_id=item).first()
+                if answered is None:
+                    return Response({"detail": "The comment you're answering was taken down. Nothing was posted or charged."},
+                                    status=status.HTTP_404_NOT_FOUND)
             cost = self._comment_quote(item, request.user)["comment_cost_energy"]
             with transaction.atomic():
                 if cost and spend_energy(request.user, cost, "Comment", app_key="postz",
@@ -1233,12 +1290,18 @@ class SocialView(APIView):
                         "insufficient": True, "resource": "energy",
                         "cost": {"resource": "energy", "amount": cost},
                     }, status=status.HTTP_402_PAYMENT_REQUIRED)
-                made = SocialComment.objects.create(user=request.user, item_id=item, body=body)
+                made = SocialComment.objects.create(user=request.user, item_id=item, body=body,
+                                                    parent=(answered.parent or answered) if answered else None)
             from . import promoz
             from .clientip import client_ip
             got = promoz.on_action_result(request.user, item, "comment", client_ip(request) or "", len(body), body, made.pk)
             promo_paid, promo_held, promo_why = got["paid"], got["held"], got["why"]
             self._notify_target(item, "comment", f"@{request.user.username} commented on your post 💬", request.user)
+            from .mentionz import tell_comment
+            tell_comment(made, owner_id=item_kind(item)[2].id if item_kind(item)[2] else _post_author_id(item),
+                         answered=answered, anonymous=_anon_author_id(item) == request.user.id)
+            from .follow_notify import fan_out
+            fan_out(request.user, "comment", f"@{request.user.username} commented 💬", item_id=item)
         elif action == "rate":
             try:
                 score = int((request.data or {}).get("score", 0))
@@ -1249,6 +1312,7 @@ class SocialView(APIView):
             reason = " ".join(str((request.data or {}).get("reason", "") or "").split())[:200]
             if score == 0:
                 ItemRating.objects.filter(user=request.user, item_id=item).delete()
+                self._unrate_skills(item, request.user)
             elif 1 <= score <= 10:
                 blocked = post_interaction_block(item, request.user, "rate")
                 if blocked:
@@ -1256,6 +1320,8 @@ class SocialView(APIView):
                 existing = ItemRating.objects.filter(user=request.user, item_id=item).first()
                 if existing is None:
                     ItemRating.objects.create(user=request.user, item_id=item, score=score, reason=reason)
+                    from .follow_notify import fan_out
+                    fan_out(request.user, "rate", f"@{request.user.username} rated {score}/10", item_id=item)
                     try:
                         from .welcome_reward import on_rating
                         on_rating(request.user, item)
@@ -1576,7 +1642,7 @@ class FollowView(APIView):
             return Response({"detail": "unknown user"}, status=status.HTTP_404_NOT_FOUND)
         return Response({"username": target.username, **follow_counts(target),
                          "relationship": relationship(request.user, target),
-                         **self._follow_quote(request.user, target)})
+                         **self._follow_quote(request.user, target), **_hear_about(request.user, target)})
 
     def post(self, request):
         username = str((request.data or {}).get("username", "")).strip()
@@ -1588,6 +1654,14 @@ class FollowView(APIView):
             return Response({"detail": "can't follow yourself"}, status=status.HTTP_400_BAD_REQUEST)
         if action == "unfollow":
             Follow.objects.filter(follower=request.user, following=target).delete()
+        elif action == "notify":
+            # What this follower hears about this person. Only a current follow carries it.
+            from .follow_notify import clean_kinds
+            updated = Follow.objects.filter(follower=request.user, following=target).update(
+                notify_kinds=clean_kinds((request.data or {}).get("kinds")))
+            if not updated:
+                return Response({"detail": "Follow them first, then choose what you hear about them."},
+                                status=status.HTTP_400_BAD_REQUEST)
         else:
             if target.id in blocked_user_ids(request.user):
                 return Response({"detail": "You've blocked this user (or they blocked you)."}, status=status.HTTP_403_FORBIDDEN)
@@ -1607,7 +1681,15 @@ class FollowView(APIView):
                 notify(target, "follow",
                        f"@{request.user.username} {'is now your friend 🤝' if mutual else 'followed you'}",
                        actor=request.user, item_id=f"profile:{request.user.username}")
-        return Response({"username": target.username, **follow_counts(target), "relationship": relationship(request.user, target)})
+        return Response({"username": target.username, **follow_counts(target), "relationship": relationship(request.user, target),
+                         **_hear_about(request.user, target)})
+
+
+def _hear_about(me, target):
+    """What `me` hears about `target`, and the switches on offer. Empty kinds when not following."""
+    from .follow_notify import options
+    f = Follow.objects.filter(follower=me, following=target).first()
+    return {"notify_kinds": list(f.notify_kinds) if f else [], "notify_options": options()}
 
 
 # Coordinates are kept to two decimals: about a kilometre. Distance is the only thing anyone
@@ -1682,9 +1764,10 @@ VYBEZ_MINOR_REASON = ("VybeZ is for finding someone, and that part of Music Conn
 
 
 def member_genres(p):
-    """Every genre a member has declared, lower-cased: the profile's own list plus each persona skill's."""
+    """Every genre a member has declared, lower-cased: the profile's own list, each persona's and each persona skill's."""
     out = {str(g).strip().lower() for g in (p.genres or []) if isinstance(g, str)}
     for persona in personas_of(p):
+        out |= {g.strip().lower() for g in persona.get("genres") or []}
         for sk in persona.get("skills") or []:
             if isinstance(sk, dict):
                 out |= {str(g).strip().lower() for g in (sk.get("genres") or []) if isinstance(g, str)}
@@ -1798,6 +1881,8 @@ class MembersView(APIView):
         # (the number is not served for minors either — `attractiveness_shown_medians`).
         _attr = [None, None] if is_minor(request.user) else [num("attr_min"), num("attr_max")]
         gates = clean_gates({
+            "exp": [num("exp_min"), num("exp_max")],            # years since a skill's start date
+            "skill": [num("skill_min"), num("skill_max")],      # what the work that used a skill was rated
             "rating": [num("rating_min"), num("rating_max")],
             "price": [num("price_min"), num("price_max")],
             "attract": _attr,
@@ -1810,7 +1895,6 @@ class MembersView(APIView):
             # RankZ: a MINIMUM rung, by key ("decent") or by its floor (7.5). Read from the rung a member wears.
             "rank": request.query_params.get("rank_min"),
         })
-        exp_min, exp_max = num("exp_min"), num("exp_max")  # years-of-experience range
 
         me = profile_for(request.user)
         origin = (me.lat, me.lng) if (me.share_location and me.lat is not None) else (None, None)
@@ -1854,6 +1938,10 @@ class MembersView(APIView):
         # The rung each member WEARS, for the whole page in one query, and only when the search asked for a rank at all.
         _rank = ({uid: float(m["rating"]) for uid, m in thoroughz.marks_for(card_ids).items()}
                  if "rank" in gates else {})
+        # Who has a skill rating at all, in one query: everybody else is out of a skill-rating range without a read each.
+        from .models import SkillRating
+        _skill_rated = (set(SkillRating.objects.filter(subject_id__in=card_ids).values_list("subject_id", flat=True))
+                        if "skill" in gates else set())
         class_skipped = 0
         from .healthz import shared_map
         shared_conditions = shared_map(qs, request.user) if (condition_terms or condition_not) else {}
@@ -1920,16 +2008,14 @@ class MembersView(APIView):
             # so "ThuroZ only" costs no read per member.
             for _ck in ("thuro", "sexi", "thorough"):
                 metrics._cache[_ck] = _ck in batched["classes"].get(p.user_id, ())
+            if "skill" in gates:
+                metrics.has_skill_ratings = p.user_id in _skill_rated
             if "rank" in gates:
                 metrics._cache["rank"] = _rank.get(p.user_id)
             if gates and failing_gate(metrics, gates):
                 if any(gates.get(k) and not metrics.get(k) for k in ("thuro", "sexi", "thorough")):
                     class_skipped += 1
                 continue
-            if exp_min is not None or exp_max is not None:
-                exp = metrics.get("exp")
-                if exp is None or (exp_min is not None and exp < exp_min) or (exp_max is not None and exp > exp_max):
-                    continue
             # The distance GATE lives in the spec above; this is the number
             # shown on the card. Computed once in member_metrics either way.
             dist = metrics.get("km")

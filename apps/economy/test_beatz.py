@@ -692,7 +692,8 @@ class BeatMoneyTests(APITestCase):
         self.assertEqual(self.b.wallet.spinaz, 0)
         self.assertEqual(self.buy(self.c).status_code, 400)
         self.client.force_authenticate(user=self.c)
-        row = self.client.get("/api/economy/beatz/").json()["beats"][0]
+        self.assertEqual(self.client.get("/api/economy/beatz/").json()["beats"], [])       # off the market
+        row = self.client.get(f"/api/economy/beatz/{self.beat.id}/").json()
         self.assertFalse(row["can_buy"]); self.assertEqual(row["left"], 0)
 
     def test_price_bounds(self):

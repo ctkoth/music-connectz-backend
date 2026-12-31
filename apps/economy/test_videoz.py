@@ -133,9 +133,9 @@ class VideoPromptTierCapTests(TestCase):
     def test_the_prompt_answers_to_the_tier_char_limit(self, _):
         u = User.objects.create_user("free1", "f@e.com", "pw-Long-enough-1")
         c = APIClient(); c.force_authenticate(u)
-        r = c.post(URL, {"kind": "music", "prompt": "x" * 401, "aspect": "16:9"}, format="json")
+        r = c.post(URL, {"kind": "music", "prompt": "x" * 1001, "aspect": "16:9"}, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.json()["char_limit"], 400)
+        self.assertEqual(r.json()["char_limit"], 1000)
         self.assertFalse(VideoWork.objects.exists())
 
 

@@ -275,6 +275,8 @@ SURFACES = {
     # appAboutCharacters.js): free, no model. A member's own voice has no hand-written lines, so it is reworded by a model
     # once per app on request, priced before it is pressed and kept (`GuideRewriteView`); never automatically.
     "guide": {"label": "App guides", "presets": ("corey", "standard", "lilith", "leemy", "polly"), "default": "corey"},
+    # BookZ's narrator (bookz.py): how a summary is worded, never what the book says.
+    "book": {"label": "Book summaries", "presets": ("corey", "standard", "lilith", "leemy", "polly"), "default": "corey"},
 }
 # The four characters the platform makes. A member adds the ones they want to THEIR voices; their own voices (VoiceZ)
 # sit beside them. `my_characters` (None = all four) is the pick; it changes what is offered, never what is taken away.
@@ -756,7 +758,8 @@ def _tail(surface, writer_stay):
     return {"coach": "Scores, dimension labels and prices stay exactly as they are.",
             "writer": f"{writer_stay} stay in their own register.",
             "occ": "Prices, engines and the four rules stay exactly as they are.",
-            "guide": "What an app does, what it costs and where it leads stay exactly as they are."}[surface]
+            "guide": "What an app does, what it costs and where it leads stay exactly as they are.",
+            "book": "What the book says, and its names, numbers and dates, stay exactly as they are."}[surface]
 
 
 def _voice_phrase(kind, key, name):
@@ -779,6 +782,8 @@ def result_sentence(surface, kind, key, name=""):
         head = f"The coach will word the written part of every take's feedback in {who}."
     elif surface == "occ":
         head = f"OCC will word its replies in {who}."
+    elif surface == "book":
+        head = f"BookZ will write and read its summaries in {who}."
     elif surface == "guide" and kind == "custom":
         head = (f"Each app's \"what it is\" card can be written in {who}. It is written once per app when you ask, "
                 "the price is on the button first, and it is kept so you never pay for the same card twice.")
@@ -811,11 +816,14 @@ SURFACE_DESC = {
               "lines sound. The platform's characters are written by hand, so that costs nothing and no AI runs. "
               "One of your own voices is written by AI once per app, only when you ask, with the price on the button, "
               "and kept. The cost line is never reworded."),
+    "book": ("The narrator of BookZ. A voice changes how a book's summary is worded. It does not change what the book "
+             "says. The sound itself is your device's own voice. A summary in one of the platform's voices is written once and "
+             "shared; one in your own voice is written for you, with the price on the button first."),
 }
 
 
-_APPLIES = {"guide": ["What an app is and what you get"]}
-_STAYS = {"guide": ["What it costs", "Where it leads"]}
+_APPLIES = {"guide": ["What an app is and what you get"], "book": ["The wording of a book summary"]}
+_STAYS = {"guide": ["What it costs", "Where it leads"], "book": ["What the book says", "Names, numbers and dates"]}
 
 
 def surfaces_payload(user):
@@ -980,7 +988,7 @@ def clean_surface_choices(user, raw):
     out = {}
     for s, val in raw.items():
         if s not in SURFACES:
-            raise Invalid(f"There's no \"{str(s)[:20]}\" surface; the surfaces are coach, writer, OCC and app guides.")
+            raise Invalid(f"There's no \"{str(s)[:20]}\" surface; the surfaces are coach, writer, OCC, app guides and book summaries.")
         lab = SURFACES[s]["label"]
         if val in (None, ""):
             out[s] = None

@@ -32,6 +32,27 @@ class DawSessionTests(TestCase):
         self.assertEqual(d["audio"]["src1"]["id"], u.id)
         self.assertTrue(d["audio"]["src1"]["url"])
 
+    def test_the_last_one_opened_is_first_on_every_device(self):
+        self.put(sid="old", updated=1000); self.put(sid="new", updated=2000)
+        self.assertEqual([r["id"] for r in self.c.get("/api/economy/dawz/sessions/").data["sessions"]], ["new", "old"])
+        r = self.c.post("/api/economy/dawz/sessions/old/opened/", {"on": "phone"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        rows = self.c.get("/api/economy/dawz/sessions/").data["sessions"]
+        self.assertEqual([(x["id"], x["opened_on"]) for x in rows], [("old", "phone"), ("new", "")])
+        # Opening is not an edit: the stamp that decides which copy wins has not moved.
+        self.assertEqual(DawSession.objects.get(sid="old").updated_ms, 1000)
+        # Saving afterwards keeps where it was opened, and an unknown device is not stored.
+        self.put(sid="old", updated=1500)
+        self.assertEqual(DawSession.objects.get(sid="old").opened_on, "phone")
+        self.c.post("/api/economy/dawz/sessions/old/opened/", {"on": "a very long device name"}, format="json")
+        self.assertEqual(DawSession.objects.get(sid="old").opened_on, "")
+
+    def test_only_your_own_can_be_marked_opened(self):
+        self.put()
+        other = APIClient(); other.force_authenticate(self.other)
+        self.assertEqual(other.post("/api/economy/dawz/sessions/ses_1/opened/", {"on": "phone"}, format="json").status_code, 404)
+        self.assertEqual(DawSession.objects.get().opened_ms, 0)
+
     def test_it_is_yours_only(self):
         self.put()
         other = APIClient(); other.force_authenticate(self.other)

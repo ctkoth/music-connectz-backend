@@ -98,6 +98,12 @@ class Membership(models.Model):
     # A tier bought with 🍥 runs to a date and is not billed again. Null means "not a 🍥 period": a card
     # subscription, a lifetime seat, or Free. `membership_for` puts the member back on Free once it passes.
     tier_until = models.DateTimeField(null=True, blank=True, db_index=True)
+    # When this member's one song-report offer ends (songoffer.py). Null means it never started; it starts once, ever.
+    report_offer_ends = models.DateTimeField(null=True, blank=True)
+    # When this member's one 15%-off-the-upgrade offer ends (planupgrade.py). Null: it has never started.
+    upgrade_sale_ends = models.DateTimeField(null=True, blank=True)
+    # The end of the 30 seconds they get for saying no to it. Once too.
+    upgrade_last_ends = models.DateTimeField(null=True, blank=True)
 
     @property
     def dev_tax_rate(self):
@@ -452,6 +458,9 @@ class StripeSubscription(models.Model):
     stripe_subscription_id = models.CharField(max_length=255, unique=True)
     stripe_customer_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
     kind = models.CharField(max_length=24, blank=True, default="")
+    # What the first payment was and for how long, off the checkout itself. Null on rows from before Dec 2026: not known, not free.
+    amount_cents = models.PositiveIntegerField(null=True, blank=True)
+    plan = models.CharField(max_length=8, blank=True, default="")      # month | year
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -507,8 +516,11 @@ def storage_used_bytes(user):
     The row stays — it is the record of what was lost and the thing that lets a
     post say so — but it stops taking up room.
     """
-    return (Upload.objects.filter(user=user, missing_since__isnull=True)
-            .aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+    return ((Upload.objects.filter(user=user, missing_since__isnull=True)
+             .aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+            + (BeatFile.objects.filter(user=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+            # A collab this member's plan covers (collabspace.py): kept once, and counted here whoever sent it.
+            + (SharedBlob.objects.filter(space__cover=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0))
 
 
 def mark_upload_missing(upload):
@@ -657,10 +669,10 @@ def credit_funds(user, amount_cents, note="Add funds"):
     tax server-side. Shared by manual add-funds and card/PayPal checkout so the
     tax is enforced identically everywhere. Returns (dev_cents, net_cents)."""
     m = membership_for(user)
-    w = wallet_for(user)
     dev, net = split_cents(amount_cents, m.dev_tax_rate)
-    w.money_cents += net
-    w.save(update_fields=["money_cents", "updated_at"])
+    # In the database, not in the process: a sale landing at the same moment must add up, not be overwritten.
+    wallet_for(user)
+    Wallet.objects.filter(user=user).update(money_cents=models.F("money_cents") + net)
     Transaction.objects.create(
         user=user, kind=Transaction.KIND_ADD, amount_cents=net,
         dev_tax_cents=dev, note=note[:200],
@@ -1962,12 +1974,49 @@ class Post(models.Model):
     # The server still knows who wrote it — moderation and account deletion
     # need that — and the owner can act on it. Never part of `Post.objects`.
     anonymous = models.BooleanField(default=False, db_index=True)
+    # A question with 2 to 6 answers (postpoll.py): {"options": [...], "closes_at": iso}. Fixed once posted.
+    poll = models.JSONField(default=dict, blank=True)
 
     objects = VisiblePostManager()
     everything = models.Manager()
 
     class Meta:
         ordering = ("-created_at",)
+
+
+class PostPollVote(models.Model):
+    """One member's choice in one post's poll. Who chose what is never served, the author included."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="post_poll_votes")
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="poll_votes")
+    choice = models.PositiveSmallIntegerField()
+
+    class Meta:
+        unique_together = ("post", "user")
+
+
+class PostSave(models.Model):
+    """A post a member kept for later. Private to them: nobody is told, and it counts toward nothing."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_posts")
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="saves")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "post")
+
+
+class PostDraft(models.Model):
+    """A post that is not one yet: a draft, or one with a time to go out (postdrafts.py).
+
+    A row of its own rather than a hidden Post, so no feed, search, share card or sweep can show it early."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="post_drafts")
+    payload = models.JSONField(default=dict)
+    post_at = models.DateTimeField(null=True, blank=True, db_index=True)   # null = a draft
+    note = models.CharField(max_length=240, blank=True, default="")        # why a scheduled one came back
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
 
 
 class PostJoin(models.Model):
@@ -2057,9 +2106,10 @@ BATTLE_RATING_THRESHOLD = 5
 # and what the author pays for must never change what counts as good enough.
 COLLAB_RATING_THRESHOLD = 7.0
 
-# Scored or creator submissions a day: Free 3, Premium 6, StatZ 12 (Corey, Dec 2026: the tier numbers, everywhere;
-# it was 5 / 15 / 50). It refuses NEW submissions only, and DailySubmission rows are kept as they are.
-SUBMISSION_DAILY_CAP = {"free": 3, "premium": 6, "statz": 12}
+# Scored or creator submissions a day. It refuses NEW submissions only, and DailySubmission rows are kept as they are.
+SUBMISSION_DAILY_CAP = {"free": 10, "premium": 30, "statz": 100}
+# (Dec 2026, raised again from 3 / 6 / 12 while the platform is small: a member who has a good afternoon of takes should not
+# hit a wall. A scored take still costs a prompt, which has its own allowance; this cap is only how many may be SUBMITTED.)
 
 
 def post_collab_threshold(post):
@@ -2550,7 +2600,8 @@ class Notification(models.Model):
         ("comment", "Comment"), ("join", "Restricted join"), ("pay", "Payment"),
         ("message", "Message"), ("system", "System"), ("habit_reminder", "Habit reminder"),
         ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
-        ("welcome", "New-member reminder"), ("newpost", "New post"),
+        ("welcome", "New-member reminder"), ("newpost", "New post"), ("event_reminder", "Calendar event reminder"),
+        ("whatsnew", "Something new to use"), ("board_reply", "Reply on a board"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -2562,6 +2613,13 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+
+
+class FeatureNotice(models.Model):
+    """A new feature that has been announced, once, to everybody (`whatsnew.py`). The row is the lock and the record."""
+    key = models.CharField(max_length=40, unique=True)
+    sent_at = models.DateTimeField()
+    told = models.PositiveIntegerField(default=0)
 
 
 # ---- BugZ 🐞 — find something broken, say so, get paid when it's fixed.
@@ -2626,11 +2684,15 @@ def pay_bug_bounty(bug, by=None):
     """
     if bug.paid_at or bug.status != BugReport.STATUS_SQUASHED:
         return False
+    # Claimed in one statement before anything is paid, so two presses at once pay once.
+    now = timezone.now()
+    if not BugReport.objects.filter(pk=bug.pk, paid_at__isnull=True).update(paid_at=now, updated_at=now):
+        bug.refresh_from_db(fields=["paid_at"])
+        return False
+    bug.paid_at = now
     award_spinaz(bug.reporter, BUG_BOUNTY_SPINAZ,
                  note=f"BugZ bounty: {bug.title}"[:200], app_key="bugz")
     grant_badge(bug.reporter, "bug_hunter", by=by)
-    bug.paid_at = timezone.now()
-    bug.save(update_fields=["paid_at", "updated_at"])
     notify(bug.reporter, "bugz",
            f"🐞 Squashed — {bug.title[:80]}. +{BUG_BOUNTY_SPINAZ} 🍥 and the Bug Hunter badge.",
            actor=by)
@@ -3034,6 +3096,10 @@ class Message(models.Model):
     pinned_at = models.DateTimeField(null=True, blank=True)
     pinned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                   related_name="messages_pinned")
+    # Files (`msgparts.py`): [{"upload": id, "type", "title"}], always the sender's own. The address is made when it is read.
+    items = models.JSONField(default=list, blank=True)
+    about = models.CharField(max_length=80, blank=True, default="")      # "post:12", "beat:4"... (itemcards.py)
+    deleted_at = models.DateTimeField(null=True, blank=True)             # taken back by its sender, for both people
 
     class Meta:
         ordering = ("created_at",)
@@ -3046,6 +3112,60 @@ class MessageReaction(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="message_reactions")
     mood = models.CharField(max_length=12)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("message", "user")
+
+
+# ---- Group chats (chatz.py) ----
+class GroupChat(models.Model):
+    """A chat of up to `chatz.MAX_PEOPLE`. `adult_group` is the age group it was made in: nobody from the other one is ever in it."""
+    name = models.CharField(max_length=60)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="chats_run")
+    adult_group = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class GroupChatMember(models.Model):
+    """Being asked is not being in: nothing is readable until `joined`. A "no" stays, so the same chat can't ask twice."""
+    INVITED, JOINED, LEFT, DECLINED = "invited", "joined", "left", "declined"
+    chat = models.ForeignKey(GroupChat, on_delete=models.CASCADE, related_name="members")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_memberships")
+    state = models.CharField(max_length=8, default=INVITED)
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    muted = models.BooleanField(default=False)
+    from_id = models.BigIntegerField(default=0)      # they read what was written after this message: from when they joined
+    read_id = models.BigIntegerField(default=0)
+    asked_at = models.DateTimeField(default=timezone.now)
+    joined_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("chat", "user")
+        indexes = [models.Index(fields=["user", "state"])]
+
+
+class GroupMessage(models.Model):
+    chat = models.ForeignKey(GroupChat, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="group_messages")
+    body = models.TextField(blank=True, default="")
+    items = models.JSONField(default=list, blank=True)
+    about = models.CharField(max_length=80, blank=True, default="")
+    reply_to = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replies")
+    created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edit_history = models.JSONField(default=list, blank=True)
+    pinned_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("id",)
+        indexes = [models.Index(fields=["chat", "-id"])]
+
+
+class GroupMessageReaction(models.Model):
+    message = models.ForeignKey(GroupMessage, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    mood = models.CharField(max_length=12)
 
     class Meta:
         unique_together = ("message", "user")
@@ -3105,18 +3225,24 @@ def blocked_user_ids(user):
     """IDs the user has blocked OR been blocked by — hide both directions."""
     if not user or not user.is_authenticated:
         return set()
-    out = set(Block.objects.filter(blocker=user).values_list("blocked_id", flat=True))
-    out |= set(Block.objects.filter(blocked=user).values_list("blocker_id", flat=True))
-    return out
+    pairs = Block.objects.filter(models.Q(blocker=user) | models.Q(blocked=user)).values_list("blocker_id", "blocked_id")
+    return {b if a == user.id else a for a, b in pairs}
 
 
 # ---- Social graph: follow / friends / fans ----
+def _default_follow_kinds():
+    from .follow_notify import default_notify_kinds
+    return default_notify_kinds()
+
+
 class Follow(models.Model):
     """follower → following. Mutual follows are friends; a one-way follower is
     a fan of the followed user."""
     follower = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="following_set")
     following = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="follower_set")
     created_at = models.DateTimeField(auto_now_add=True)
+    # What the follower hears about this person (apps/economy/follow_notify.py). Default: new posts.
+    notify_kinds = models.JSONField(default=_default_follow_kinds, blank=True)
 
     class Meta:
         unique_together = ("follower", "following")
@@ -3637,6 +3763,9 @@ class SocialComment(models.Model):
     # TextField for the same reason as Profile.bio — comments are covered by
     # the tier char limit, which Premium takes to 1,500 and StatZ removes.
     body = models.TextField()
+    # The comment this one answers, always a top-level one (one level deep). SET_NULL: deleting a comment never
+    # deletes what somebody else wrote under it.
+    parent = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="answers")
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     edit_history = models.JSONField(default=list, blank=True)  # [{body, at}] prior versions
@@ -4144,7 +4273,7 @@ SIGNIFICANT_AT = 3
 # same lift for free" — so 8 stopped being a transport limit a while ago and
 # has just been a stale number since.
 #
-# It is 100 now because that is the FREE tier's own `upload_mb`. The trial is
+# It is 300 now because that is the FREE tier's own `upload_mb`. The trial is
 # supposed to be the product, and a door that refuses a take the free account
 # it is advertising would have accepted is a lie about the product — somebody
 # gets told their 47MB verse is too big, signs up, and finds out it never was.
@@ -4152,7 +4281,7 @@ SIGNIFICANT_AT = 3
 # The real abuse control is TRIAL_PER_IP_HOURS below, which caps the COUNT;
 # size only decides how big one already-rate-limited take may be. Env-tunable
 # so it can be dialled down in a hurry without a deploy.
-TRIAL_MAX_MB = int(os.environ.get("TRIAL_MAX_MB", "100"))
+TRIAL_MAX_MB = int(os.environ.get("TRIAL_MAX_MB", "300"))
 TRIAL_PER_IP_HOURS = 24          # the window both ceilings below are measured over
 TRIAL_CLAIM_DAYS = 30            # a token stays claimable this long
 
@@ -4453,6 +4582,7 @@ class Playlist(models.Model):
     description = models.TextField(blank=True, default="")
     cover_url = models.CharField(max_length=600, blank=True, default="")
     visibility = models.CharField(max_length=12, choices=VIS_CHOICES, default="public")
+    announced = models.BooleanField(default=False)       # members were told about it, once (playlistz.announce_once)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -4513,6 +4643,16 @@ class PlaylistCollaborator(models.Model):
     class Meta:
         unique_together = ("playlist", "user")
         ordering = ("added_at",)
+
+
+class PlaylistSave(models.Model):
+    """Somebody else's playlist, kept to come back to. Private to whoever kept it; only the number is shown."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_playlists")
+    playlist = models.ForeignKey(Playlist, on_delete=models.CASCADE, related_name="saves")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "playlist")
 
 
 def can_add_to_playlist(pl, user):
@@ -5636,6 +5776,7 @@ class PostPart(models.Model):
     start_s = models.FloatField(null=True, blank=True)
     end_s = models.FloatField(null=True, blank=True)
     credits = models.JSONField(default=list, blank=True)       # usernames who made THIS part
+    skills = models.JSONField(default=dict, blank=True)        # {username: [skill, ...]}: what each of them used on it
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -5851,8 +5992,11 @@ def apply_post_rating(rater, post, score):
     number meaningless, and the post rating already refuses it elsewhere.
     """
     out = []
+    # A part this rater scored already says what they think of that person's skill here, and says it better.
+    said = set(SkillRating.objects.filter(rater=rater, item_id__in=[f"part:{i}" for i in post.parts.values_list("id", flat=True)])
+               .values_list("subject_id", "skill"))
     for user, skill in skills_for_post(post):
-        if user.id == rater.id:
+        if user.id == rater.id or (user.id, skill) in said:
             continue
         SkillRating.objects.update_or_create(
             rater=rater, subject=user, skill=skill, item_id=f"post:{post.id}",
@@ -5861,6 +6005,23 @@ def apply_post_rating(rater, post, score):
         out.append({"username": user.username, "skill": skill,
                     "rating": skill_rating_median(user, skill)})
     return out
+
+
+def apply_part_rating(rater, part, score):
+    """Land one part's rating on the skills its own people used on it. The track's overall is a separate number.
+
+    One rater is one voice per skill per track, so their part score takes the place of the score the same skill got from
+    their rating of the whole. Somebody who only rated the whole still counts for it."""
+    from django.contrib.auth import get_user_model
+    users = {u.username: u for u in get_user_model().objects.filter(username__in=list(part.skills or {}))}
+    for name, skills in (part.skills or {}).items():
+        user = users.get(name)
+        if user is None or user.id == rater.id:
+            continue
+        for skill in skills:
+            SkillRating.objects.update_or_create(rater=rater, subject=user, skill=skill, item_id=f"part:{part.id}",
+                                                 defaults={"score": score})
+            SkillRating.objects.filter(rater=rater, subject=user, skill=skill, item_id=f"post:{part.post_id}").delete()
 
 
 class CollabFile(models.Model):
@@ -5888,6 +6049,76 @@ class CollabFile(models.Model):
     class Meta:
         ordering = ("version", "id")
         unique_together = ("deal", "version")
+
+
+def shared_blob_path(instance, filename):
+    import re
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", str(filename))[-80:] or "file"
+    return f"collab/{instance.space_id}/{safe}"
+
+
+class SharedSpace(models.Model):
+    """The storage the people on one collab share (`collabspace.py` has the rules).
+
+    `cover` is the member whose plan sets the size of a file here and whose storage it counts against. They said yes to it,
+    with a limit of their own. `stopped_at` is when they stopped: it still counts against them until the files go."""
+    deal = models.OneToOneField(CollabDeal, on_delete=models.CASCADE, related_name="space")
+    cover = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="spaces_covered")
+    limit_mb = models.PositiveIntegerField(default=0)
+    stopped_at = models.DateTimeField(null=True, blank=True)
+    closes_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    warned = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SharedBlob(models.Model):
+    """One stored sound or file. `src` is a session's own id for the sound, so the same sound is kept once however many versions use it."""
+    space = models.ForeignKey(SharedSpace, on_delete=models.CASCADE, related_name="blobs")
+    src = models.CharField(max_length=60, blank=True, default="")
+    file = models.FileField(upload_to=shared_blob_path, max_length=200)
+    name = models.CharField(max_length=160, blank=True, default="")
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    content_type = models.CharField(max_length=120, blank=True, default="")
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["space", "src"], condition=~models.Q(src=""), name="sharedblob_space_src")]
+
+
+class SharedFile(models.Model):
+    """One thing two people work on: a DAW session or any file. `holder` has the turn; `rev` goes up with every save."""
+    KIND_SESSION, KIND_FILE = "session", "file"
+    space = models.ForeignKey(SharedSpace, on_delete=models.CASCADE, related_name="files")
+    kind = models.CharField(max_length=8, choices=[(KIND_SESSION, "DAW session"), (KIND_FILE, "File")], default=KIND_FILE)
+    app = models.CharField(max_length=30, blank=True, default="")
+    name = models.CharField(max_length=120)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    rev = models.PositiveIntegerField(default=0)
+    holder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    holder_seen = models.DateTimeField(null=True, blank=True)
+    held_from = models.PositiveIntegerField(default=0)          # the rev when this turn began, so handing it over can say it changed
+    wanted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    wanted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    saved_at = models.DateTimeField(null=True, blank=True)
+
+
+class SharedVersion(models.Model):
+    """A state of a shared file. A session keeps its arrangement here and names its sounds; a plain file names its blob."""
+    file = models.ForeignKey(SharedFile, on_delete=models.CASCADE, related_name="versions")
+    n = models.PositiveIntegerField()
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    note = models.CharField(max_length=200, blank=True, default="")
+    data = models.JSONField(null=True, blank=True)
+    sounds = models.JSONField(default=dict, blank=True)          # {src: SharedBlob id}
+    blob = models.ForeignKey(SharedBlob, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    started_at = models.DateTimeField()                          # when this version was begun; saves soon after go into it
+    saved_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-n"]
+        constraints = [models.UniqueConstraint(fields=["file", "n"], name="sharedversion_file_n")]
 
 
 class Release(models.Model):
@@ -6273,7 +6504,7 @@ JOURNAL_MOOD_KEYS = [k for k, _ in JOURNAL_MOODS]
 # JSON columns so a client bug can't write a megabyte of tags.
 JOURNAL_MAX_TAGS = 60
 JOURNAL_MAX_PEOPLE = 30
-JOURNAL_MAX_ITEMS = 12  # StatZ's attachments on an entry (Corey's 12); was 10 while StatZ held 10
+JOURNAL_MAX_ITEMS = 24  # StatZ's attachments on an entry (24 since the Dec 2026 ladder raise)
 
 
 class Journal(models.Model):
@@ -6318,6 +6549,19 @@ class JournalTemplate(models.Model):
 
     def __str__(self):
         return f"{self.name} <{self.owner}>"
+
+
+class VisibleEntryManager(models.Manager):
+    """`JournalEntry.objects`: every entry EXCEPT the ones in the Trash.
+
+    The Trash fails CLOSED, as Incognito does. About twenty places read entries (the diary, calendar, stats, export, the coach,
+    streaks, Lilith's verified actions, tagged-in readers); auditing each to ask "would this show something the member deleted?" is
+    a claim nobody keeps true as code is added. So a trashed entry is simply not in `objects`, and a path nobody thought about
+    cannot show it. The few that must see it (the Trash itself, restore, the account's own export, the duplicate preview, the
+    purge) opt in with `JournalEntry.everything`. Cascades use the plain base manager, so a trashed entry still goes with its account.
+    """
+    def get_queryset(self):
+        return super().get_queryset().filter(trashed_at__isnull=True)
 
 
 class JournalEntry(models.Model):
@@ -6379,6 +6623,11 @@ class JournalEntry(models.Model):
     starred = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
+    # When the member deleted it. Set means "in the Trash": restorable until the purge, and invisible to every reader but the Trash.
+    trashed_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    objects = VisibleEntryManager()
+    everything = models.Manager()
 
     class Meta:
         ordering = ("-day", "-created_at")
@@ -6434,6 +6683,12 @@ FUNNEL_KINDS = (
     # link preview, a crawler). Those need opposite fixes: one is the page, the
     # other is the traffic. Fired once per visit, from a trusted input event.
     ("try_engage", "Trial screen touched or scrolled"),
+    # /studio: record a few seconds with no account, hear it through a vocal chain, join to keep it. One kind a step, so the owner
+    # can see which of the three calls to action people stop at.
+    ("studio_view", "Studio try-it page opened"),
+    ("studio_take", "Studio take recorded"),
+    ("studio_chain", "Studio vocal chain tapped"),
+    ("studio_join", "Studio: join to keep it pressed"),
     # Between opening the trial and getting a number there is a RECORDER, and
     # for the whole life of this funnel it was one unmeasured step. Thirteen
     # visitors opened the trial in a month and one got a score, and nothing
@@ -7315,6 +7570,8 @@ class BodieZSession(models.Model):
     # chosen. Set once, by a conditional update, and never cleared: it is the row the tier's daily number counts,
     # and a counter you can reset is not a count. See `bodiez_float.py`.
     floated_at = models.DateTimeField(null=True, blank=True)
+    # The member's own skills this workout was practice of ("bodybuilding"). Declared skills only (`skillcredit.py`).
+    skills_used = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ("-started_at",)
@@ -7352,6 +7609,9 @@ class BodieZSet(models.Model):
     # everything that MEASURES (records, Brolic, plan completion, progress, last-time weights) and kept in
     # the session's totals; drop and failure are labels and count as working sets.
     kind = models.CharField(max_length=7, blank=True, default="")
+    # How hard the member SAYS the set was, 1-10 in halves (bodiez.RPE_*). Declared, never inferred, and read by
+    # nothing that measures: not records, Brolic, plan completion or any badge (test_bodiez_rpe walks the source).
+    rpe = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -7437,6 +7697,17 @@ class BodieZLiftNote(models.Model):
         unique_together = (("user", "exercise"),)
 
 
+class BodieZLiftRest(models.Model):
+    """How long this member rests after this lift (bodiez_rest.py). One per member per lift; none means the workout's rest."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bodiez_lift_rests")
+    exercise = models.ForeignKey(BodieZExercise, on_delete=models.CASCADE, related_name="+")
+    seconds = models.PositiveSmallIntegerField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = (("user", "exercise"),)
+
+
 class CalendarEvent(models.Model):
     """A member's own calendar event (calendarz_mine.py): private, names nobody, invites nobody. Deleted with the account."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_events")
@@ -7451,6 +7722,13 @@ class CalendarEvent(models.Model):
     repeat = models.CharField(max_length=7, blank=True, default="")          # "" | daily | weekly | monthly | yearly
     repeat_until = models.DateField(null=True, blank=True)
     skips = models.JSONField(default=list, blank=True)
+    # CalendarZ wave 3 (calendarz_remind.py): ONE reminder per event. `reminded_for` is the occurrence day already told.
+    remind = models.CharField(max_length=7, blank=True, default="")          # "" | morning | hour | hours3 | day
+    reminded_for = models.DateField(null=True, blank=True)
+    # CalendarZ wave 4 (calendarz_import.py): a fingerprint of the file's UID, so importing the same file again adds nothing.
+    ext_id = models.CharField(max_length=40, blank=True, default="", db_index=True)
+    # CalendarZ wave 5: where it is, in the member's own words. Text only: nothing is looked up or sent anywhere.
+    location = models.CharField(max_length=120, blank=True, default="")
 
     class Meta:
         ordering = ["day", "start_time", "id"]
@@ -7853,8 +8131,12 @@ class LilithTask(models.Model):
     remind = models.CharField(max_length=6, blank=True, default="")
     remind_hour = models.PositiveSmallIntegerField(default=9)
     reminded_for = models.DateField(null=True, blank=True)
+    # Wave 14 (lilith_remind.py): "tell me again at ..." after a reminder has gone off. One outstanding snooze a task; cleared when it fires.
+    snoozed_until = models.DateTimeField(null=True, blank=True)
     # True for a copy a repeat made. It pays no 🍥: a copy nobody typed is automation, and automation may not mint.
     from_repeat = models.BooleanField(default=False)
+    # Wave 15 (lilith_logbook.py): ticked once and taken back. It was paid then, so ticking it again pays nothing.
+    reopened = models.BooleanField(default=False)
     # Wave 13 (lilith_evening.py): a Today task marked for the evening. Cleared when it leaves Today.
     evening = models.BooleanField(default=False)
     # Wave 4 (lilith_when.py): count the next one from the day it was ticked, and the last day a copy may land on.
@@ -8106,6 +8388,11 @@ class TakeScore(models.Model):
     # Prose and numbers the coach produced — never the lyrics it transcribed, which
     # are the member's words and were only ever used to score.
     read = models.JSONField(default=dict, blank=True)
+    # SongZ: every voice and instrument on the song, scored part by part. Its own column because `read` and
+    # `upgrades` are served whole and half of this is Premium's: only songparts.view / public may show it.
+    lineup = models.JSONField(default=list, blank=True)
+    # The full report was opened on a paid plan, so it stays open after the plan ends. A refund takes it back.
+    report_kept = models.BooleanField(default=False)
     # The public share link's token, once one exists. Kept ON the take so sharing
     # a past session returns the same link every time instead of minting a new
     # card per press, and so the history can show which takes are already out there.
@@ -8144,6 +8431,8 @@ class TakeScore(models.Model):
     # The post this take was written up as (a take is posted by TakePostView). A number, not a foreign key: a deleted post
     # must leave the take alone, and the row only needs to find the post again to open or share it.
     posted_post = models.PositiveIntegerField(null=True, blank=True)
+    # The member's own skills this take was a take OF. Declared skills only (`skillcredit.py`).
+    skills_used = models.JSONField(default=list, blank=True)
 
     objects = _MyTakes()
     everything = models.Manager()
@@ -8529,9 +8818,11 @@ class BeatZ(models.Model):
     set licensing terms. Artists purchase licenses to use the beat/stem in their
     own productions. Revenue is split per tier's developer tax.
 
-    A beat is immutable once uploaded (no edits to price/terms after first
-    purchase). The producer sets one price and licensing model (exclusive or
-    non-exclusive). Non-exclusive licenses expire; exclusive ones don't.
+    What is for sale is in `BeatOption` (one row per license, `beatz_terms.OPTIONS`).
+    `price_cents` and `license_type` here are the cheapest paid option, kept in step
+    for sorting and for the listings made before options existed, which have no rows.
+    What a buyer agreed to is copied onto the purchase, so editing a listing never
+    changes a license already sold.
     """
 
     LICENSE_EXCLUSIVE = "exclusive"
@@ -8556,6 +8847,12 @@ class BeatZ(models.Model):
                                     default=LICENSE_NONEXCLUSIVE)
     quantity_available = models.PositiveIntegerField(default=1000)  # for exclusive: 1
 
+    musical_key = models.CharField(max_length=4, blank=True, default="")     # "Am", "F#"
+    tags = models.CharField(max_length=160, blank=True, default="")          # ",dark,piano,": commas both ends, so one tag matches whole
+    listed = models.BooleanField(default=True, db_index=True)
+    # Set at the sale, not worked out from purchases: the buyer deleting their account must not put it back on the market.
+    exclusive_sold = models.BooleanField(default=False)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -8578,7 +8875,13 @@ class BeatPurchase(models.Model):
 
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                               related_name="beat_purchases")
-    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="purchases")
+    # SET_NULL: the producer leaving must not take away the proof of a license somebody paid for.
+    beat = models.ForeignKey(BeatZ, on_delete=models.SET_NULL, null=True, related_name="purchases")
+    option = models.CharField(max_length=10, blank=True, default="")         # beatz_terms.OPTIONS; blank = sold before options
+    beat_title = models.CharField(max_length=200, blank=True, default="")
+    producer_name = models.CharField(max_length=150, blank=True, default="")
+    terms = models.JSONField(default=dict, blank=True)
+    agreement = models.TextField(blank=True, default="")
     license_type = models.CharField(max_length=20, choices=BeatZ.LICENSE_CHOICES)
 
     # Financial
@@ -8595,7 +8898,73 @@ class BeatPurchase(models.Model):
                    models.Index(fields=["beat", "-purchased_at"])]
 
     def __str__(self):
-        return f"{self.buyer.username} bought {self.beat.title}"
+        return f"{self.buyer.username} bought {self.beat.title if self.beat else self.beat_title}"
+
+
+def beat_file_path(instance, filename):
+    """A name nobody can guess: /media/ serves any path it is given, and these files are what people pay for."""
+    import os
+    import secrets
+    ext = os.path.splitext(filename or "")[1].lower()[:5]
+    return f"beatz/{instance.user_id}/{secrets.token_urlsafe(24)}{ext}"
+
+
+class BeatFile(models.Model):
+    """One file of a beat: the tagged preview anybody may hear, or a file only a buyer gets (`beatz_files.py`)."""
+
+    KINDS = [("preview", "Preview"), ("mp3", "MP3"), ("wav", "WAV"), ("stems", "Stems")]
+    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="files")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="beat_files")
+    kind = models.CharField(max_length=8, choices=KINDS)
+    file = models.FileField(upload_to=beat_file_path)
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("beat", "kind")
+
+
+class BeatOption(models.Model):
+    """One license a producer offers on a beat, at its own price and limits."""
+
+    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="options")
+    kind = models.CharField(max_length=10)                                   # beatz_terms.OPTIONS
+    price_cents = models.PositiveIntegerField(default=0)
+    terms = models.JSONField(default=dict, blank=True)
+    offers = models.BooleanField(default=False)                              # may an artist name their own price?
+
+    class Meta:
+        unique_together = ("beat", "kind")
+
+
+class BeatOffer(models.Model):
+    """An artist's price for one license. An amount and nothing else: no message, so it is not a way to write to somebody.
+    Nothing is held or charged until an accepted offer is bought."""
+
+    OPEN, COUNTERED, ACCEPTED, DECLINED, WITHDRAWN, PAID = "open", "countered", "accepted", "declined", "withdrawn", "paid"
+    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="offers")
+    buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="beat_offers")
+    option = models.CharField(max_length=10)
+    amount_cents = models.PositiveIntegerField()                             # what it stands at now
+    asked_cents = models.PositiveIntegerField()                              # the listed price when it was made
+    state = models.CharField(max_length=9, default=OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    ends_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [models.Index(fields=["buyer", "state"]), models.Index(fields=["beat", "state"])]
+
+
+class BeatSave(models.Model):
+    """A beat somebody kept for later."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_beats")
+    beat = models.ForeignKey(BeatZ, on_delete=models.CASCADE, related_name="saves")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "beat")
 
 
 class BeatUsage(models.Model):
@@ -8635,7 +9004,7 @@ class BeatUsage(models.Model):
         indexes = [models.Index(fields=["purchase", "-reported_at"])]
 
     def __str__(self):
-        return f"Beat usage: {self.purchase.beat.title} by {self.purchase.buyer.username}"
+        return f"Beat usage #{self.pk} on license #{self.purchase_id}"
 
 
 # ============================================================================
@@ -9056,6 +9425,22 @@ class BudgetGoal(models.Model):
         ordering = ["id"]
 
 
+class BudgetCatRule(models.Model):
+    """BudgetZ wave 6: "when a line's note contains this, file it under that category". Declared by the member, first match
+    wins in the member's own order, and it only ever moves a line that is still in "Other"."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="budget_cat_rules")
+    contains = models.CharField(max_length=40)                    # lower-cased, spaces collapsed
+    category = models.CharField(max_length=40)
+    kind = models.CharField(max_length=8, blank=True, default="")  # "" = either, else expense | income
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [models.UniqueConstraint(fields=["user", "contains"], name="uniq_budget_catrule_text")]
+
+
 class BudgetLimit(models.Model):
     """A member's monthly limit for one category."""
 
@@ -9352,7 +9737,7 @@ def _share_payload(payload):
         return {}
     if not isinstance(data, dict):
         return {}
-    for k in ("share_url", "cost_cents", "claim_token", "claim_hint", "remind", "trial"):
+    for k in ("lineup", "marketing", "share_url", "cost_cents", "claim_token", "claim_hint", "remind", "trial"):
         data.pop(k, None)   # per-request plumbing, not part of the read
     return data if len(json.dumps(data)) <= 40_000 else {}
 
@@ -9459,6 +9844,15 @@ class Character(models.Model):
     # What this character likes doing, as short tags the member typed or picked
     # (characterz.clean_hobbies). Declared flavour for dialogue, never scored.
     hobbies = models.JSONField(default=list, blank=True)
+    # Owner-only: "" keeps the character private to its maker. "free" / "premium" / "statz" shares it with every
+    # member at that tier or above (characterz.usable_q), so the owner can make a cast and gate it by membership.
+    min_tier = models.CharField(max_length=8, blank=True, default="")
+    # The rest of who they are, cleaned by characterz.clean_details (biography, appearance, characteristics, interests, dislikes,
+    # secrets, relationship status, religion, politics, languages, substances ...). Declared flavour for dialogue, never scored.
+    details = models.JSONField(default=dict, blank=True)
+    # The maker's OWN GroupZ groups whose members may cast this character (characterz.usable_q). A group is the
+    # maker's private note, so members are told "shared by @maker", never which group they are in.
+    shared_groups = models.ManyToManyField("Group", blank=True, related_name="shared_characters")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -9774,6 +10168,8 @@ class DawSession(models.Model):
     data = models.JSONField(default=dict)
     audio = models.JSONField(default=dict)
     updated_ms = models.BigIntegerField(default=0)
+    opened_ms = models.BigIntegerField(default=0)         # when it was last opened, on any device
+    opened_on = models.CharField(max_length=8, blank=True, default="")   # phone / tablet / desktop
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -9953,10 +10349,43 @@ class BoardPost(models.Model):
     last_activity_at = models.DateTimeField(default=timezone.now, db_index=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     edit_history = models.JSONField(default=list, blank=True)
+    # A reply always has its thread as `parent`; `reply_to` is the reply it answers. SET_NULL, so nobody's words go because
+    # somebody else's did.
+    reply_to = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="answers")
+    items = models.JSONField(default=list, blank=True)          # [{"upload": id, "type", "url", "title"}], the author's own files
+    poll = models.JSONField(default=dict, blank=True)           # {"options": [...], "closes_at": iso}, threads only
+    about = models.CharField(max_length=80, blank=True, default="")      # "post:12", "battle:4"... (itemcards.py)
+    answer = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="answered_threads")
+    pinned = models.BooleanField(default=False)                 # the platform owner's
+    locked = models.BooleanField(default=False)                 # the platform owner's: no new replies
+    # A removed reply that others had answered: its words are wiped and its place is kept.
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("created_at",)
         indexes = [models.Index(fields=["board", "parent", "adult_group", "-last_activity_at"])]
+
+
+class BoardMark(models.Model):
+    """What one thread is to one member: saved, followed (None = the default, which tells its author only) and read up to."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_marks")
+    thread = models.ForeignKey(BoardPost, on_delete=models.CASCADE, related_name="marks")
+    saved = models.BooleanField(default=False)
+    follow = models.BooleanField(null=True, default=None)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("user", "thread")
+
+
+class BoardPollVote(models.Model):
+    """One member's choice in one thread's poll. Who chose what is never served."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_poll_votes")
+    thread = models.ForeignKey(BoardPost, on_delete=models.CASCADE, related_name="poll_votes")
+    choice = models.PositiveSmallIntegerField()
+
+    class Meta:
+        unique_together = ("user", "thread")
 
 
 
@@ -10054,13 +10483,125 @@ class OccGitHead(models.Model):
 
 class MemberStep(models.Model):
     """One thing a SIGNED-IN member did that the owner wants to see as a path: where they joined from (`join`), a tab they opened
-    (`tab`), an app file they pressed download on (`download`). Owner-only to read; the member's own deletion cascades it.
+    (`tab`), what they pressed download on (`download`: an installer, or "<app>.<type>"). Owner-only to read by name; the member's own deletion cascades it.
     This is separate from the anonymous per-day tab counts (TabDay), which stay anonymous."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="steps")
     kind = models.CharField(max_length=10, db_index=True)
-    key = models.CharField(max_length=24, blank=True, default="")
+    key = models.CharField(max_length=40, blank=True, default="")
+    # "phone" / "tablet" / "desktop", measured by the screen; "" for a step from before this or from an older client.
+    device = models.CharField(max_length=8, blank=True, default="")
     at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
         ordering = ("-at",)
         indexes = [models.Index(fields=["user", "-at"])]
+
+
+class FoundBook(models.Model):
+    """A book BookZ matched on Open Library that isn't on its own shelves (bookz.py). Facts about the book, no member's data."""
+    key = models.CharField(max_length=80, unique=True)
+    title = models.CharField(max_length=200)
+    author = models.CharField(max_length=200, blank=True, default="")
+    year = models.CharField(max_length=20, blank=True, default="")
+    genre = models.CharField(max_length=40, default="Other")
+    cover = models.BigIntegerField(null=True, blank=True)
+
+
+class BookSummary(models.Model):
+    """One finished BookZ summary. `owner` is null when it is in a platform voice (everyone's), or the member whose own
+    VoiceZ voice it is worded in (theirs alone, and it goes with their account)."""
+    book_key = models.CharField(max_length=80)
+    minutes = models.PositiveSmallIntegerField()
+    voice = models.CharField(max_length=40)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
+                              related_name="book_summaries")
+    lines = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        # The voice key names the custom voice's row, so it is already one member's: no owner in the constraint
+        # (a null there would switch uniqueness off for every shared summary).
+        constraints = [models.UniqueConstraint(fields=["book_key", "minutes", "voice"], name="book_summary_unique")]
+
+
+class HouseVoice(models.Model):
+    """A clip of a real person talking, which a platform voice is read out in (Corey's, for the Corey voice).
+
+    The clip IS the voice: whoever holds it can make that person say anything. So it lives in the database and never in
+    MEDIA_ROOT, no endpoint returns it, and it goes for good with the account that gave it."""
+    key = models.CharField(max_length=20, unique=True)            # the VoiceZ preset, "corey"
+    clip = models.BinaryField()                                   # mono WAV, the seconds the engine listens to
+    seconds = models.FloatField(default=0)
+    mark = models.CharField(max_length=16)                        # which clip a narration was read in
+    on = models.BooleanField(default=True)
+    given_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="house_voices")
+    given_at = models.DateTimeField()                             # when they said it is their own voice and may be used
+
+
+class BookNarration(models.Model):
+    """One BookZ summary read out in a HouseVoice, made once and heard by everybody. No file yet means it was tried."""
+    summary = models.OneToOneField(BookSummary, on_delete=models.CASCADE, related_name="narration")
+    voice = models.ForeignKey(HouseVoice, on_delete=models.CASCADE, related_name="narrations")
+    voice_mark = models.CharField(max_length=16, blank=True, default="")
+    file = models.FileField(upload_to="narration/", blank=True, default="")
+    starts = models.JSONField(default=list)                       # the second each line of the summary begins
+    seconds = models.FloatField(default=0)
+    report = models.JSONField(default=dict)                       # what the reader had to redo, and what it is unsure of
+    tries = models.PositiveSmallIntegerField(default=0)
+    tried_at = models.DateTimeField(null=True, blank=True)
+    made_at = models.DateTimeField(null=True, blank=True)
+
+
+class BookProgress(models.Model):
+    """Where one member is in one book: the line they reached, whether they finished, whether they saved it."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="book_progress")
+    book_key = models.CharField(max_length=80)
+    minutes = models.PositiveSmallIntegerField(default=5)
+    at = models.PositiveIntegerField(default=0)
+    of = models.PositiveIntegerField(default=0)
+    saved = models.BooleanField(default=False)
+    # The very summary they saved or were in, so a library keeps its words when the member's voice changes later.
+    summary = models.ForeignKey(BookSummary, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    done_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+        constraints = [models.UniqueConstraint(fields=["user", "book_key"], name="book_progress_unique")]
+
+
+class BreathPattern(models.Model):
+    """BreathZ: a breathing pattern of the member's own, in whole seconds."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="breath_patterns")
+    name = models.CharField(max_length=30)
+    breathe_in = models.PositiveSmallIntegerField()
+    hold = models.PositiveSmallIntegerField(default=0)
+    breathe_out = models.PositiveSmallIntegerField()
+    rest = models.PositiveSmallIntegerField(default=0)
+    rounds = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ("id",)
+
+
+class BreathTest(models.Model):
+    """BreathZ: how long one note or one hiss lasted, as this member's own device measured it. Private, and read by nothing but BreathZ."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="breath_tests")
+    kind = models.CharField(max_length=4)
+    seconds = models.DecimalField(max_digits=4, decimal_places=1)
+    wobble = models.DecimalField(max_digits=3, decimal_places=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class BreathReminder(models.Model):
+    """BreathZ: one optional daily nudge, at an hour of the member's own day. It only tells."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="breath_reminder")
+    on = models.BooleanField(default=False)
+    hour = models.PositiveSmallIntegerField(default=18)
+    told_for = models.DateField(null=True, blank=True)

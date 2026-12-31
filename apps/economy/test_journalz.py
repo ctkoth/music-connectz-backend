@@ -224,12 +224,12 @@ class ThePriceAndTheGainAreStatedFirstTests(Base):
 
     def test_cost_carries_the_tier_room_from_the_server_not_the_client(self):
         d = self.c.get(COST).data
-        self.assertEqual(d["limits"]["people"], 3)           # free tier
-        self.assertEqual(d["limits"]["char_limit"], 400)
+        self.assertEqual(d["limits"]["people"], 6)           # free tier
+        self.assertEqual(d["limits"]["char_limit"], 1000)
         self.premium()
         d = self.c.get(COST).data
-        self.assertEqual(d["limits"]["people"], 6)
-        self.assertEqual(d["limits"]["char_limit"], 1500)
+        self.assertEqual(d["limits"]["people"], 12)
+        self.assertEqual(d["limits"]["char_limit"], 3000)
 
     def test_an_entry_is_never_a_dead_end(self):
         d = self.write()
@@ -247,17 +247,17 @@ class ThePriceAndTheGainAreStatedFirstTests(Base):
 class TheRoomATierBuysTests(Base):
 
     def test_the_free_tier_keeps_three_entries_a_day_and_says_so_when_it_stops(self):
-        for i in range(3):
+        for i in range(6):
             self.write(title=f"e{i}")
         r = self.c.post(LIST, {"title": "one more"}, format="json")
         self.assertEqual(r.status_code, 429)
-        self.assertEqual(r.data["cap"], 3)
+        self.assertEqual(r.data["cap"], 6)
         self.assertIn("MembershipZ", r.data["detail"])
 
     def test_tags_over_the_cap_are_reported_never_silently_dropped(self):
-        d = self.write(tags=["hook", "bristol", "late", "rain", "demo"])
-        self.assertEqual(len(d["tags"]), 3)
-        self.assertEqual(d["dropped"]["tags"], ["rain", "demo"])
+        d = self.write(tags=["hook", "bristol", "late", "rain", "demo", "a", "b", "c"])
+        self.assertEqual(len(d["tags"]), 6)
+        self.assertEqual(d["dropped"]["tags"], ["b", "c"])
 
     def test_a_person_who_isnt_a_member_is_named_in_the_answer(self):
         d = self.write(people=["nobody-here"])
@@ -265,9 +265,9 @@ class TheRoomATierBuysTests(Base):
         self.assertEqual(d["dropped"]["people"][0]["name"], "nobody-here")
 
     def test_the_body_answers_to_the_tier_char_limit_not_a_column_width(self):
-        r = self.c.post(LIST, {"title": "long", "body": "x" * 401}, format="json")
+        r = self.c.post(LIST, {"title": "long", "body": "x" * 1001}, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.data["char_limit"], 400)
+        self.assertEqual(r.data["char_limit"], 1000)
         self.premium()
         self.assertEqual(self.c.post(LIST, {"title": "long", "body": "x" * 401},
                                      format="json").status_code, 201)
@@ -295,16 +295,15 @@ class SearchLooksAtTheWholePileTests(Base):
 
 class TheGatesTests(Base):
 
-    def test_lookback_is_premium_and_the_refusal_says_what_is_behind_it(self):
-        r = self.c.get(f"{LIST}lookback/")
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.data["required_tier"], "premium")
-        self.assertIn("entries_on_this_date", r.data["preview"])
-        self.premium()
-        self.assertEqual(self.c.get(f"{LIST}lookback/").status_code, 200)
+    def test_on_this_day_is_free_through_both_doors(self):
+        """One was sold as Premium while the other gave the same entries away."""
+        today = timezone.localdate()
+        old = JournalEntry.objects.create(author=self.me, body="then", day=today.replace(year=today.year - 4))
+        a, b = self.c.get(f"{LIST}lookback/"), self.c.get(f"{LIST}onthisday/")
+        self.assertEqual([e["id"] for e in a.data["years"]], [old.id])
+        self.assertEqual([e["id"] for e in b.data["entries"]], [old.id])
 
     def test_lookback_shows_the_same_date_in_other_years_and_not_today(self):
-        self.premium()
         today = timezone.localdate()
         JournalEntry.objects.create(author=self.me, day=today, body="now")
         old = JournalEntry.objects.create(author=self.me, body="then",

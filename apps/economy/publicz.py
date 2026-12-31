@@ -38,7 +38,7 @@ from .models import (
     item_rating_median,
 )
 from .personaz import links_of, personas_of, rate_unit_of
-from .ratez import skills_of
+from .ratez import skill_showcase, skills_of
 
 
 def public_post_dict(p, viewer=None):
@@ -55,6 +55,7 @@ def public_post_dict(p, viewer=None):
     the stranger's locked card.
     """
     from .crosspost import take_state_for
+    from .postparts import summaries as part_summaries
     from .postz import media_slots
 
     # One query, on a single post, to answer the question a shared link asks
@@ -78,6 +79,8 @@ def public_post_dict(p, viewer=None):
         "links": links_of(p),
         "media_type": p.media_type,
         "media_url": p.media_url,
+        "skills_used": p.skills_used or [],
+        "parts": part_summaries([p]).get(p.id, []),
         "is_album": p.is_album,
         "items": p.items or [],
         # The whole stored read ONLY when `coach` says it is shown — see
@@ -144,6 +147,7 @@ def public_profile_dict(p, request=None):
             "key": persona.get("key", ""),
             "name": persona.get("name", ""),
             "skills": skills,
+            **({"genres": persona["genres"]} if persona.get("genres") else {}),
             **({"roles": persona["roles"]} if persona.get("roles") else {}),
         })
     # Redacted for the anonymous audience: a member who moved bio or links to
@@ -157,6 +161,8 @@ def public_profile_dict(p, request=None):
         "real_name": public_name(p),
         "bio": p.bio or "",
         "personas": personas,
+        # Each rated skill with the PUBLIC posts that earned it. Hidden with `personas`.
+        "skill_ratings": skill_showcase(p.user, None),
         # The work-facing popular-site fields. Timezone stays off the
         # logged-out card: it narrows where somebody lives for no hiring gain.
         "pronouns": p.pronouns, "headline": p.headline, "genres": p.genres or [],
@@ -192,9 +198,18 @@ class PublicPostView(APIView):
         if not p:
             return Response({"detail": "post not found"}, status=status.HTTP_404_NOT_FOUND)
         if not can_view_post(p, request.user):
+            # A members-only post of somebody else's track is shared to bring friends in, so a stranger
+            # is told it exists and who posted it, and nothing about what is in it. Every other hidden
+            # post stays a 404.
+            if p.visibility == "restricted" and p.not_mine:
+                return Response({"detail": f"@{p.author.username} shared a track and its coach read with members. "
+                                           "Join free to hear it.",
+                                 "members_only": True, "author": p.author.username},
+                                status=status.HTTP_403_FORBIDDEN)
             # 404, not 403 — confirming a private post exists is itself a leak.
             return Response({"detail": "post not found"}, status=status.HTTP_404_NOT_FOUND)
-        resp = Response(public_post_dict(p, request.user))
+        from .postpoll import polls_for
+        resp = Response({**public_post_dict(p, request.user), "poll": polls_for([p], request.user).get(p.id)})
         # The body now depends on WHO is asking (a members-only read is shown to
         # a member and locked to a stranger), so a shared cache must never hand
         # one reader's copy to another.

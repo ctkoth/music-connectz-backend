@@ -104,7 +104,33 @@ def rate_unit_of(skill):
     return RATE_HOUR
 
 
-SKILL_GENRES_MAX = 8
+SKILL_GENRES_MAX = 20
+
+# Weightlifter was offered the music genre list until PersonaZ gave each persona its own, so lifters
+# hold rap genres they were shown by mistake. These are dropped from that persona only, on read and
+# write. "Comedy", "Other" and the like are left out of this set on purpose.
+_MUSIC_ONLY = frozenset(g.casefold() for g in (
+    "Trap", "Drill", "Boom Bap", "Cloud Rap", "Hip Hop", "Alternative Rap", "Conscious Rap", "Jazz Rap",
+    "Gangsta Rap", "Hardcore Hip Hop", "Old School", "G-Funk", "Crunk", "Chopper", "Emo Rap", "Mumble Rap",
+    "Snap", "Grime", "Afro Drill", "R&B", "Soul", "Neo Soul", "Funk", "Gospel", "Blues", "Motown", "Pop",
+    "Rock", "Indie", "Alternative", "Punk", "Metal", "Emo", "Folk", "Country", "Singer-Songwriter", "House",
+    "Techno", "Electronic", "Ambient", "Lo-Fi", "Drum & Bass", "Dubstep", "Garage", "Hyperpop", "Synthwave",
+    "Jersey Club", "Phonk", "Afrobeats", "Amapiano", "Dancehall", "Reggae", "Reggaeton", "Latin", "Bachata",
+    "Salsa", "K-Pop", "Bollywood", "Highlife", "Baile Funk", "Jazz", "Classical", "Opera", "Orchestral",
+    "Score / Soundtrack", "Instrumental",
+    "Dance Pop", "Electropop", "Synth-Pop", "Indie Pop", "Pop Rap", "Pop Punk", "Art Pop",
+    "Club", "EDM", "Dance", "Tech House", "Trance", "Baltimore Club",
+))
+
+
+def _is_lifter(raw):
+    return any("weightlifter" in "".join(c for c in str(raw.get(f) or "").lower() if c.isalpha())
+               for f in ("key", "name"))
+
+
+def _persona_genres(raw, lifter):
+    genres = clean_skill_genres(raw)
+    return [g for g in genres if g.casefold() not in _MUSIC_ONLY] if lifter else genres
 
 
 def clean_skill_genres(raw):
@@ -142,6 +168,7 @@ def clean_persona(raw):
             return clean_persona(recovered)
         return {"key": str(raw)[:60], "name": str(raw)[:60], "skills": []}
 
+    lifter = _is_lifter(raw)
     skills = []
     for s in (raw.get("skills") or [])[:100]:
         if not isinstance(s, dict):
@@ -203,13 +230,18 @@ def clean_persona(raw):
         # ("Rapping" in Trap and Drill). Free-form tags, not a closed list: the picker's list
         # lives in the client, and a member who works in a genre we have not listed should not
         # be refused for it. Short, de-duplicated, plain text.
-        genres = clean_skill_genres(s.get("genres"))
+        genres = _persona_genres(s.get("genres"), lifter)
         if genres:
             entry["genres"] = genres
         skills.append(entry)
 
     key = str(raw.get("key") or raw.get("name") or "")[:60]
     out = {"key": key, "name": str(raw.get("name") or key)[:60], "skills": skills}
+
+    # Genres for the persona as a whole, beside the per-skill ones.
+    genres = _persona_genres(raw.get("genres"), lifter)
+    if genres:
+        out["genres"] = genres
 
     # Bio, interests, pet peeves — flavor text a member types about THIS
     # persona, never inferred and never scored. A DirectZ or MangaZ persona
@@ -343,6 +375,16 @@ _ROLES = {
         ("💃", "Latin Dancer", {"latin"}), ("🎪", "Popper", {"popping"}), ("🔐", "Locker", {"locking"}),
         ("🎩", "Tap Dancer", {"tap"}), ("🕺", "Freestyle Dancer", {"freestyle"}),
         ("📋", "Choreographer", {"choreography"}), ("👨\u200d🏫", "Dance Teacher", {"teaching"}),
+    ],
+    ("deejay", "dj"): [
+        ("🎧", "Club DJ", {"any_deejay", "any_deejay_set", "any_deejay_gear", "beatmatching", "harmonic_mixing",
+                           "crowd_reading", "set_planning", "club_sets"}),
+        ("💿", "Turntablist", {"scratching", "beat_juggling", "turntables"}),
+        ("📦", "Crate Digger", {"crate_digging"}),
+        ("🔁", "Remixer", {"live_remixes"}),
+        ("💒", "Event DJ", {"wedding_sets"}), ("🎪", "Festival DJ", {"festival_sets"}),
+        ("📻", "Radio DJ", {"radio_sets"}), ("🔴", "Livestream DJ", {"livestream_sets"}),
+        ("📣", "Host", {"deejay_hosting"}),
     ],
     ("mime",): [
         ("👄", "Lip-Syncer", {"lipsync"}), ("🎭", "Pantomimist", {"pantomime"}),

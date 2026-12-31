@@ -724,6 +724,10 @@ class CollabDealsView(APIView):
                         if str(d.get("split_mode", "")).lower() == CollabDeal.SPLIT_WORTH
                         else CollabDeal.SPLIT_RATING),
         )
+        # "My plan covers this collab's files", ticked on the form. It never stops the deal being made.
+        if d.get("cover_files") is True:
+            from .collabspace import start_cover
+            start_cover(deal, request.user)
         # ZodiacZ — Aquarius thinks in groups. `parts` includes the initiator,
         # so "two or more OTHER people" is three on the deal and the stretch is
         # five. Fired on the starter: they are the one who assembled the room.

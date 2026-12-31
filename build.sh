@@ -8,3 +8,6 @@ pip install -r requirements.txt
 # directly (it does NOT use start.sh), so this is the reliable place to migrate.
 python manage.py migrate --no-input
 python manage.py collectstatic --no-input || true
+# Round-trip one tiny file through media storage and print the real error if it fails, so a broken bucket shows in THIS log
+# (no shell needed). It never fails the build: a deploy must not be blocked by storage being down.
+python manage.py check_storage || true

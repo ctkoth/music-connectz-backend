@@ -58,6 +58,8 @@ HABIT_DAILY_CAP = 6
 # Task reminders from Lilith get their own allowance for the same reason: a member with a full board must not
 # lose a rating or a message to it, and a day of reminders must not be eaten by something else.
 TASK_DAILY_CAP = 6
+# Calendar event reminders likewise (calendarz_remind.py): their own allowance, so a busy calendar cannot eat a message.
+EVENT_DAILY_CAP = 6
 # When a member's own timezone isn't known yet: US Eastern (New York /
 # Connecticut), where most of this platform's members are — Corey's call.
 # Quiet hours and the 6pm habit reminder both use it, so an unknown zone gets
@@ -68,13 +70,16 @@ DEFAULT_TZ = "America/New_York"
 KINDS = {
     "rate": ("Someone rated your work", True),
     "comment": ("Comments on your posts", True),
-    "message": ("Direct messages", True),
+    "message": ("Messages and group chats", True),
+    "board_reply": ("Replies to you on BoardZ, and threads you follow", True),
     "pay": ("Money in or out", True),
     "partnerz": ("PartnerZ and collabs", True),
     "habit_reminder": ("Your habit reminders", True),
     "task_reminder": ("Your Lilith task reminders", True),
+    "event_reminder": ("Your calendar event reminders", True),
     "lilith_done": ("Lilith ticking your tasks for you", True),
     "welcome": ("Reminders to get started (your first two weeks)", True),
+    "whatsnew": ("New apps and features, at most one a day", True),
     "newpost": ("Every new post from every member", False),
     "join": ("Someone joined your restricted post", False),
     "like": ("Likes", False),
@@ -82,9 +87,9 @@ KINDS = {
     "system": ("Everything else from Music ConnectZ", False),
 }
 TITLES = {
-    "rate": "New rating", "comment": "New comment", "message": "New message",
+    "rate": "New rating", "comment": "New comment", "message": "New message", "board_reply": "BoardZ",
     "pay": "Payment", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
-    "task_reminder": "Task reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post",
+    "task_reminder": "Task reminder", "event_reminder": "Event reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post", "whatsnew": "New on Music ConnectZ",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
     "system": "Music ConnectZ",
 }
@@ -130,14 +135,24 @@ def url_for(n):
     item = n.item_id or ""
     if item.startswith("post:"):
         return f"/p/{item.split(':', 1)[1]}"
-    if n.kind == "message" or item.startswith("dm:"):
+    if item.startswith("chat:"):
+        return f"/message?chat={item[5:]}"
+    if item.startswith("dm:"):
+        return f"/message?with={item[3:]}"
+    if n.kind == "message":
         return "/message"
     if item.startswith("habit:"):
         return "/journal"
+    if item.startswith("board:") and item.count(":") == 2:      # board:<thread>:<reply>
+        _, t, r = item.split(":")
+        return f"/board?t={t}&r={r}"
     if item.startswith("sonday:"):
         return "/sonday"
     if item.startswith("lilith:"):
         return "/lilith"
+    if item.startswith("new:"):                       # new:<key>:<tab>; an app's address is its key without the last z
+        tab = item.rsplit(":", 1)[1]
+        return f"/{tab[:-1] if tab.endswith('z') else tab}"
     if n.actor_id and n.kind in ("follow", "like"):
         return f"/u/{n.actor.username}"
     return "/"
@@ -154,7 +169,7 @@ def should_send(user, kind, now=None):
         return "quiet hours"
     since = (now or timezone.now()) - timedelta(hours=24)
     logs = PushLog.objects.filter(user=user, sent_at__gte=since)
-    own_caps = {"habit_reminder": HABIT_DAILY_CAP, "task_reminder": TASK_DAILY_CAP}
+    own_caps = {"habit_reminder": HABIT_DAILY_CAP, "task_reminder": TASK_DAILY_CAP, "event_reminder": EVENT_DAILY_CAP}
     if kind in own_caps:
         if logs.filter(kind=kind).count() >= own_caps[kind]:
             return "daily cap"

@@ -160,15 +160,20 @@ def read_of(payload):
                  ("next_drill", 300), ("song_why", 400)):
         if payload.get(k):
             out[k] = str(payload[k])[:n]
+    # SongZ's marketing plan (songmarket.py), so it is still there when the member is ready to post.
+    if isinstance(payload.get("marketing"), dict):
+        from .songmarket import clean
+        if plan := clean(payload["marketing"]):
+            out["marketing"] = plan
     # Which part of the song was scored as the member's, and every section's number:
     # the history has to say a 7 was for verse 2, not for the song.
     if isinstance(payload.get("part"), dict) and payload["part"].get("label"):
         out["part"] = {"label": str(payload["part"]["label"])[:200],
                        "labels": [str(x)[:60] for x in (payload["part"].get("labels") or [])][:6],
                        "from": payload["part"].get("from"), "to": payload["part"].get("to")}
-        out["parts"] = [{"label": str(x.get("label", ""))[:40], "score": x.get("score"),
-                         "mine": x.get("mine") is True}
-                        for x in (payload.get("parts") or []) if isinstance(x, dict)][:8]
+    if isinstance(payload.get("parts"), list):
+        from .coachsections import kept
+        out["parts"] = kept(payload["parts"])
     if isinstance(payload.get("song_score"), (int, float)):
         out["song_score"] = payload["song_score"]
     if isinstance(payload.get("score_notes"), dict) and payload["score_notes"]:
@@ -205,7 +210,7 @@ def read_of(payload):
 
 
 def record(user, app_key, payload, *, difficulty="", genre="", target="",
-           style="", upload=None, source="", ref="", context=None):
+           style="", upload=None, source="", ref="", context=None, lineup=None):
     """Keep one coached take. Best-effort — a score must reach the member
     whether or not it reaches the table.
 
@@ -240,7 +245,9 @@ def record(user, app_key, payload, *, difficulty="", genre="", target="",
                    else round(sum(scores.values()) / len(scores)) if scores else None)
         weakest = min(scores, key=lambda k: scores[k]) if scores else ""
         cls, low, high = parse_range(payload.get("range_profile"), prof["ranges"])
+        from .skillcredit import skills_for_take
         take = TakeScore.objects.create(
+            skills_used=skills_for_take(user, app_key, source, ref),
             user=user, app_key=app_key, scores=scores, overall=overall,
             weakest=weakest, difficulty=str(difficulty or "")[:16],
             genre=str(genre or "")[:60], target=str(target or "")[:60],
@@ -250,7 +257,7 @@ def record(user, app_key, payload, *, difficulty="", genre="", target="",
             # What the coach heard, kept so a later gear-advice run can tie its
             # reasons to THIS take. Not a purchase: upgrades.items is the paid part.
             upgrades=({"context": context} if context else {}),
-            read=read_of(payload),
+            read=read_of(payload), lineup=lineup or [],
         )
     except Exception:                                       # pragma: no cover
         return None
@@ -988,7 +995,9 @@ def not_mine_door(take):
     """"Not me": a declaration, like "Whose is this file?", for a take that is already in the history.
     Nothing can tell whose voice is on a file, so this is the member's word and is reversible."""
     return {"key": "not_mine", "label": "Not me \u2014 leave it out of my scores", "kind": "not_mine",
-            "tab": take.app_key, "target": "", "id": take.pk, "carry": {}, "cost": None, "note": NOT_MINE_NOTE}
+            "tab": take.app_key, "target": "", "id": take.pk, "carry": {}, "cost": None, "note": NOT_MINE_NOTE,
+            # The fresh result credits its skills beside this door: both are the member's word about the take.
+            "skills_used": list(take.skills_used or [])}
 
 
 def set_mine(take, mine):
@@ -1100,6 +1109,9 @@ def share_payload(take):
         out["extras"] = ex
     if mix:
         out["mix_tips"] = mix
+    if take.lineup:
+        from .songparts import public
+        out["song_parts"] = public(take.lineup)
     # The week's challenge, when THIS take answers it — judged by when it was made,
     # not when it was shared, so a take from Tuesday shared on Friday still counts.
     tag = challenge_tag(take.app_key, take.genre, take.difficulty, take.created_at)
@@ -1229,7 +1241,7 @@ def take_row(take, label, price=None, best=None, lessons_ctx=None, usual=None):
     ask = range_check(None, take.app_key, take, usual) if usual else None   # `usual` is passed, so no user lookup per row
     return {"range_check": ask, "pb": is_pb, "file": file_of(take), "share_url": f"/s/{take.share_token}" if take.share_token else "",
             "post_url": f"/p/{take.posted_post}" if take.posted_post else "", "post_id": take.posted_post,
-            "id": take.pk, "overall": take.overall, "exact": r.get("exact"), "scores": take.scores,
+            "id": take.pk, "skills_used": list(take.skills_used or []), "overall": take.overall, "exact": r.get("exact"), "scores": take.scores,
             "weakest": take.weakest, "difficulty": take.difficulty, "genre": take.genre,
             "style": take.style, "target": take.target, "range_class": take.range_class,
             "low": take.low_note, "high": take.high_note, "at": take.created_at.isoformat(),
@@ -1239,6 +1251,8 @@ def take_row(take, label, price=None, best=None, lessons_ctx=None, usual=None):
                         if take.source == "journal" else None),
             "lessons": _lessons_of(take, r, lessons_ctx),
             "card": _card_for_take(take, r),
+            # How many parts its report scores (SongZ); 0 is no report. The report itself is its own request.
+            "report_parts": len(take.lineup or []),
             "exports": exports_for(take, label, price=price)}
 
 

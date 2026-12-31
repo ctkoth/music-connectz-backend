@@ -44,3 +44,6 @@ class EconomyConfig(AppConfig):
         warn_once()
         # Push rides on Notification's post_save; importing connects it.
         from . import push  # noqa: F401
+        # A repost of somebody's track loses it when their original goes.
+        from . import readpost
+        readpost.connect()

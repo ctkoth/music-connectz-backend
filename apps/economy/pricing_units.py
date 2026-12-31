@@ -30,6 +30,8 @@ PRICES = {
                               "why": "A physical item has one price per item."},
     "BeatZ.price_cents": {"units": ("work",), "choosable": True,
                           "why": "A beat is sold as a finished work."},
+    "BeatOption.price_cents": {"units": ("license",), "choosable": True,
+                               "why": "One license to a finished beat; what it allows is in its written limits."},
     "VenueEvent.spinaz_price": {"units": ("entry",), "choosable": True,
                                 "why": "A flat entry; the same for every visitor and every number of hours."},
     # Time-sold-by-the-minute. A lesson priced per finished lesson, or per hour, is not yet possible.
@@ -42,7 +44,7 @@ PRICES = {
 SNAPSHOTS = {
     "PostSale.price_cents": "what the buyer paid, copied from Post.price_cents",
     "MerchPurchase.price_cents": "what the buyer paid, copied from MerchItem.price_cents",
-    "BeatPurchase.price_cents": "what the buyer paid, copied from BeatZ.price_cents",
+    "BeatPurchase.price_cents": "what the buyer paid, the option's price or the agreed offer",
     "SpecZPurchase.price_spinaz": "what the buyer paid in 🍥",
     "Call.rate_cents_per_min": "the callee's rate, locked at ring from their hourly skills",
 }

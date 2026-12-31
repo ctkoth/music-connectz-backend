@@ -159,7 +159,7 @@ def _gone(exc):
     return True
 
 
-def remember(user, customer_id, subscription_id, kind):
+def remember(user, customer_id, subscription_id, kind, amount_cents=None, plan=""):
     """Write one subscription into the ledger. Never raises.
 
     The webhook has already moved the money and granted the tier by the time this
@@ -172,7 +172,10 @@ def remember(user, customer_id, subscription_id, kind):
         from .models import StripeSubscription
         StripeSubscription.objects.update_or_create(
             stripe_subscription_id=subscription_id,
-            defaults={"user": user, "stripe_customer_id": customer_id or "", "kind": kind or ""},
+            defaults={"user": user, "stripe_customer_id": customer_id or "", "kind": kind or "",
+                      # Only when told: a caller that does not know must not blank what the checkout said.
+                      **({"amount_cents": amount_cents} if isinstance(amount_cents, int) and amount_cents >= 0 else {}),
+                      **({"plan": str(plan)[:8]} if plan else {})},
         )
     except Exception:  # noqa: BLE001
         log.exception("stripe ledger: could not record %s for user %s", subscription_id, getattr(user, "pk", "?"))

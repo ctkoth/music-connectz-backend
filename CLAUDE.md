@@ -58,6 +58,23 @@ cleared.
 
 ---
 
+## The plan numbers as they are now (Dec 25, 2026) — a number quoted lower down is what it was when that section was written
+
+Corey raised the ladders in December. **Read the constant, or `/api/economy/ladders/`, before quoting any of these.** Most
+sections below still say "Free 3, Premium 6, StatZ 12"; the RULES in them stand, the figures are history.
+
+- **6 / 12 / 24**: journals, journal templates, note folders, note links, note versions, Parcel templates and groups, budget
+  goals, category rules, breath patterns, widgets open, embeds a post, custom groups.
+- **6 / 12 / unlimited**: DAW tracks and ImageZ layers (`imagez_layers`), fonts, PaneZ opens, BodieZ on screen and auto-trim, Pro
+  Tools edits, pitch changes, duplicate scans.
+- **Still 3 / 6 / 12**: daily free prompts, releases a month, FaceZ faces, saved tones, characters, Sonday boards, fields and forms,
+  Lilith routines and what follows them (repeating tasks, reminders, projects, areas).
+- **Their own**: dock 5 / 10 / 20, EQ bands 5 / 10 / unlimited, glow colours 5 / 8 / unlimited, album songs 12 / 16 / unlimited, anime
+  shots 3 / 6 / unlimited, BookZ minutes 5 / 10 / 15, characters in a post 1,000 / 3,000 / unlimited, one upload 300 MB / 1 GB / 10 GB, storage
+  2 / 10 / 100 GB.
+
+---
+
 ## Substance before the game layer (Corey's third rule)
 
 **Every skill, score and rating must measure the real thing.** The game layer —
@@ -3692,7 +3709,7 @@ The member's own switch (`attractiveness_public`) still hides their number from 
 
 `apps/economy/healthsync.py`, `HealthLink` + `StepDay` (migration 0245). The Android app is a Trusted Web Activity, i.e.
 Chrome, and neither a web page nor Chrome can read a watch or Health Connect — so `android/app/src/health/` is a small
-**native** screen (`HealthLinkActivity`) compiled into the **mcz and bodiez flavors only**. SkillZ and IntelligenceZ ship none
+**native** screen (`HealthLinkActivity`) compiled into the **bodiez flavor only** (the main app dropped it on Dec 27, 2026: BodieZ isn't in its first Play release). The others ship none
 of it and do not declare the permission (`AndroidScopeTests` holds that). It asks for exactly one permission, `READ_STEPS`.
 
 - **Pairing, not logging in.** BodieZ shows a code (`health/pair/`, 8 characters, ten minutes, single use); the phone swaps it
@@ -4951,6 +4968,10 @@ Corey: most members never open Lilith or write a task, and 🍥 now buys a membe
 - **A take remembers its post** (`TakeScore.posted_post`, a plain number so a deleted post cannot touch the take); `take_row` serves `post_url` so the take can open and share the post it became.
 - Logged-out downloads are not recorded (no member to name). `test_memberpath`.
 
+**Each step also says which kind of screen it was on** (`MemberStep.device`, migration 0354): phone, tablet or desktop, measured by the
+client's `deviceShape()`, never a user agent. Anything else is stored blank, and so is every step before Dec 29 2026. It stays on this
+owner-only record; the anonymous funnel's `dev` is still never joined to a member. The privacy policy names it.
+
 ## PoliticZ: a declared stance, private by default, and never readable through the search (Dec 2026)
 
 `politicz.py`, `Profile.politics` (migration 0315), `GET /api/economy/politicz/`, `?politics=` on the member search. ReligionZ's shape (closed list, leaf key stored, `""` = hasn't said, junk clears and never refuses, both profile writers use `clean_politics`), with two deliberate differences, both because a political opinion is among the most sensitive things a member can state:
@@ -5075,3 +5096,402 @@ mouth on a page that carries their handle. The report itself is the existing `PO
 - **One read never fills more than `MAX_OCCURRENCES` (400) days of one event.** A daily event over a hundred-year window cannot make the response unbounded (a test pins it).
 - **An occurrence says where its series starts** (`series_day`, `repeat_until` on the calendar event), because the screen edits the SERIES: opened on the pressed day, saving would have moved the whole series to one Tuesday.
 - Not built: a reminder before an event (it needs the hourly cron and the member's own time zone, like Lilith's), editing one day alone (a day is taken out or the series is edited), "every second Tuesday", and a per-event time zone.
+
+## CalendarZ wave 3: a reminder on your own event — it only tells, on the hour, in your own time, and never once it has begun
+
+`calendarz_remind.py`, `CalendarEvent.remind` / `.reminded_for` (migration 0326, additive; it also adds the `event_reminder` Notification kind, which is 14 characters because the column is 16), `remind` on event create and PATCH,
+`reminds`, `remind_note`, `reminding` and `remind_limit` on `GET calendarz/events/`, and the hourly `manage.py send_calendar_reminders` (appended to the cron's `startCommand` in `render.yaml`). The same hourly cron and notification path as Lilith's task reminders.
+
+- **Four choices, each one an hourly check can keep**: the morning of the day (9:00 local), 1 hour before, 3 hours before, 1 day before. **There is no "10 minutes before" on purpose**: the check runs once an hour, so a ten-minute promise would be
+  kept by luck. The note says "within the hour" rather than claiming a minute it cannot hit. Adding a choice means asking first whether an hourly sweep can honestly keep it.
+- **It only TELLS.** An in-app notice, and a push for anybody who allowed them (`push.KINDS["event_reminder"]`, default on, its own `EVENT_DAILY_CAP` of 6 so a busy calendar cannot eat a message). Pays nothing, moves nothing, invites nobody; the event stays private.
+- **Once per occurrence, and never late.** `reminded_for` is the occurrence day already told, claimed by one conditional update BEFORE the notification is made, so two cron runs send one (the cost, as everywhere here: a failed send is lost, not repeated). A reminder
+  goes from its moment until the event BEGINS (until the end of the day for an all-day one), so a missed hourly run is caught up inside that window and nothing is ever sent for something already underway. A repeating event is told once per day it falls on, and a member
+  who was away is told only for the LATEST due occurrence, never once per missed day. Skipped days and ended series are not told (`occurrences` is the one rule).
+- **It needs a time to count back from, and an edit cannot leave one that can never fire.** "1 / 3 hours before" is refused for an all-day event; "morning of" is refused for an event that starts at or before 9:00 (the morning would come after it began). The check
+  (`combo_problem`) runs against the WHOLE merged event, so removing a start time from an event that has "1 hour before" is refused rather than saved and silently dead.
+- **Local time from the member's own clock** (`push.tz_of`, else US Eastern). The times typed on the event are the member's wall clock, so a reminder compares them with their local time. **Cost, said plainly:** the calendar list itself still reads times in the server's zone
+  (existing behaviour), so a member whose browser zone differs from the server's sees the calendar and the reminder disagree by the offset. Not changed here.
+- **How many events carry a reminder at once is the rung** (Free 3, Premium 6, StatZ 12, the owner unlimited; LadderZ row `calendar_reminders`). Only a NEW reminder is refused (402, `at_limit`, "every one you have keeps firing"); every one already set keeps firing and can
+  change. A past one-off and a series that has ended do not use a place. Events themselves stay volume, capped by the engine (`MAX_EVENTS_PER_MEMBER`), not the rung.
+- **Changing when it fires can fire again; a retitle never does.** A save that changes `remind`, `day`, `start_time` or `repeat` clears `reminded_for`.
+- **The .ics file carries it**: each event with a reminder gets a `VALARM` whose trigger is relative to its start (`-PT1H`, `-P1D`, `PT9H` for the morning of an all-day event). Cost: a member who imports the file gets the reminder from their calendar app as well as from here.
+- **Found on the way, and not mine:** `apps.accounts.tests.AuthFlowTests.test_me_refuses_a_bio_over_the_tier_limit` fails on a clean `origin/main` (`e53cb05`): the char-limit raise in that commit left the test's bio under Free's new limit. It is Corey's number, so the test or the number moves with him.
+- Not built: a reminder at a clock time, several reminders on one event, snooze, minutes-before (needs a faster cron), and a per-member default reminder for new events.
+
+## SongZ: one finished song, scored whole and then part by part
+
+The marketability coach. A member sends one finished song; it is scored on Opening, Replay, Identity, Clip Moment and
+Release Ready, and the same listen scores every voice and instrument it can hear apart (`songparts.py`).
+
+- **It judges a song against its own genre's audience and never predicts.** No streams, no odds, no virality: nobody can
+  hear those in a file. Never the artist's looks, age or following.
+- **A part is scored on its own coach's dimensions with the one formula** (`strength_weighted_exact`). The model gives
+  dimensions, never a part's overall. Two voices are two parts. Under three dimensions heard, the part is left out.
+- **Every tier sees every part's number and what is working. Premium opens the detail** (each dimension, why, tip, drill,
+  What if). The part's own coach stays open to everybody, so the tier says how much and never whether.
+- **`songparts.view` is the only door for the detail and `public` the only one for a share card.** The line-up is popped off
+  the payload before anything serves, shares or stores it, and lives in `TakeScore.lineup`, because `read` and `upgrades` are
+  served whole. A new reader of `lineup` goes through `view`. A song scored on Free opens in full after an upgrade.
+- **Artist names never go to the model or onto a public card.** The prompt gets "A1: rapper, on Verse 1".
+- **What if is arithmetic on the song's own scores**, on the server for the song and mirrored in the frontend's
+  `songReport.js` for a part's sliders (pinned to numbers this server made). Change the formula and both move.
+- Not run against live Gemini when it was written: how well it tells parts apart in a dense mix is unmeasured.
+- **A report opened on a paid plan is kept** (`TakeScore.report_kept`): it stays open after the plan ends. A refund clears it.
+  The StatZ sample hour does not open one. Free downloads a preview picture; the client draws it from what the server served.
+- **The offer is 30% off the first StatZ payment, for 8 hours, once per member** (`songoffer.py`, Corey's numbers). It starts
+  when a Free member first meets a locked report, the end is one stored time, and the checkout refuses it afterwards (409).
+  It is a Stripe coupon with `duration="once"`, so every screen says what the price is after. While founding seats are left
+  they sell the same discount for good, so the offer counts them out loud. The coupon has never been made on live Stripe.
+- **A tagged artist is asked first** (`songcredits.py`, through `partcredit`, app `songz`). Their yes puts that part's coach,
+  number and strength on their profile as `song_credits`, under their own `coach_best` setting. The number is read off the
+  song each time, never copied, and never moves their own best score. The owner can say "that's me" without asking anybody.
+- **The marketing plan is part of the read, at every tier** (`songmarket.py`, Corey: "including marketing the songs"): a
+  pitch, who it is for, the clip to post, three post ideas with captions, and what to do first. It comes from the same
+  listen, so it adds no charge. It never predicts, names no real artist, playlist or company, and never suggests buying
+  plays. It is kept in `TakeScore.read["marketing"]` and never on a share card. It posts nothing: the doors keep their prices.
+- **The owner's usage charts** (`memberpath.py`, `owner_purchases.py`, `owner_charts.py`): apps opened, downloads and purchases by username,
+  the owner included and marked (`tier_of` answers `owner`; Corey: purple owner, gray Free, blue Premium, green StatZ). A download is
+  kept as `<app>.<type>`, never a file name. A plan's amount is stored from Dec 2026 (`StripeSubscription.amount_cents`); before that it is
+  null and shown as not recorded, never $0. **Who else may open them is the owner's `platform_charts` visibility; what those people get is
+  not a setting**: totals only, nobody but the owner named, nothing fewer than `MIN_PEOPLE` members did. The privacy policy says so.
+
+## A coach read of somebody else's track can carry the track (Corey)
+
+`readpost.py`: `include_track` on the read post. From another member's PUBLIC post (never members-only, private, a
+minor's or a not-mine one; the maker is notified, may delete the repost, and it loses the track when their original is
+deleted or stops being public), or from the member's own upload with "I have their OK" ticked (the terms require the
+rights). Every read post is `not_mine`: no royalty and **no members-only join reward** (it used to pay 150 🍥 a join on
+somebody else's work). A members-only one shows a stranger only the sharer's name and a join button.
+## JournalZ wave 7: a Trash for entries — deleting is not the end, and every reader is blind to what is in it
+
+`journalz_trash.py`, `JournalEntry.trashed_at` (migration 0331, additive, a nullable indexed column), `GET/DELETE journalz/trash/`, `POST/DELETE journalz/trash/<id>/`. `DELETE journalz/<id>/` moves the entry to the Trash;
+`?forever=1` is the old hard delete. SentenceZ's notes already had a Trash; the one screen holding a member's own words did not.
+
+- **It fails CLOSED, the Incognito way.** `JournalEntry.objects` is `VisibleEntryManager` and excludes trashed rows; `JournalEntry.everything` does not. About twenty places read entries (diary, calendar, stats, tags, where, On this day, export, lookback, streaks,
+  the coach, Lilith's verified actions, tagged-in readers) and none was audited one by one: a trashed entry is simply not there. The opt-ins are `journalz.py` (the delete and the Trash count), `journalz_trash.py`, `account.py` (the member's own data export carries
+  it with `trashed_at`: it is their data) and `dupez.py` (a delete destroys trashed rows, so the preview counts them). `test_journalz_trash` lists them and fails if another file uses `everything`, and crawls every journal read endpoint, as the author and as a tagged
+  member, for a trashed entry's title, tag and place. Cascades use the plain base manager, so deleting an account still takes its Trash.
+- **Sharing is cut, not undone.** People an entry was shared with read through `objects`, so a trashed entry is a 404 to them and the "tagged in" list, and it is readable again on restore. A post published from it STAYS up (as with a hard delete) and the answer says so.
+- **30 days (`TRASH_DAYS`), swept when the owner next looks, no cron; at most `MAX_TRASHED` (100)**, the 101st pushes the OLDEST out for good and the answer says so (an unbounded Trash would be a loop of create-and-trash). Both numbers are the engine's, not a tier's, so no LadderZ row.
+- **Restoring is never refused.** The plan's entries-a-day number limits what a member may WRITE; refusing a restore would tell them they cannot have their own words back. Cost, said plainly: trash and restore can carry one day past its number.
+- Free, spends and earns nothing (a test fails if the module names a spend primitive). `GET journalz/` carries `trash_n` so a screen offers the door only when something is behind it.
+
+## CalendarZ wave 4: import an .ics file — preview first, never doubles, and what the calendar cannot hold is counted
+
+`calendarz_import.py`, `CalendarEvent.ext_id` (migration 0332, additive, `varchar(40)`, indexed), `POST /api/economy/calendarz/import/ {text, dry?}`. The export has existed since wave 1; a calendar you can take out of and not bring into is half a calendar. Free, spends nothing (a test fails if the module names a spend primitive), the file is not kept.
+
+- **Preview first, and the default is the preview.** `dry` is true unless the body says `dry: false` (`"false"` and `0` do not count), as BudgetZ's CSV import. The preview says how many events were read, how many are new, how many are already here, a sample of eight and everything that could not be carried, before a row is written.
+- **It never doubles.** Each event keeps a fingerprint (`ext_id`) of its UID alone when it has one, so an event edited in Google keeps its UID and is not added a second time; with no UID, of title, day and start. The same UID twice inside one file counts once. Two presses at once cannot both pass: the add re-reads the fingerprints and the room under a transaction.
+- **A file this calendar made is not copied back** (UID ending `@musicconnectz.net`). Its events are already on the calendar or belong to another app; re-filing them as own events would be a second copy. Cost: a member who deleted an own event cannot restore it by importing their own old export.
+- **Only what the calendar can hold is carried; the rest is counted with its reason, never dropped quietly.** Carried: title, day, optional start and end, note (location and description, cut to 300), and ONE repeat of daily / weekly / monthly / yearly, with `UNTIL` as the end day, `COUNT=n` worked out into an end day by the calendar's own `occurrences` rule (so imported and typed series agree), and `EXDATE` as days taken out (only days the series really falls on). A repeat with an interval above one, several weekdays, a "first Monday", extra conditions or a count past 400 is imported as a single event on its first day and named in `repeats_dropped_why`. A multi-day event, or a timed one that crosses midnight, keeps its first day and start (`trimmed`). Reminders are not carried (`alarms_not_carried`: a reminder has its own plan count, so it is the member's to add); an edited single day of a series (`RECURRENCE-ID`) is not carried; cancelled events are left out.
+- **Times land on the member's own clock.** UTC and zoned times are converted to `push.tz_of` (else US Eastern, like every reminder); a time with no zone is taken as typed; a zone the server does not know is taken as typed and counted. **Cost, said on screen (`zoned_repeats`):** a repeating event is one row with the clock time of its FIRST day, so one moved from another zone is an hour off in the weeks when the two zones have changed their clocks on different dates.
+- **Bounds are the engine's, not a tier's:** 1 MB of text, 2000 events read (`capped_read` says so), and the calendar's own 500 events. Events past the room are `no_room`, left out, and nothing already kept is touched; with no room at all a press answers 402 with the number and that every event stays.
+- **Found on the way, not mine:** `test_calendarz_remind...test_push_knows_the_kind_and_gives_it_its_own_daily_allowance` fails on a clean `main` (quiet hours, depends on the hour the suite runs).
+
+## Lilith wave 14: snooze a reminder that has gone off
+
+`lilith_remind.py` (`snooze`, `can_snooze`, `snooze_until`, `LilithSnoozeView`, `SNOOZES`), `LilithTask.snoozed_until` (migration 0333, additive), `POST lilith/tasks/<id>/snooze/ {for: hour | hours3 | tomorrow | off}`. The row serves `snoozed_until` and `can_snooze`; the board's `when` serves `snoozes` and `snooze_note`, so the controls and their rule are on screen before they are pressed. Free, pays nothing, counts against no rung (the task already holds its reminder).
+
+- **Only a reminder that has actually gone off can be snoozed** (`reminded_for` is its target day), or one already snoozed so it can be pushed again. Before that it is refused with `NOT_YET`: a snooze before the first telling would be a second way to set a time, and the time is `remind_hour`'s.
+- **It is allowed past the day the reminder named.** "Never late" exists so nobody is told "due today" tomorrow; a snooze is the member's own request and its text says "Snoozed reminder: …", never "due today".
+- **Three fixed lengths, never a typed clock time**: 1 hour, 3 hours, and tomorrow at the task's own hour in the member's local day (so a clock change keeps the local hour; a test crosses the November change). A free time would need a zone control and a validation for each.
+- **One outstanding snooze per task, the latest wins, claimed before it is sent**: the sweep's second pass (`_sweep_snoozed`) clears `snoozed_until` with one conditional update, so two cron runs send one. As with the reminder, a failed send is lost, not repeated.
+- **Anything that makes it meaningless clears it or ignores it**: the task done or trashed or its reminder off (the pass skips it), and a new mode or hour (`apply` clears it with `reminded_for`). A save that leaves the reminder alone keeps it.
+- It shares the day's `TASK_DAILY_CAP` push allowance like the reminder it follows. **Not built:** a typed snooze time, several reminders on one task, a clock-time reminder on an undated task, and snoozing from the notification itself (the bell opens Lilith, where the buttons are).
+
+## BookZ: any book in 5, 10 or 15 minutes, worded in the member's VoiceZ voice and read out by their own device
+
+`bookz.py`, `bookz_catalog.py` (96 books, 12 genres), `bookz_covers.json`, models `FoundBook`, `BookSummary`, `BookProgress` (migration 0334, additive), `test_bookz.py`. Routes under `/api/economy/bookz/`.
+
+- **The tier buys length, never whether**: `TIER_LIMITS["bookz_minutes"]` is Free 5, Premium 10, StatZ 15 (Corey's numbers). Every plan can have every book.
+- **A summary is written once and shared.** Writing costs one AI run; after that anybody whose plan reaches that length hears it free in the same preset voice. A CUSTOM voice's summary is its owner's only, and an edited voice starts fresh (fingerprint).
+- **Wording is VoiceZ (surface `book`), sound is the device's** (`speechSynthesis`), so listening never reaches the server or a meter.
+- **A book the model does not know answers UNKNOWN, 422, uncharged**, never a made-up summary. The caveat that AI can be wrong is served and shown. Summaries are in the model's own words, never the book's text.
+- **The client never supplies a title.** It sends a key; the server reads the book from the shelf or back from Open Library. Search lists the EDITION that matched, because a work carries its original title ("O Alquimista").
+- **`GET bookz/public/` is the only open door**: shelves, plan lengths, the caveat and the free plan's daily prompts, for the logged-out `/book` page and its link preview. It never serves a summary or anything about a member.
+- **Covers are looked at before they go in.** `tools/bookz_covers.py` suggests ids and writes nothing into the app: picked blind it chose a Spanish SPQR and a Korean/English bilingual Baskervilles. 19 of the 96 are served only through archive.org, which the build box could not reach; those were chosen from their English edition records and not seen.
+- **Not checked:** a real Gemini run (no key here), so how close a real summary lands to its minutes is unmeasured.
+
+## BodieZ wave: RPE on a set — how hard it felt, in the member's own number, and it measures nothing
+
+`BodieZSet.rpe` (migration 0335, additive: a nullable `DecimalField(3, 1)`), `bodiez._clean_rpe`, `RPE_NOTE`, `rpe` on `POST sessions/<id>/sets/`, `PATCH sessions/<id>/sets/<set_id>/ {rpe?, kind?}`,
+past-session create and `PUT .../sets/` through `clean_set_rows` (now a 7-tuple), `rpe` on every set dict, `rpe_steps` + `rpe_note` on `GET bodiez/exercises/`, and `rpe_avg` / `rpe_sets` per session on `GET bodiez/exercises/<id>/progress/`. Strong and Jefit both have it.
+
+- **Declared, optional, 1 to 10 in halves.** Blank is "didn't say"; 0, 10.5, 7.3, a bool or text is a 400 with `RPE_PROBLEM` and nothing is written (a past or edited workout is refused whole, naming the set). Nothing is inferred and nothing is carried over: the logger blanks it after every set and "Repeat last set" does not copy it, because a number carried forward is one the member never gave for that set.
+- **It is read by nothing that measures, and a test walks the source to keep it so** (`test_bodiez_rpe.RpeMeasuresNothingTests`). The substance rule: a number a member can type is not a measurement, so no record, Brolic, plan completion, `vs_last`, goal or badge may read it, and Brolic / records / summary volume are asserted identical at RPE 1, 10 and none. The only reader besides the set writers is `bodiez_lifts.lift_progress`, which AVERAGES it for that lift's own screen.
+- **The average says how many sets it covers** (`rpe_sets`) and is `None`, never 0, when no set in the session gave one. A warm-up's number is left out with the warm-up (lift progress already excludes warm-ups). It is an average of what the member said, labelled as such; it is not a fatigue score or a recovery number.
+- **A set edit that never mentions `rpe` keeps what is stored** (`RPE_UNSET`): an older client re-saving a workout must not wipe every RPE a newer one wrote. Sending `rpe: null` clears it.
+- **Cost: none, and said.** Free at every tier, spends and earns nothing, no plan number (it is a field on a set, not a count of things a member makes).
+- Not built, on purpose: RPE-based load suggestions ("next time try 62.5 kg"), which would be a model of the member's body from a number they typed, and an RPE-weighted volume or readiness score.
+
+## BudgetZ wave 6: category rules — "a note that contains this goes in that category", on lines still in Other
+
+`budgetz_catrules.py`, `BudgetCatRule` (migration 0336, additive), `GET/POST budgetz/catrules/`, `PATCH/DELETE budgetz/catrules/<id>/ {contains?, category?, kind?, move?: up|down}`, `POST budgetz/catrules/apply/ {dry}`, and `filed_by_rules` on the CSV import. Monarch's and YNAB's rules. Bank sync files every line under Other and a CSV with no category column does the same, so a member sorted hundreds of lines by hand.
+
+- **Declared, never suggested.** Nothing is learned from spending ("you pay Spotify, make a rule?") and no category is guessed; a rule is text the member typed and a category they chose. A rule that files into Other is refused (it would do nothing), and so is text under `MIN_CONTAINS` (3) characters, so one cannot match everything by accident.
+- **Plain text, never a pattern.** Case-blind, spaces collapsed, a substring of the line's note. `.*` is the three characters `.*` (tested). Nobody should need to know what a regex is, and a rule that can match everything by accident is worse than one that cannot match a pattern.
+- **First match wins, in the member's own order** (move up / down, renumbered 1..n on the first move so rows that never moved settle). A `kind` narrows a rule to money out or money in only.
+- **Only a line still in Other moves** (`file_under`). A category a CSV named, a bank gave or the member chose is never overridden. Cost, said on screen: a line a member deliberately left in Other and then matches a rule would be moved by "Apply", which is why Apply is preview-first.
+- **It changes the category and nothing else**: amount, date, kind, note and the month's In / Out / Left are asserted unchanged. Apply updates each group with a conditional `category="Other"` filter, so a line moved by hand between the preview and the press is left alone, and a second press moves 0.
+- **Three places, each said before it runs.** The CSV import preview files lines by the rules and shows the result in its sample and `filed_by_rules`, so what is previewed is what is added; bank sync (StatZ already) uses the same function; "Apply to the lines I already have" is `dry` by default (a junk `dry: "false"` is a preview, not a write), looks at the newest `APPLY_CAP` (2000) lines in Other, and lists what it would move.
+- **Each rule says what it would take now** (`would_file`, first-match-wins, one query for every rule), so a rule that matches nothing is visible as such.
+- **How many is the rung** (`budget_cat_rules`: Free 6, Premium 12, StatZ 24, owner unlimited, a LadderZ row — the ladders were raised from 3/6/12 to 6/12/24 on `main` before this wave, and this follows the current numbers). Only a NEW rule is refused; every rule held stays editable, movable and deletable. Free, spends and earns nothing (a test fails if the module names a spend primitive, and that nothing else names the table).
+- Not built: rules that set the NOTE or split a line, a rule on amount, "make a rule from this line" (a suggestion derived from spending), and re-running rules automatically on every new line typed by hand.
+
+## The Free upload ceiling is 300MB, and it is the same number in four places
+
+Corey asked for Free at 300MB. It already was, from `4791cc1`, and the check is that **four numbers agree**: `TIER_LIMITS["free"]["upload_mb"]` (pinned by `test_limits`), `vocalcoach.MAX_MB` (the coach's ceiling, `COACH_MAX_MB`), `models.TRIAL_MAX_MB` (the logged-out door) and no Django body cap (`settings.py` sets none; only the platform in front could). `vocalcoach.cap_for` is the smaller of the first two, so raising the tier limit above the coach's ceiling would silently leave Free at the coach's number: move them together. **Older sections of this file that say Free is 100MB (or the coach is 200MB) predate that commit.** Not verifiable from here: whether Render's edge or the host in front of the API caps a request body below 300MB.
+
+## CalendarZ wave 5: where an event is — its own field, searched with the note, and carried through the file both ways
+
+`CalendarEvent.location` (migration 0337, additive, `varchar(120)`), `location` on `calendarz/events/` create and PATCH, on `event_dict` and on every own event the calendar serves, `LOCATION:` in the `.ics` export, and `calendarz.matches` now reads the note and the place. Google Calendar's "where".
+
+- **Text the member typed, and nothing more.** Whitespace collapsed to one line, angle brackets removed (it is rendered on a row), at most `LOCATION_MAX` (120, a sentence if over). Nothing is looked up, geocoded or sent anywhere, and there is no map link: a map is somebody else's service and the place would have to be given to it. The edit that never names `location` keeps it; `""` clears it.
+- **The import stops folding the place into the note.** It used to write `"At The loft. <description>"` into the 300-character note, so an imported gig's venue was prose in a field nobody searches and a second import-export round trip made it worse. `LOCATION` is its own field now (cut to 120 and counted in `shortened`, never refused) and the note is the description alone. **Events imported before this still carry "At …" in their note** — not rewritten: guessing which notes began with that prefix by hand is how a member's own words get edited.
+- **Export and import agree**: the same escaping on the way out (`\;` `\,`) and in, tested as a round trip into another account.
+- **Search found no note before this.** `matches` read only title, people and kind, so a word typed into a note (or now a place) found nothing even though the sentence on screen said search reads "what the event says". It reads `note` and `location` where the event has them (the other apps' events carry neither and are unchanged). Every typed word must still appear somewhere.
+- Free, no plan number (a field on an event, not a count of things a member makes), spends and earns nothing.
+- Not built, on purpose: a map or directions link, travel time, and a colour per event (decoration, and a closed list of colours is a design decision for Corey).
+
+## JournalZ wave 8: older entries, and entries with a picture, recording, video or script
+
+`journalz.py` (`JournalZView.get`), no migration. The list used to stop at the newest `PAGE` (200) entries and the count above it said the true
+total, so a member with 350 entries saw 200 and no sign of the rest; nothing in the screen could reach the other 150 except the calendar one day at a time.
+
+- **`offset` walks the whole diary, newest first, once each.** The reply carries `offset`, `more`, `next_offset` (None when there is no more) and
+  `page_size`. One extra row is read only to learn whether another page exists and is never served. A junk offset (`-1`, `abc`, `1.5`) is a 400, not
+  read as 0: it would hand back the same page and a loop on "more" would never end. An offset past the end is an empty page, not an error; blank is 0.
+- **`has=image|audio|video|text` filters on the attachment's own `type`** (`HAS_KINDS`, the PostZ slot names), served as `has_kinds` with labels so a screen
+  types none. An entry with several attachments matches any of its kinds. Junk is a 400 for the reason a junk shelf is: "entries with a hologram"
+  answered with everything would read as if all of them had one.
+- **Both are applied BEFORE the page is cut**, in the same scan the tag and person filters already use (the column is JSON, SQLite has no containment
+  operator and production is Postgres). So a rare kind is found from anywhere in the diary and not only in the newest 200, and `offset` pages over
+  the FILTERED list, not the whole diary (`test_journalz_paging` pins both: the only recording is the oldest of twelve).
+- `entries_kept` is the whole diary, unchanged by paging or by a filter, so the screen can say "the newest 200 of 350" only when nothing is narrowing
+  it. Reading writes nothing and charges nothing. Trashed entries are not in any page (`JournalEntry.objects` still fails closed).
+- Not built: a total for a filtered list ("34 matching" would mean scanning everything on every read), filtering by weather, and a photo grid.
+
+### BookZ: a library, and the voice's slang, emoji and explicit switches
+
+- **`wording_for(user)` is the one place a summary's wording is decided.** Emoji: the member's switch (`Profile.voice_emoji`), then a written voice's own dial or VoiceZ's level. Slang: `voice_slang` for Corey's voice; a member's own voice says it with its register dial. Explicit: `voice_explicit` AND `may_be_explicit` (18+), for Corey's voice and a member's own, **never for the other characters** (Lilith is a teenager, Polly is twelve).
+- **Slang and explicit are part of `BookSummary.voice`** (`preset:corey:sx`), so a shared explicit summary is only ever served to somebody who asked for explicit. Do not serve a summary by book and length alone.
+- **Emoji are not in the key.** They are written once, heavy, and `thin_emoji` cuts them to the member's level when served: three levels, one paid summary.
+- **`BookProgress.summary` is the library's copy.** `kept_for` re-checks it on every read: plan length, owner, and explicit (turning the switch off, or a birthday that no longer earns it, closes it).
+- **Subjects cut finer than a shelf** are `FAITHS`, `OUTLOOKS` and `COURSES` in `bookz_catalog.py`, served as `topics`. Every tradition in `religionz.py` and every outlook in `politicz.py` has a book, and a test fails when one is added without. A member's own declared religion or politics is never read for this. The writer reports what such a book teaches and never endorses, mocks or ranks it; a health book is never turned into advice.
+- **Every PersonaZ skill has a book.** The map is the frontend's (`src/bookSkills.js`, tested against `personaSkills.js`) because the skill list is; it names keys from `bookz_catalog.py`. Removing or retitling a shelf book there means checking that map.
+- **Covers.** 504 books, 44 shelves. No cover found, so the drawn tile shows: art-fear, canva-for-dummies, christianity-and-democracy, conga-drumming, dust-grooves, gut, how-to-dj-right, jehovah-s-witnesses-continuity-and-change, on-playing-the-flute, rock-the-dancefloor, tenrikyo-a-pilgrimage-faith, the-art-of-trumpet-playing, the-design-of-everyday-things, the-divine-eye-and-the-diaspora, the-druze-faith, the-icon-handbook, the-sociological-imagination, the-yezidis. Matched on title, author and year but **not looked at** (their files redirect to archive.org, blocked where this was built): agnostic-a-spirited-manifesto, attached, ballad-of-the-bullet, bass-guitar-for-dummies, being-mortal, beyond-good-and-evil, bigger-leaner-stronger, blender-for-dummies, building-a-storybrand, campbell-biology, can-t-hurt-me, confessions, contagious, creative-license, crime-and-punishment, crushing-it, decisive, designing-audio-effect-plug-ins-in-c, designing-data-intensive-applications, dilla-time, drawing-the-head-and-hands, effective-modern-c, essay-on-the-true-art-of-playing-keyboard-instruments, exercised, figure-drawing-for-all-it-s-worth, fl-studio-cookbook, foundation-b-boys-b-girls-and-hip-hop-culture-in-new-york, frankenstein, full-catastrophe-living, go-ahead-in-the-rain, groove-music, gym-launch-secrets, how-music-works, how-to-make-it-in-the-new-music-business, how-to-shoot-video-that-doesn-t-suck, how-to-write-one-song, indesign-type, kotlin-in-action, logo-design-love, making-music, mama-lola, man-s-search-for-meaning, maybe-you-should-talk-to-someone, measure-what-matters, mixing-secrets-for-the-small-studio, naked-statistics, never-split-the-difference, nineteen-eighty-four, olympic-weightlifting, on-writing, one-hundred-years-of-solitude, original-gangstas, photoshop-compositing-secrets, principles-of-corporate-finance, programming-typescript, rap-capital, reasons-to-stay-alive, respect-for-acting, set-boundaries-find-peace, shamanism, shoe-dog, sing-to-me, siren-song, sophie-s-world, spinning-mambo-into-salsa, squeeze-this, stick-control, superfans, superforecasting, swift-programming, the-anxiety-and-phobia-workbook, the-art-of-clarinet-playing, the-art-of-public-speaking, the-autobiography-of-gucci-mane, the-body-keeps-the-score, the-comic-toolbox, the-complete-guide-to-drones, the-cost-of-discipleship, the-creative-act, the-elements-of-style, the-formation-of-candomble, the-gene, the-girl-with-the-dragon-tattoo, the-harp, the-hound-of-the-baskervilles, the-last-girl, the-last-sultan, the-making-of-a-manager, the-mastering-engineer-s-handbook, the-name-of-the-rose, the-origins-of-political-order, the-origins-of-totalitarianism, the-photographer-s-eye, the-populist-explosion, the-power-of-habit, the-rap-year-book, the-republic, the-rust-programming-language, the-socialist-manifesto, the-song-machine, the-virtue-of-nationalism, tom-jackson-s-live-music-method, trumpet-for-dummies, ukulele-for-dummies, unwinding-anxiety, violin-for-dummies, what-the-eye-hears, when-breath-becomes-air, why-we-re-polarized, you-are-your-own-gym, youtube-secrets, zero-to-one. Look at the image before changing any id: *The Icon Handbook* also matches a book on religious icons, and *Gut* a cigarette packet.
+## Lilith wave 15: the Logbook, a tick you can take back, and open tasks that production was hiding
+
+`lilith_logbook.py`, `LilithTask.reopened` (migration 0338, additive), `GET lilith/logbook/?offset=&q=`, `POST lilith/tasks/<id>/reopen/`; the board carries `logbook` ({total, more, next_offset, page_size, note}) and every row `can_reopen` and `reopened`.
+
+- **The bug: in production, 500 finished tasks emptied the board.** It read one list `[:500]` ordered by `done_at`. Postgres sorts NULL last and SQLite sorts it first, so on Postgres the OPEN tasks were the ones cut off, and the suite (SQLite) could
+  never show it. Reproduced on a real Postgres: Today came back empty with a task in it. Open tasks are read whole now (the plan bounds them) and finished ones 50 at a time. **An order on a nullable column must say `nulls_last` / `nulls_first`,
+  and a slice after such an order is where it loses data.** `OPEN_ORDER` is the one order for open tasks (`lilith_order` uses it too).
+- **Reopening is free, takes nothing back and pays nothing again.** The first tick's 🍥 and XP stay; `reopened` makes the next tick pay nothing, count toward no combo or sweep and keep no routine, and the row's `pays` says 0 before it is pressed.
+  A repeat is switched off on the reopened one because its copy already exists. A task Lilith ticked from the records is a 409: the thing really happened and she would tick it again.
+- **Three smaller holes closed.** The bin on a finished task always answered an error; it goes to the Trash now and comes back to the Logbook, never to the to-do list. Adding a task with the Logbook or Trash tab open filed it there unfinished; it goes to
+  the Inbox (`heal` brings back the ones already stuck). PATCH could move a finished task to another list, or an open one into the Logbook; it can't. A finished automatic task put in the Trash no longer counts as one the member refused.
+- Free at every tier; no plan number. `test_lilith_logbook` runs on both databases (`DATABASE_URL=postgres://… manage.py test`), and only Postgres proves the first one.
+- Not built: pasting a list as several tasks, duplicating a task, moving a finished task straight into a project.
+
+## BodieZ wave: a rest time that belongs to a lift
+
+`bodiez_rest.py`, `BodieZLiftRest` (migration 0339, additive), `GET bodiez/lift-rests/`, `PUT bodiez/exercises/<id>/rest/ {seconds}`, and `rest_own_target_seconds` in the session summary's `report`. Strong, Hevy and Jefit all have it; here
+the clock had one target for the whole workout, so a heavy squat and a curl rested the same.
+
+- **The member's own number, never suggested.** None set means the routine's goal decides, as before. Null or blank gives the lift back to the workout's rest. Whole seconds, 5 to 900; anything else is a 400 and the old one stays.
+- **It belongs to the lift, not a routine**, so it holds in a custom session too. Traded away: one lift cannot rest differently in two routines. It never travels with a published or shared routine.
+- **The report compares like with like** (`own_target`): the rest measured on a set was taken after the set BEFORE it, so it answers to that earlier lift. None when no rest was the member's own, or when some rest has nothing to be compared with.
+- Free at every tier, no plan number, moves no record, rating or badge (`MeasuresNothingTests` walks the source for readers). Summary costs one more query; the SessionZ list costs none.
+- Not built: a separate rest for warm-up sets, a rest per routine, timed holds (a plank is still logged as reps).
+
+## JournalZ wave 9: several attachments on an entry, publishing them, and every picture on one page
+
+`journalz_media.py`, `GET journalz/media/?kind=image|video|audio&journal=&offset=` (`test_journalz_media.py`), and `album` / `attachments` on the share quote. No migration: it reads the `items` entries already hold.
+
+- **The plan's attachment number could not be reached.** The composer added one of each kind and the card drew only the first, so extra pictures were kept and never seen. Both ends are fixed in the frontend; the server always allowed it.
+- **An entry with two pictures could not be published**: `create_post` refused it, naming an album tick JournalZ does not have. Sharing sends `is_album` when there are several of a kind (`has_several`), and the quote says so before the press. One of each is still not an album.
+- **The page is one row per attachment**, own live entries only (`JournalEntry.objects`, so the Trash is out), newest day first, 36 at a time, in the entry's own order. Counts are the whole diary's (or the shelf's) whatever kind or page is asked for. Scripts are words, not media.
+- **`missing` is the upload's own mark**, read for the page in one query and only for the member's own uploads; storage is never asked. Junk `kind`, `offset` or `journal` is a 400. Free, writes nothing.
+- Not built: thumbnails (the grid loads the full files, lazily), a map.
+
+## New features are announced to everybody, in the voice each member picked (Corey, Dec 2026)
+
+`whatsnew.py`, `FeatureNotice` (migration 0340), kind `whatsnew`, hourly `announce_features` (in `render.yaml`). **Shipping a new app or a feature a member would thank you for being told about means adding a row to `whatsnew.FEATURES` in the same change.** Fixes and small changes do not go in it.
+
+- Once each, at most one a day, in list order, never before `live` (set it an hour or two after the merge, so the screen is up), and not to somebody in their first day. The row in `FeatureNotice` is claimed before anybody is told.
+- **Worded in the voice the member picked for App guides in VoiceZ**, Corey until they pick: `lines` holds standard, corey, lilith, leemy and polly, written by hand, so nothing is charged and no model runs. A member's own custom voice has no hand-written line and reads as standard. A test holds every voice to the same numbers and the same "free" as standard.
+- In the bell for everyone, pushed by default, its own switch in notification settings. `item_id` is `new:<key>:<tab>`; the bell and the phone both open that app. Rows are created one at a time because the push hangs off the save signal and a bulk insert sends none.
+- Only these notices speak in the chosen voice so far. Reminders and the rest keep their plain wording.
+
+## DeeJay is a persona
+
+`deejay` (skills in the frontend's `personaSkills.js`) has its roles in `personaz._ROLES`, its Lilith routines and tasks, and books on the DJing shelf. SkillZ has no DJ coach, so `skillzhub.COMING` still names it. `royaltyfactor.DJ_SKILLS` keeps "beatmatching" and "beat juggling" away from ProduceZ, whose needle is "beat".
+
+## Corey's own voice in BookZ: the clip is the voice, so nobody can fetch it
+
+`narrator.py`, `narrator_render.py`, `HouseVoice` + `BookNarration` (migration 0342), `narrate_books` (last in the hourly cron), `GET/POST/PATCH/DELETE
+bookz/voice/` (owner only), `POST bookz/narration/` (the cron hands a reading over), `GET bookz/narration/<id>/<name>` (the MP3). Corey asked for a clone of
+the voice in a recording Corey gave, for the Corey voice.
+
+- **This repository is public. Never commit a clip of a person, or anything made from one that an engine can speak with** (a voice file, a speaker print).
+  The clip lives in one database column, no endpoint returns it, and removing it (or the account that gave it) removes every reading and its file.
+- **Only the owner can give one, of themselves, and has to say so.** There is no member, celebrity or author version, and adding one is a different
+  decision (consent recorded by the person whose voice it is). It is said to be AI wherever it can be heard (`NOTE`).
+- **A summary is read once and kept.** Listening stays free. Until a reading exists, and for every other voice, the device reads it as before; a
+  reading that can't be made is never promised (`for_listener` answers `coming` only when it can come).
+- **The engine is Chatterbox Turbo** (MIT, exact revisions pinned), chosen by measurement against Qwen3-TTS and its own larger sibling: with the clip in use it is
+  closest to Corey on two independent judges, it is the quickest, and it marks its sound as made. Two other good ones were left out because their files sit behind terms
+  somebody has to accept.
+- **The clip decides more than the engine does.** The clip that sounded most like Corey made a voice that blurred small words (9 of 99 wrong); a calmer
+  one was clear and less like Corey. The engine learns pace and clearness from one place and sound from another, so the clip holds both, joined by a
+  second of dead silence (`narrator_render.split`): 3 of 99, all near-homophones, at 0.70 on a scale where Corey's own takes score 0.69 to 0.86
+  against each other and twelve strangers at most 0.19. An ordinary single clip works too. The clip in use was cut from Corey's own recording of
+  Dec 25 2026: 1:02.4 to 1:16.4 of its right channel (how), 6:38.6 to 6:52.0 of its left with the treble brought back (sound).
+- **It swaps small words now and then**, so nothing is kept unheard: every stretch is written back down by a recogniser, compared with the text, and
+  said again when it differs (`narrator_render.wrong`). What it could not get right is in `BookNarration.report["unsure"]`.
+- **`STEADY` (0.5) and `PACE`** are there because the engine's own settings are livelier and quicker than a book wants. A reading is slowed, never sped up.
+- **Modal, not Render.** It needs a graphics card for a few minutes and the web server has none. The container has no network, an hour with nothing
+  waiting opens none, `NARRATOR_MINUTES_A_DAY` (60) caps the time, and a summary that breaks the reader three times is left to the device.
+  Without `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` nothing is read and the owner's card says why.
+- **The cron has no disk**, so it posts each MP3 to the web service with a ticket signed by the shared `SECRET_KEY` that fits that one file for 15 minutes.
+- **Checked:** the whole path on this machine with the real engine and no network, on SQLite and Postgres, and the player in a browser. **Not checked:** a run on
+  Modal (no key here, so the image and the graphics-card path have only been read against the library), and nobody but a machine had listened when it was written.
+- **Range requests are answered here** (`ranged`), because Django's own media route ignores them and a player then can't jump.
+- `whatsnew` rows may carry `when`: this one waits until there is a reading to hear, and holds nobody else up meanwhile.
+
+## A saved tone keeps everything the effect holds (`tonez.py`)
+
+`PARAMS` had never been told about four effects (split, Grid, formula, ducker) or four of Pro delay's controls, so a tone that used one came back from the
+account without it, silently. `clean_chain` keeps nested chains, their switches and the modulators on any of them, bounded (`MAX_NESTED` 64). **A new
+effect or setting in the frontend's `plugins.js` needs its name in `PARAMS`**; `test_tonez` and the frontend's `tonePresets.test.mjs` hold a side each.
+
+## BreathZ, the member's own part (`breathz_mine.py`, migration 0343)
+
+Own patterns (`breath_patterns` on the rung, a LadderZ row; 15 XP inside the same five a day), measured breaths (`BreathTest`), sessions by the member's
+own day, and a daily nudge (`send_breath_reminders`, hourly). **A breath test is a number the member's own device reports, so it pays nothing and nothing
+outside BreathZ may read it**; `test_nothing_else_reads_a_breath_test` walks the files. Every write answers with the whole screen (`breathz.state`).
+
+## BeatZ: what you hear is not what you pay for, and money only comes from a payment (Dec 2026, against BeatStars)
+
+`beatz.py` (browse, buy, licenses), `beatz_terms.py` (what each license allows, the agreement), `beatz_files.py` (the files), `beatz_offers.py`, migration 0344.
+
+- **Buying a beat had never worked in production.** The purchase locked the beat joined to its optional audio, and Postgres refuses "FOR UPDATE" on the nullable side of a join; SQLite ignores the lock, so every test passed. **Never put `select_related` of a nullable key on a `select_for_update`.** `test_beatz*` run on Postgres prove this one.
+- **The player used to be the product**: the whole untagged file at an open address. Now `BeatFile` holds a tagged preview anybody hears and the MP3, WAV and stems nobody is given an address for; a buyer gets a link signed for one file, good for 6 hours. They are NOT `Upload` rows, because `media.py` opens any upload to whoever has its name. They count as storage.
+- **Six licenses, one table** (`OPTIONS`: free, mp3, wav, stems, unlimited, exclusive). Limits are numbers or yes/no, start from this file and are the producer's to change; what "unlimited" and "exclusive" mean is not. The starting numbers are ours, not an industry rule.
+- **A purchase is a snapshot**: title, producer, limits and the written agreement are copied onto it, `beat` is SET_NULL, and a file somebody licensed can't be swapped. `BeatZ.exclusive_sold` is set at the sale, so a buyer closing their account can't put it back on the market. The buyer's agreement keeps the producer's username after they leave; `delete-account.html` says so.
+- **A listing from before has no options** and is read as the one license it was (`options_of`), with "no written limits" because the producer never stated any. Its audio is still open until the producer gives the file again.
+- An offer is an amount and never a message, holds nothing and charges nothing. The price in a purchase is the one the buyer was shown, or it is refused (409).
+- `beatz/public/` is the logged-out shelf: previews only, and a producer known to be a minor is reached by a link and never by browsing. The owner can take a listing down (`beat:<id>`); it goes off sale and can't be put back by its producer.
+- **Not built:** splitting a beat's money with a co-producer, bundles ("buy 2 get 1"), plays counted, a cart, upgrading a license for the difference.
+
+**`wallet/add/` and `founding/claim/` gave money and founding seats to anybody signed in**, with no payment, from the first version until December 2026, and `payouts.py` sends a balance to a bank. Both are owner-only (`test_no_free_money`). `owner_purchases.unpaid_funds` lists wallets credited with more than their owner paid. **A testing door is owner-only from the day it is written.** Adding money by card (`checkout/stripe/`) now also grants the plan's ⚡, which every screen promised and only the automatic top-up did, and lands back on the screen you left (`back`, a plain tab name).
+
+## Loose ends closed on Dec 25, 2026
+
+- **On this day is free, once.** `journalz/lookback/` sold as Premium what `journalz/onthisday/` gave everybody. The feature row is gone, so
+  the plan table no longer lists it, and so is `pick_unlimited`, which described dock pins that stopped working that way.
+- **The owner can take unpaid wallet money back** (`owner_purchases.take_back`, POST `owner/purchases/`): never more than was unpaid, never
+  more than the wallet holds, refused if the figure the owner saw has moved, and the member is told. The line is a MINUS on
+  `KIND_ADD`, which is what makes the list shrink by exactly that much. **A real refund must not use it.**
+- **A bug report can be marked fixed from the app.** The +200 🍥 bounty was promised on the screen and only this PATCH pays it, and no
+  screen called it. `pay_bug_bounty` claims `paid_at` in one statement, so two presses pay once.
+- **A past SentenceZ read opens** (`writecoach/<id>/`, own rows only): the row always kept the words and the read.
+- **LogZ never shows a code name.** Lilith's payouts were written as "Lilith — daily_engage"; `lilith_taskz.PAID_FOR` words every kind (a test fails
+  if one is missing) and `readable_note` words the lines already written.
+
+## A DAW session remembers when and where it was last opened (Dec 26, 2026)
+
+`DawSession.opened_ms` / `opened_on` (migration 0345), `POST dawz/sessions/<sid>/opened/ {on: phone|tablet|desktop}`, own sessions only. The list is last used first. It is the
+server's clock and it never touches `updated_ms`: that stamp decides which copy wins, so opening something must never look like an edit. The privacy policy names it.
+
+`/studio` (frontend) is counted by four funnel kinds, one a step: `studio_view`, `studio_take`, `studio_chain`, `studio_join` (migration 0346, choices only), and `landing_cta` takes `studio`. Nothing recorded there reaches this server.
+
+## A paid plan after it is bought, and going up for the difference (Dec 26, 2026)
+
+`planz.py` (`membership/plan/`, `membership/refund/`), `planupgrade.py` (`membership/upgrade/`), migration 0348.
+
+- **Cancel within 10 days: the money comes back first, then the plan stops. After 10 days: cancel any time, no refund, theirs to the end of what they paid for** (Corey). A refund that fails leaves the plan
+  alone. Before this there was no cancel button at all, and the refund took the plan away without refunding.
+- **One plan bills at a time.** The webhook's `supersede` stops every other subscription, and raises so Stripe tries again if it can't. `ended` only takes a plan away when the subscription that
+  ended is the one paying for it.
+- **Premium goes up for the price difference** (month, year or lifetime, founding price while a seat is left). `metadata.upgrade` on the checkout is what stops the old plan's unused days being credited as well.
+- **15% off that for 90 minutes, once; 30% for 30 seconds, once, to somebody who presses No thanks.** Both ends are stored times. Saying no does not cut the 90 minutes short: they were told 90. The button sends the price
+  it showed and the checkout refuses any other.
+- **One more release past the month's: $10 on Free (after 3), $5 on Premium (after 6), from the wallet; StatZ never pays and has no count** (Corey, replacing StatZ's 12). `pay_cents` must be the price the button
+  showed, and the release is claimed and paid for in one transaction. `quota.statz` is the upgrade shown at that moment.
+- `reasons()` is why to go up, biggest first; every number is read from what gates it.
+- Not run against real Stripe (blocked here): the coupon and the 31-minute checkout are the first things to try.
+
+## BoardZ has votes, polls, files, search and anything made here (Dec 26, 2026)
+
+`boardz.py` (its docstring has every decision and what it traded), `itemcards.py`, migration 0347, `test_boardz_more.py`.
+
+- **Votes sort and nothing else**: no pay, no rating, no rank, never your own. No "Hot" list.
+- **`itemcards.py` is the one description of a member-made thing** (`post:12`, `beat:3`…): what it is called, whose, where it opens, and only for somebody who may open it. Private, gone, blocked, anonymous and the other
+  age group are one answer. A new kind is one reader there.
+- A poll's counts show after you vote or when it closes, and nobody is told who chose what, the asker included.
+- You are told when somebody answers YOU, mentions you, or a thread you follow moves; one unread notice a thread. A name that can't be told gets one sentence whatever the reason.
+
+## No upload saved, because a storage key had a line break at its end (Dec 26, 2026)
+
+`music_connectz/mediastorage.py`. The access key goes into a request header, and a header can't hold a line break, so every write failed as `HTTPClientError <- ValueError` and members read "That file didn't save on our side". Settings
+are read through `env`, which takes out what a paste adds. **`GET /` said `durable: true` throughout**: it reads the settings and never tries a write. The owner's error message names what the storage said, and that is what found it. The
+first guess (boto3's checksums on big files) was wrong; that change stays because it does no harm.
+
+## Shared storage inside a collab (Dec 26, 2026)
+
+`collabspace.py` (its docstring has every rule), migration 0349, `test_collabspace.py`, `sweep_collab_spaces` in the hourly cron.
+
+- **One member's plan covers it**: it sets the size of a file, and everything there counts once, against them, whoever sent it (`storage_used_bytes`). They choose it and its limit. Nobody they work with has to upgrade.
+- Only members who ACCEPTED the collab see anything. Files leave by a link signed for six hours, and only sound, pictures and video are ever shown; anything else is a download.
+- **A save never overwrites**: without the turn, or on top of something newer, it becomes a file of its own.
+- Thirty days after the collab ends or its cover stops, it is removed; still the covering member's storage until then, or stopping would be free storage.
+- `collab_files.py` is the lasting record of what was delivered and is untouched.
+
+## The Google Play app (Dec 27, 2026)
+
+`GOOGLE_PLAY.md` section 9 has the plan for selling in it (Corey: people must be able to buy Premium and StatZ there). The frontend's CLAUDE.md has how the site knows.
+
+- **`MARK_PLAY` adds `?app=play` to every address the main app opens**, links included. Without it the app would offer a Stripe checkout. A test holds it, and that no other flavor does it.
+- **No Android permissions in the main app.** The steps screen is BodieZ's alone.
+- **Its icon, splash and banner are the neon handshake** (`tools/make_mcz_play_assets.py`), not the older equaliser mark.
+- `tools/make_upload_key.sh` is how Corey makes the signing key, on his own. Never make it here: this session's output is a chat.
+
+## MessageZ: group chats, files, search, taking a message back (Dec 27, 2026)
+
+`chatz.py` and `msgparts.py` (their docstrings have every rule and what it traded), `messages_view.py`, migration 0350, `test_chatz.py`.
+
+- **`messages_view.refusal(me, other)` is the one answer to "may I write to this member"**, and `is_cold` the one to "does it cost". Anything that makes a `Message` asks both. LogZ's door asked neither until now.
+- **A group is asked, never added**, one age group with no collab exception, blocked people never read each other in it, and somebody new reads from when they joined (`from_id`).
+- Group messages are a table of their own on purpose: every reader of `Message` assumes one sender and one recipient.
+- **Files are kept as upload ids; the address is made when read.** BoardZ stored the address the request sent, so a post could show a picture from anybody's server; it makes its own now. Never store an address from a request.
+- Anything that isn't a picture, sound or video is only ever a download, by a link that runs out. Programs and web pages are refused.
+- A message taken back is emptied, unless it was reported first.
+- The chat list is read off every message. It used to be the newest 500, so an old chat fell off the list.
+
+## PostZ: following, search, polls, scheduled posts, saves, answers (Dec 27, 2026)
+
+`postz.py` (the feed), `postdrafts.py`, `postpoll.py`, `mentionz.py`; their docstrings have the rules. Migration 0351, `test_postz_wave.py`.
+
+- **The feed ranks up to 300 and builds only the page asked for** (`_feed_rows`). `next` is the marker for the page after; without it nothing past the newest 100 could be reached. `mine=1` gives all of them (it stopped at 100, so DistributeZ couldn't see older tracks).
+- **Blocked members' posts are out of the feed, except anonymous ones**: one that vanished when you blocked a name would say whose it was. For the same reason a search by name and Following never find an anonymous post.
+- **A scheduled post is a `PostDraft`, not a hidden `Post`**, so nothing can show it early. The feed itself sends what is due, and `send_scheduled_posts` runs hourly. One that can't go out comes back with the reason.
+- `scheduled_posts` is 6 / 12 / 24 waiting. A recommendation, Corey's to move.
+- **`create_post` never cuts the words**: it cut every post at 4,000 characters, StatZ's included. Whoever takes a member's words checks the plan's limit. Everything that can refuse a post is asked before it is charged.
+- Mentions tell only people who may hear from the writer and never say who wasn't told. Answers are one level deep; deleting a comment leaves the answers.
+- Deleting a comment gives its free one back that day. Accepted: nothing pays per comment that a deletion doesn't also void.
+
+## PlaylistZ: playing, finding, keeping, copying (Dec 29, 2026)
+
+`playlistz.py` (the lists), `playlistplay.py` (what a row plays, search, names; its docstring has the rules), migration 0355, `test_playlistplay.py`.
+
+- `play` on a row is what it sounds like: our own files, else a provider's player built by `widgetz`. A file known to be lost, or a post the viewer may not open, gives nothing.
+- **Members are told about a playlist once, when it holds 3 tracks.** It was the moment it was named, so the notice opened an empty list.
+- A private playlist tells nobody whose track is in it, and isn't in "My work in other sets", until it is opened up.
+- **A cover is an upload id; `cover_url` from a request is ignored.** It stored any address, which a public page would now draw.
+- A pasted `/p/<id>` link goes in as the post, so the author's "not in other people's playlists" switch covers it too.
+- A link asks its provider for its name (oEmbed at three fixed addresses, about a URL rebuilt here). **Never run against them** (blocked here).
+- Keeping one is free, private and only a number to its owner. A copy is private and leaves out what the member may not take.
+- A list and a page of lists cost a fixed number of queries; they were several a track.

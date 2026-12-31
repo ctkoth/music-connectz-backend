@@ -68,9 +68,11 @@ class HostingTests(TestCase):
         m = membership_for(self.host)
         m.tier = TIER_FREE
         m.save(update_fields=["tier", "updated_at"])
-        resp = self.create(description="d" * 401)
+        from apps.economy.catalog import limits_for
+        cap = limits_for(TIER_FREE)["char_limit"]
+        resp = self.create(description="d" * (cap + 1))
         self.assertEqual(resp.status_code, 400)
-        self.assertEqual(resp.data["char_limit"], 400)
+        self.assertEqual(resp.data["char_limit"], cap)
 
     def test_the_host_can_close_it(self):
         pk = self.create().data["id"]
@@ -185,7 +187,7 @@ class BattleGateTests(TestCase):
         resp = self.enter(b)
         self.assertEqual(resp.status_code, 403, resp.content)
         self.assertEqual(resp.data["gate"], "rating")
-        self.assertIn("skill rating", resp.data["detail"])
+        self.assertIn("overall rating", resp.data["detail"])
         self.assertFalse(BattleEntry.objects.exists())
 
     def test_somebody_inside_it_gets_in(self):

@@ -50,10 +50,12 @@ def _fmt(v, unit=""):
 
 def _rows():
     from .lilith_taskz import tier_limits as lilith
-    from .releasez import PER_MONTH
+    from .releasez import EXTRA_CENTS, PER_MONTH
+    releases = lambda t: f"{PER_MONTH[t]}, then ${EXTRA_CENTS[t] / 100:.0f} each" if t in EXTRA_CENTS else PER_MONTH[t]
     from .sonday import BOARDS as SONDAY
     from .sonday_fields import FIELDS as SONDAY_FIELDS
     from .sonday_forms import FORMS as SONDAY_FORMS
+    from .calendarz_remind import LIMITS as CAL_REMIND
     from .catalog import AI_MODELS, ai_models_for
     from .models import AI_ENERGY_PER_PROMPT, ENERGY_FLOOR_PER_HOUR, PROMPT_ALLOWANCE
     wav = lambda t: {0: "MP3 only", 16: "16-bit WAV", 24: "24-bit WAV"}.get(C.MASTERING[t]["wav_bits"], "MP3 only")
@@ -76,10 +78,12 @@ def _rows():
         ("PostZ & profile", "profile_links", "Portfolio links", "profilez", "portfolio-links", _lim("profile_links"), "", "tier_limits:profile_links"),
         ("PostZ & profile", "widgets_open", "Widgets open at once", "profilez", "widgets", _lim("widgets_open"), "", "tier_limits:widgets_open"),
         ("PostZ & profile", "custom_groups", "Your own groups", "groupz", "", _lim("custom_groups"), "", "tier_limits:custom_groups"),
+        ("PostZ & profile", "group_chats", "Group chats you run (you can be in any number)", "messagez", "", _lim("group_chats"), "", "tier_limits:group_chats"),
+        ("PostZ & profile", "scheduled_posts", "Posts waiting to go out at a time you picked", "postz", "postz-drafts", _lim("scheduled_posts"), "", "tier_limits:scheduled_posts"),
         ("PostZ & profile", "soundcloud_import", "SoundCloud tracks imported", "profilez", "", _lim("soundcloud_import"), "", "tier_limits:soundcloud_import"),
-        ("PostZ & profile", "releases", "Tracks released a month (DistributeZ)", "distributez", "distributez-releases", _from(PER_MONTH), "", "releasez.PER_MONTH"),
+        ("PostZ & profile", "releases", "Tracks released a month (DistributeZ)", "distributez", "distributez-releases", releases, "", "releasez.PER_MONTH"),
         ("Make", "clean_modes", "Clean ConnectZ ways to choose what goes", "cleanconnectz", "cleanconnectz:main", _lim("clean_modes"), "", "tier_limits:clean_modes"),
-        ("Make", "clean_dupe_runs", "Clean ConnectZ duplicate scans a day (Windows app)", "cleanconnectz", "cleanconnectz:main", _lim("clean_dupe_runs"), "", "tier_limits:clean_dupe_runs"),
+        ("Make", "clean_dupe_runs", "Clean ConnectZ duplicate scans a day", "cleanconnectz", "cleanconnectz:main", _lim("clean_dupe_runs"), "", "tier_limits:clean_dupe_runs"),
         ("Make", "daw_pitch_tenths", "Arsenal pitch: how far a part of a semitone may go, in tenths (3 = ±0.3)", "arsenal", "", _lim("daw_pitch_tenths"), "", "tier_limits:daw_pitch_tenths"),
         ("Make", "daw_pitch_runs", "Arsenal pitch changes a day (its own count, apart from the other Pro Tools edits)", "arsenal", "", _lim("daw_pitch_runs"), "", "tier_limits:daw_pitch_runs"),
         ("Make", "coach_opus_monthly", "Opus-written coach takes included a month (no PromptZ)", "singz", "", _lim("coach_opus_monthly"), "", "tier_limits:coach_opus_monthly"),
@@ -116,6 +120,7 @@ def _rows():
         ("Organise", "lilith_checklist", "Lines in one Lilith task's checklist", "lilith", "", lambda t: lilith(t)["checklist_lines"], "", "lilith_checklist.MAX_LINES"),
         ("Organise", "lilith_repeating", "Lilith tasks that repeat at once", "lilith", "", lambda t: lilith(t)["repeating_tasks"], "", "lilith_when.LIMITS"),
         ("Organise", "lilith_reminders", "Lilith tasks with a reminder at once", "lilith", "", lambda t: lilith(t)["reminders"], "", "lilith_remind.LIMITS"),
+        ("Organise", "calendar_reminders", "CalendarZ events with a reminder at once", "calendarz", "calendarz-events", lambda t: CAL_REMIND.get(t), "", "calendarz_remind.LIMITS"),
         ("Organise", "lilith_projects", "Lilith projects open at once", "lilith", "", lambda t: lilith(t)["projects"], "", "lilith_projects.LIMITS"),
         ("Organise", "lilith_areas", "Lilith areas above projects", "lilith", "", lambda t: lilith(t)["areas"], "", "lilith_projects.LIMITS"),
         ("Organise", "sonday_boards", "Sonday boards", "sonday", "", lambda t: SONDAY.get(t), "", "sonday.BOARDS"),
@@ -126,6 +131,9 @@ def _rows():
         ("Organise", "journals", "JournalZ journals beside your main one", "journalz", "journalz-journals", _lim("journals"), "", "tier_limits:journals"),
         ("Organise", "journal_templates", "JournalZ templates of your own", "journalz", "journalz-templates", _lim("journal_templates"), "", "tier_limits:journal_templates"),
         ("Organise", "budget_goals", "BudgetZ savings goals", "budgetz", "budgetz-goals", _lim("budget_goals"), "", "tier_limits:budget_goals"),
+        ("Organise", "budget_cat_rules", "BudgetZ category rules", "budgetz", "budgetz-catrules", _lim("budget_cat_rules"), "", "tier_limits:budget_cat_rules"),
+        ("Practice", "breath_patterns", "Breathing patterns of your own", "breathz", "breathz-own", _lim("breath_patterns"), "", "tier_limits:breath_patterns"),
+        ("Learn", "bookz_minutes", "Longest BookZ summary", "bookz", "bookz-shelves", _lim("bookz_minutes"), "min", "tier_limits:bookz_minutes"),
         ("Organise", "note_folders", "SentenceZ folders for your notes", "sentencez", "sentencez-folders", _lim("note_folders"), "", "tier_limits:note_folders"),
         ("Organise", "note_links", "SentenceZ notes shared as a link", "sentencez", "sentencez-share", _lim("note_links"), "", "tier_limits:note_links"),
         ("Organise", "note_versions", "SentenceZ earlier versions kept of each note", "sentencez", "sentencez-versions", _lim("note_versions"), "", "tier_limits:note_versions"),

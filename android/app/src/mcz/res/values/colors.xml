@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Black, as the handshake art is, so the icon, splash and status bar meet it with no seam. -->
+<resources>
+    <color name="brand_ink">#000000</color>
+</resources>

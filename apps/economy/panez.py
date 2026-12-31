@@ -1,5 +1,4 @@
-"""PaneZ: opening a split page counts against the plan's times a day (`split_opens`: Free 3, Premium 6, StatZ
-12 — Corey's numbers), over a rolling 24 hours like BodieZ's float. A tier says how OFTEN, never whether: every
+"""PaneZ: opening a split page counts against the plan's times a day (`split_opens` in catalog.py), over a rolling 24 hours like BodieZ's float. A tier says how OFTEN, never whether: every
 plan can split. Swapping the app in a split already open is not a new open (the client only asks for a first open).
 It costs no ⚡ 🍥 🏷️; a refused open says when the next one frees up."""
 from datetime import timedelta

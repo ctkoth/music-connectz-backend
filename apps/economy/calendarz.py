@@ -56,11 +56,13 @@ def _ev(source, ident, title, start, who=(), end=None, all_day=True, open_in=Non
 
 
 def matches(event, q):
-    """The app search's rule: every typed word must appear somewhere in what the event says."""
+    """The app search's rule: every typed word must appear somewhere in what the event says (its title, people, kind, and for
+    the member's own events the note and the place)."""
     words = str(q or "").strip().lower().split()
     if not words:
         return True
-    hay = f"{event['title']} {' '.join(event['who'])} {SRC[event['source']]['label']} {event['source']}".lower()
+    hay = (f"{event['title']} {' '.join(event['who'])} {SRC[event['source']]['label']} {event['source']} "
+           f"{event.get('note', '')} {event.get('location', '')}").lower()
     return all(w.lstrip("@") in hay for w in words)
 
 

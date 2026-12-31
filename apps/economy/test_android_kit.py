@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "android" / "app"
 GRADLE = (APP / "build.gradle.kts").read_text()
 FLAVORS = ("mcz", "bodiez", "intelligencez", "skillz")
-# Flavors with a source set of their own (main's is the Music ConnectZ app).
-OWN_RES = ("bodiez", "intelligencez", "skillz")
+# Flavors with a source set of their own: all of them, since Music ConnectZ wears its own handshake.
+OWN_RES = ("mcz", "bodiez", "intelligencez", "skillz")
 
 
 def _flavor(name):
@@ -48,6 +48,19 @@ class AndroidFlavorTests(SimpleTestCase):
         self.assertIn('"FIRST_LAUNCH_TOUR", "false"', _flavor("bodiez"))
         self.assertIn('"FIRST_LAUNCH_TOUR", "false"', _flavor("intelligencez"))
         self.assertIn('"FIRST_LAUNCH_TOUR", "false"', _flavor("skillz"))
+
+    def test_only_music_connectz_says_it_is_the_play_app(self):
+        # The site sells nothing and shows the first release's apps when it is told so (frontend src/playApp.js). Without the
+        # marker the Play app would offer a card checkout, which is the likeliest reason for Google to refuse it. The other three
+        # open sites that sell nothing to begin with.
+        self.assertIn('"MARK_PLAY", "true"', _flavor("mcz"))
+        for other in ("bodiez", "intelligencez", "skillz"):
+            self.assertIn('"MARK_PLAY", "false"', _flavor(other))
+        kt = (APP / "src/main/java/net/musicconnectz/app/MainActivity.kt").read_text()
+        # On every launch, links included: the address is marked before anything can return it.
+        self.assertIn("val url = marked(super.getLaunchingUrl())", kt)
+        self.assertIn('const val APP_PARAM = "app"', kt)
+        self.assertIn('appendQueryParameter(APP_PARAM, "play")', kt)
 
     def test_each_app_opens_its_own_site(self):
         # BodieZ opens the BodieZ-only build on its own host, never a path on the
@@ -133,13 +146,31 @@ class AndroidFlavorTests(SimpleTestCase):
         # A flavor that forgets its launcher icon or its name ships as the Music
         # ConnectZ app under another package id, which is the one failure here a
         # member can see on their home screen.
-        for flavor in OWN_RES:
+        for flavor in ("bodiez", "intelligencez", "skillz"):     # main's strings are Music ConnectZ's
             res = APP / f"src/{flavor}/res"
             for f in ("mipmap-anydpi-v26/ic_launcher.xml", "mipmap-anydpi-v26/ic_launcher_round.xml",
                       "values/strings.xml", "values/colors.xml", "values-v31/themes.xml", "drawable/splash.xml"):
                 self.assertTrue((res / f).is_file(), f"{flavor}: {f}")
         self.assertIn('name="app_name">IntelligenceZ<', (APP / "src/intelligencez/res/values/strings.xml").read_text())
         self.assertIn('name="app_name">SkillZ<', (APP / "src/skillz/res/values/strings.xml").read_text())
+
+
+class MusicConnectzArtTests(SimpleTestCase):
+    """The Play listing and the launcher wear the neon handshake, at the sizes Google asks for."""
+
+    def test_sizes(self):
+        from PIL import Image
+        play, res = ROOT / "brand" / "play", APP / "src/mcz/res/drawable-nodpi"
+        for path, size in ((play / "icon-512.png", (512, 512)), (play / "feature-graphic-1024x500.png", (1024, 500)),
+                           (res / "ic_mcz_foreground.png", (432, 432)), (res / "ic_mcz_monochrome.png", (432, 432))):
+            with Image.open(path) as im:
+                self.assertEqual(im.size, size, path.name)
+        with Image.open(play / "feature-graphic-1024x500.png") as im:
+            self.assertEqual(im.mode, "RGB")       # Play refuses a see-through banner
+
+    def test_the_launcher_uses_it(self):
+        for f in ("ic_launcher.xml", "ic_launcher_round.xml"):
+            self.assertIn("ic_mcz_foreground", (APP / "src/mcz/res/mipmap-anydpi-v26" / f).read_text())
 
 
 class BodiezArtTests(SimpleTestCase):

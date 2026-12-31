@@ -22,7 +22,7 @@ import com.google.androidbrowserhelper.trusted.LauncherActivity
 class MainActivity : LauncherActivity() {
 
     override fun getLaunchingUrl(): Uri {
-        val url = super.getLaunchingUrl()
+        val url = marked(super.getLaunchingUrl())
 
         if (!BuildConfig.FIRST_LAUNCH_TOUR) return url
 
@@ -36,9 +36,18 @@ class MainActivity : LauncherActivity() {
         return url.buildUpon().appendQueryParameter(TOUR_PARAM, "1").build()
     }
 
+    /**
+     * Tells the site it is open inside the Play app (`?app=play`, frontend src/playApp.js), so it sells nothing here and shows
+     * the first release's apps. On every launch, links included: a link opened in the app is still inside the app.
+     */
+    private fun marked(url: Uri): Uri =
+        if (!BuildConfig.MARK_PLAY || url.getQueryParameter(APP_PARAM) != null) url
+        else url.buildUpon().appendQueryParameter(APP_PARAM, "play").build()
+
     private companion object {
         const val PREFS = "musicconnectz"
         const val KEY_TOUR_OFFERED = "omviardz_offered"
         const val TOUR_PARAM = "omviardz"
+        const val APP_PARAM = "app"
     }
 }

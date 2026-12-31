@@ -116,13 +116,12 @@ class HealthSyncTests(TestCase):
 
 
 class AndroidScopeTests(TestCase):
-    """The health permission lives in the two apps that carry the steps screen, and nowhere else."""
+    """The health permission lives in the one app that carries the steps screen, and nowhere else."""
     ROOT = pathlib.Path(__file__).resolve().parents[2] / "android" / "app" / "src"
 
-    def test_only_mcz_and_bodiez_declare_it(self):
-        for flavor in ("mcz", "bodiez"):
-            self.assertIn("health.READ_STEPS", (self.ROOT / flavor / "AndroidManifest.xml").read_text())
-        for other in ("main", "skillz", "intelligencez"):
+    def test_only_bodiez_declares_it(self):
+        self.assertIn("health.READ_STEPS", (self.ROOT / "bodiez" / "AndroidManifest.xml").read_text())
+        for other in ("main", "mcz", "skillz", "intelligencez"):
             m = self.ROOT / other / "AndroidManifest.xml"
             if m.exists():
                 self.assertNotIn("health", m.read_text().lower().replace("healthsync", ""), other)
@@ -133,9 +132,10 @@ class AndroidScopeTests(TestCase):
         for banned in ("HeartRate", "ExerciseSession", "Location", "Sleep", "Weight"):
             self.assertNotIn(banned, text)
 
-    def test_the_gradle_wiring_names_only_those_two(self):
+    def test_the_gradle_wiring_names_only_bodiez(self):
         g = (self.ROOT.parent / "build.gradle.kts").read_text()
-        self.assertIn('getByName("mcz").java.srcDir("src/health/java")', g)
+        self.assertNotIn('getByName("mcz").java.srcDir', g)
+        self.assertNotIn("mczImplementation", g)
         self.assertIn('getByName("bodiez").java.srcDir("src/health/java")', g)
         self.assertNotIn("skillzImplementation", g)
         self.assertNotIn("intelligencezImplementation", g)

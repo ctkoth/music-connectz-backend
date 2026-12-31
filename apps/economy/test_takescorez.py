@@ -1667,3 +1667,57 @@ class DeliveryLeadsTests(TestCase):
     def test_the_prompt_says_delivery_is_the_biggest_lever(self):
         from .instruments import prompt_for
         self.assertIn("Delivery is the biggest lever", prompt_for("singz", "", "", "rookie"))
+
+
+class AttachTakeRecordingsTests(TestCase):
+    """The backfill: a score post with no media gets the take's own kept recording, and nothing else."""
+
+    def setUp(self):
+        from django.core.files.base import ContentFile
+        from .models import Post, Upload
+        self.u = member("backfill")
+        self.kept = scored(self.u, flow=7, timing=7)
+        up = Upload.objects.create(user=self.u, name="take.webm", size_bytes=10, content_type="audio/webm")
+        up.file.save("take.webm", ContentFile(b"x" * 10))
+        self.up = up
+        TakeScore.objects.filter(pk=self.kept.pk).update(upload=up)
+        self.post = Post.objects.create(author=self.u, title="SingZ take · 7.1/10")
+        TakeScore.objects.filter(pk=self.kept.pk).update(posted_post=self.post.pk)
+
+    def run_cmd(self, *args):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command("attach_take_recordings", *args, stdout=out)
+        return out.getvalue()
+
+    def test_dry_by_default(self):
+        self.assertIn("Would attach 1", self.run_cmd())
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.media_url, "")
+
+    def test_write_attaches_the_takes_own_recording(self):
+        self.assertIn("Attached 1", self.run_cmd("--write"))
+        self.post.refresh_from_db()
+        import os
+        self.assertTrue(self.post.media_url.endswith(os.path.basename(self.up.file.name)))
+        self.assertEqual(self.post.media_type, "audio")
+
+    def test_a_take_that_was_never_kept_or_is_lost_is_left_alone(self):
+        from .models import Post
+        from django.utils import timezone
+        other = scored(self.u, flow=6, timing=6)
+        p2 = Post.objects.create(author=self.u, title="SingZ take · 6/10")
+        TakeScore.objects.filter(pk=other.pk).update(posted_post=p2.pk)
+        self.up.missing_since = timezone.now(); self.up.save(update_fields=["missing_since"])
+        out = self.run_cmd("--write")
+        self.assertIn("Attached 0", out)
+        p2.refresh_from_db(); self.post.refresh_from_db()
+        self.assertEqual((p2.media_url, self.post.media_url), ("", ""))
+
+    def test_a_post_with_its_own_media_is_never_replaced(self):
+        self.post.media_url = "/api/economy/media/9/own.mp3"; self.post.media_type = "audio"
+        self.post.save()
+        self.assertIn("Attached 0", self.run_cmd("--write"))
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.media_url, "/api/economy/media/9/own.mp3")

@@ -505,8 +505,9 @@ class FunnelEventView(APIView):
 
     META_SHAPE = {
         "landing_view": {},
-        "landing_cta": {"at": lambda v: v if v in ("hero", "compare", "doors") else None},
+        "landing_cta": {"at": lambda v: v if v in ("hero", "compare", "doors", "studio") else None},
         "try_view": {},
+        "studio_view": {}, "studio_take": {}, "studio_chain": {}, "studio_join": {},
         "try_engage": {"how": lambda v: v if v in ("tap", "scroll", "key") else None},
         # Which "no" it was. Three completely different situations —
         # the visitor spent today's take, the platform spent the day's, or
@@ -992,11 +993,18 @@ class WalletView(APIView):
 
 
 class AddFundsView(APIView):
-    """Add funds — developer tax enforced server-side; net credited to wallet."""
+    """Put money in your own wallet with no payment behind it: OWNER ONLY, for testing.
+
+    It was open to every signed-in member from the first version until December 2026, and the balance it raised is one
+    `payouts.py` sends to a bank. Everybody else adds money by paying: `checkout/stripe/` or `checkout/paypal/`.
+    `owner_purchases.unpaid_funds` lists anybody whose wallet was credited with more than they paid.
+    """
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if not is_owner(request.user):
+            return Response({"detail": "Money is added by card or PayPal. Nothing was added."}, status=status.HTTP_403_FORBIDDEN)
         try:
             amount_cents = int(request.data.get("amount_cents"))
         except (TypeError, ValueError):
@@ -1685,15 +1693,18 @@ class UploadsView(APIView):
                 user=request.user, file=f, name=f.name[:255], size_bytes=f.size,
                 content_type=getattr(f, "content_type", "")[:120],
             )
-        except Exception:
+        except Exception as exc:
             # A storage backend that RAISES (a full or unmounted disk, a bucket that refuses the write) used to
             # escape as a bare 500 — "Something went wrong on our side" on the post button, with nothing logged
             # and nothing said about the file. It is the same failure as a write that lands nowhere, so it gets the
             # same honest answer, and the cause goes to the log where it can be found.
             logger.exception("upload: storage refused the write for user %s (%s bytes)", request.user.pk, f.size)
+            from music_connectz.mediastorage import why
             return Response(
                 {"detail": "That file didn't save on our side, so nothing was kept or charged. "
-                           "Please try again — if it keeps happening it is ours to fix, not yours.",
+                           "Please try again — if it keeps happening it is ours to fix, not yours."
+                           # Only the owner is told what the storage said: it is how it gets fixed without reading a server log.
+                           + (f" (Owner: the storage said {why(exc)})" if is_owner(request.user) else ""),
                  **_storage_summary(request.user, m.tier)},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )

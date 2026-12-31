@@ -1001,6 +1001,8 @@ class SentenceView(APIView):
             "feedback_max": FEEDBACK_MAX,
             "lock_max": LOCK_MAX_LINES,
             "works": [_work_dict(w, request.user) for w in works],
+            "characters": __import__("apps.economy.characterz", fromlist=["cast_brief"]).cast_brief(request.user),
+            "characters_max": 6,
         })
 
     def post(self, request):
@@ -1018,6 +1020,8 @@ class SentenceView(APIView):
         if not topic:
             return Response({"detail": "Say what it's about."}, status=status.HTTP_400_BAD_REQUEST)
         genre = str(d.get("genre", "")).strip()[:60]
+        from .characterz import cast_clause
+        topic += cast_clause(request.user, d.get("character_ids"), voice=True)
         revise = None
         if kind == "revise":
             factors = clean_revise_factors(d.get("factors"))

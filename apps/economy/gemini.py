@@ -388,7 +388,10 @@ class GeminiImageView(APIView):
                          # Saved FaceZ photos the member may use as their own likeness: theirs, and
                          # not tagged as somebody else.
                          "faces": [{"id": f.id, "name": f.name, "url": request.build_absolute_uri(f.image.url)}
-                                   for f in self_faces(request.user)[:30]]})
+                                   for f in self_faces(request.user)[:30]],
+                         # The one cast list every app uses (characterz.usable); a picture can draw up to 6 of them.
+                         "characters": __import__("apps.economy.characterz", fromlist=["cast_brief"]).cast_brief(request.user),
+                         "characters_max": 6})
 
     def post(self, request):
         data = request.data or {}
@@ -445,6 +448,10 @@ class GeminiImageView(APIView):
         if likeness or edit:
             inspiration = False
         framed = imagez.build_prompt(prompt, kind, style, mood, colours, words) + priorities_clause("image", (request.data or {}).get("priorities"))
+        # Characters from the one cast list (own, the owner's, shared by a group): their look, in words, as data. Text only, so
+        # no likeness reference is sent; a character's look is a drawing or its maker's own face and is never another person's.
+        from . import characterz
+        framed += characterz.cast_clause(request.user, data.get("character_ids"))
         if edit:
             # The member's words lead: in an edit the picture type only frames them, it never replaces them.
             ref2 = _inline(data.get("reference2"))

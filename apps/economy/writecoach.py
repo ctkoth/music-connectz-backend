@@ -159,6 +159,20 @@ def price_for(user):
             "caveat": "One read of the words on the page. How they land performed is the voice coach's job."}
 
 
+class WriteScoreView(APIView):
+    """GET /api/economy/writecoach/<id>/ — one of your own past reads in full, with the words it was about. Free."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        row = WriteScore.objects.filter(pk=pk, user=request.user).first()
+        if not row:
+            return Response({"detail": "That read isn't here."}, status=status.HTTP_404_NOT_FOUND)
+        read = row.read or {}
+        return Response({"id": row.id, "title": row.title, "text": row.text, "score_exact": row.overall, "scores": row.scores,
+                         "verdict": read.get("verdict", ""), "strengths": read.get("strengths") or [],
+                         "dimensions": read.get("dimensions") or [], "created_at": row.created_at.isoformat()})
+
+
 class WriteCoachView(APIView):
     """GET /api/economy/writecoach/ — price, limits and the dimensions; history.
     POST {text, title?} — score it."""

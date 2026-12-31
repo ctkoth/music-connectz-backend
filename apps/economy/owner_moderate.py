@@ -39,8 +39,8 @@ TEXT_MAX = 5000
 # The member's own public words. Everything declared about themselves is deliberately not here.
 PROFILE_TEXT_FIELDS = ("display_name", "bio", "headline", "location", "pronouns", "label", "links", "genres",
                        "influences", "gear", "cover_url")
-NOUN = {"comment": "comment", "message": "message", "post": "post", "profile": "profile", "board": "board post",
-        "note": "shared note"}
+NOUN = {"comment": "comment", "message": "message", "chat": "message", "post": "post", "profile": "profile", "board": "board post",
+        "note": "shared note", "beat": "beat listing"}
 
 
 def _owner_only(request):
@@ -84,9 +84,13 @@ def _load(kind, rest):
         if kind == "message":
             o = Message.objects.select_related("sender", "recipient").filter(pk=int(rest)).first()
             return o, getattr(o, "sender", None)
+        if kind == "chat":
+            from .models import GroupMessage
+            o = GroupMessage.objects.select_related("sender", "chat").filter(pk=int(rest)).first()
+            return o, getattr(o, "sender", None)
         if kind == "board":
             from .models import BoardPost
-            o = BoardPost.objects.select_related("user").filter(pk=int(rest)).first()
+            o = BoardPost.objects.select_related("user").filter(pk=int(rest), deleted_at__isnull=True).first()
             return o, getattr(o, "user", None)
         if kind == "post":
             o = Post.everything.select_related("author").filter(pk=int(rest)).first()
@@ -95,6 +99,11 @@ def _load(kind, rest):
             # A SentenceZ note shared as a public page, addressed by its link token. Taking it down deletes the LINK, never the note.
             o = NoteShare.objects.select_related("owner").filter(token=str(rest)[:32]).first()
             return o, getattr(o, "owner", None)
+        if kind == "beat":
+            # A BeatZ listing is public text. Taking it down takes it OFF SALE: artists who licensed it keep their files and proof.
+            from .models import BeatZ
+            o = BeatZ.objects.select_related("producer").filter(pk=int(rest)).first()
+            return o, getattr(o, "producer", None)
     except (TypeError, ValueError):
         return None, None
     if kind == "profile":
@@ -110,19 +119,23 @@ def _view(kind, o, author, ref):
     out = {"ref": ref, "kind": kind, "gone": False, "author": getattr(author, "username", None)}
     if kind == "comment":
         out.update(text=o.body, on=o.item_id, created_at=o.created_at.isoformat(), edited=bool(o.edited_at))
-    elif kind == "message":
+    elif kind in ("message", "chat"):
         if not _reported(ref):
             return {"ref": ref, "kind": kind, "gone": False, "locked": True, "author": out["author"],
                     "detail": "A private message can be opened only once somebody has reported it."}
-        out.update(text=o.body, to=o.recipient.username, created_at=o.created_at.isoformat(), edited=bool(o.edited_at),
-                   has_media=bool(o.media_url))
+        out.update(text=o.body, to=o.recipient.username if kind == "message" else o.chat.name, created_at=o.created_at.isoformat(), edited=bool(o.edited_at),
+                   has_media=bool(o.items or getattr(o, "media_url", "")), files=[i.get("title") for i in (o.items or [])],
+                   taken_back=bool(o.deleted_at))
     elif kind == "board":
-        out.update(text=o.body, title=o.title, on=o.board, created_at=o.created_at.isoformat(), edited=bool(o.edited_at))
+        out.update(text=o.body, title=o.title, on=o.board, created_at=o.created_at.isoformat(), edited=bool(o.edited_at),
+                   has_media=bool(o.items), media=[i.get("url") for i in (o.items or [])], poll=(o.poll or {}).get("options") or [])
     elif kind == "post":
         out.update(text=o.description, title=o.title, created_at=o.created_at.isoformat(), visibility=o.visibility,
                    edited=bool(getattr(o, "edited_at", None)))
     elif kind == "note":
         out.update(text=o.text, title=o.title, created_at=o.created_at.isoformat(), edited=False)
+    elif kind == "beat":
+        out.update(text=o.description, title=o.title, created_at=o.created_at.isoformat(), edited=False)
     elif kind == "profile":
         p = profile_for(o)
         out.update(fields={f: getattr(p, f, "") for f in PROFILE_TEXT_FIELDS}, text=getattr(p, "bio", ""))
@@ -195,7 +208,7 @@ class OwnerModerateView(APIView):
         o, author = _load(kind, rest)
         if o is None:
             return Response({"detail": "That item is already gone."}, status=status.HTTP_404_NOT_FOUND)
-        if kind == "message" and not _reported(ref):
+        if kind in ("message", "chat") and not _reported(ref):
             return Response({"detail": "A private message can be acted on only once somebody has reported it."},
                             status=status.HTTP_403_FORBIDDEN)
         if kind == "profile" and action == "delete":
@@ -222,13 +235,25 @@ class OwnerModerateView(APIView):
         if action == "delete":
             if kind == "profile":
                 return Response({"detail": "Not for a profile."}, status=status.HTTP_400_BAD_REQUEST)
+            if kind == "beat":
+                o.listed = False
+                o.save(update_fields=["listed", "updated_at"])
+                return {"listed": False}
+            if kind == "board":
+                # Its author's replies are not the only words here: a reply others answered keeps its place, emptied.
+                from .boardz import remove
+                remove(o)
+                return {"deleted": True}
             o.delete()
             return {"deleted": True}
         # edit
+        if kind == "beat":
+            return Response({"detail": "A listing is the producer's own offer, so it is taken off sale rather than reworded. Use delete."},
+                            status=status.HTTP_400_BAD_REQUEST)
         if kind == "note":
             return Response({"detail": "A shared note is the member's own writing, so it is taken down rather than edited. Use delete: only the public link goes, the note stays theirs."},
                             status=status.HTTP_400_BAD_REQUEST)
-        if kind in ("comment", "message", "board"):
+        if kind in ("comment", "message", "chat", "board"):
             if not text or not text.strip():
                 return Response({"detail": "Give the replacement text, or use delete."}, status=status.HTTP_400_BAD_REQUEST)
             o.edit_history = (o.edit_history or []) + [{"body": o.body, "at": now.isoformat(), "by": "owner"}]

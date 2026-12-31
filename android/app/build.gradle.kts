@@ -5,7 +5,7 @@ plugins {
 
 // Where the app points. Override per build without editing the file:
 //   ./gradlew assembleRelease -PsiteUrl=https://staging.musicconnectz.net
-val siteUrl: String = (project.findProperty("siteUrl") as String?) ?: "https://musicconnectz.net"
+val siteUrl: String = (project.findProperty("siteUrl") as String?) ?: "https://www.musicconnectz.net"
 // BodieZ is its OWN site, not a path on the main one: the BodieZ-only build in
 // the frontend repo (`npm run build:bodiez`, hosted on its own origin). Chrome
 // verifies a TWA against the host it opens, so this app proves ownership of THIS
@@ -26,8 +26,8 @@ val intelligencezUrl: String = (project.findProperty("intelligencezUrl") as Stri
 // or membership screens, and nothing it sells.
 //   ./gradlew bundleSkillzRelease -PskillzUrl=https://skillz.example.net
 val skillzUrl: String = (project.findProperty("skillzUrl") as String?) ?: "https://skillz.musicconnectz.net"
-// Where the steps screen sends data (the API host, not the site the TWA opens). Only the two apps that carry that
-// screen use it; the other flavors have no health code.
+// Where the steps screen sends data (the API host, not the site the TWA opens). Only BodieZ carries that
+// screen; the other flavors have no health code.
 val apiUrl: String = (project.findProperty("apiUrl") as String?) ?: "https://admin.musicconnectz.net"
 fun hostOf(url: String): String = url.removePrefix("https://").removePrefix("http://").trimEnd('/')
 
@@ -93,7 +93,7 @@ android {
             manifestPlaceholders["siteHost"] = hostOf(siteUrl)
             // A first install of the whole platform opens OmviardZ's guided tour.
             buildConfigField("boolean", "FIRST_LAUNCH_TOUR", "true")
-            buildConfigField("String", "API_BASE", "\"$apiUrl\"")
+            buildConfigField("boolean", "MARK_PLAY", "true")
         }
         create("bodiez") {
             dimension = "app"
@@ -103,6 +103,7 @@ android {
             // Someone who installed a fitness tracker is not here for a tour of
             // a music platform, and the BodieZ-only shell has no tour to open.
             buildConfigField("boolean", "FIRST_LAUNCH_TOUR", "false")
+            buildConfigField("boolean", "MARK_PLAY", "false")
             buildConfigField("String", "API_BASE", "\"$apiUrl\"")
         }
         create("intelligencez") {
@@ -112,6 +113,7 @@ android {
             manifestPlaceholders["siteHost"] = hostOf(intelligencezUrl)
             // The IntelligenceZ shell has no OmviardZ tour to open.
             buildConfigField("boolean", "FIRST_LAUNCH_TOUR", "false")
+            buildConfigField("boolean", "MARK_PLAY", "false")
         }
         create("skillz") {
             dimension = "app"
@@ -120,6 +122,7 @@ android {
             manifestPlaceholders["siteHost"] = hostOf(skillzUrl)
             // The SkillZ shell has no OmviardZ tour to open.
             buildConfigField("boolean", "FIRST_LAUNCH_TOUR", "false")
+            buildConfigField("boolean", "MARK_PLAY", "false")
         }
     }
 
@@ -164,9 +167,9 @@ android {
         buildConfig = true
     }
 
-    // The steps screen (Health Connect) is compiled into these two apps only.
+    // The steps screen (Health Connect) is compiled into BodieZ only. Music ConnectZ carried it too until its first Play release
+    // was cut to the music apps: a health permission there meant Google's health review for a screen that app doesn't have.
     sourceSets {
-        getByName("mcz").java.srcDir("src/health/java")
         getByName("bodiez").java.srcDir("src/health/java")
     }
 }
@@ -215,9 +218,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
 }
 
-// Health Connect, for the steps screen. Declared per flavor so SkillZ and IntelligenceZ ship none of it.
+// Health Connect, for the steps screen. Declared for BodieZ only, so the other three ship none of it.
 dependencies {
-    listOf("mczImplementation", "bodiezImplementation").forEach { cfg ->
+    listOf("bodiezImplementation").forEach { cfg ->
         add(cfg, "androidx.health.connect:connect-client:1.1.0")
         add(cfg, "androidx.activity:activity-ktx:1.9.3")
         add(cfg, "androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")

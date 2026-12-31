@@ -32,6 +32,7 @@ PAGE = 100
 
 
 def _row(t):
+    from .lilith_taskz import readable_note
     resource = t.resource or Transaction.RES_MONEY
     # Money is stored in cents; everything else is already whole units.
     amount = t.amount if t.amount else t.amount_cents
@@ -46,7 +47,7 @@ def _row(t):
         "display": f"{'+' if amount > 0 else ''}{amount / 100:.2f} 💵"
                    if resource == Transaction.RES_MONEY
                    else f"{'+' if amount > 0 else ''}{amount} {RESOURCE_EMOJI.get(resource, '')}",
-        "note": t.note,
+        "note": readable_note(t.note),
         # Where the movement came from, when the writer said. Blank means
         # nobody said — never guessed from the note.
         "app_key": t.app_key,
@@ -198,6 +199,14 @@ class LogZExportView(APIView):
             if recipient.id == request.user.id:
                 return Response({"detail": "That's you. Keep it in JournalZ instead."},
                                 status=status.HTTP_400_BAD_REQUEST)
+            # The same doors as a message written in MessageZ. A first message to a stranger has a price, so it is written there.
+            from .messages_view import is_cold, refusal
+            no = refusal(request.user, recipient)
+            if no:
+                return Response(no, status=status.HTTP_403_FORBIDDEN)
+            if is_cold(request.user, recipient):
+                return Response({"detail": f"You and @{recipient.username} haven't talked yet. Say hello in MessageZ first, then send this."},
+                                status=status.HTTP_409_CONFLICT)
             msg = Message.objects.create(sender=request.user, recipient=recipient, body=text)
             notify(recipient, "message", f"@{request.user.username} sent you a LogZ line",
                    actor=request.user, item_id="logz")

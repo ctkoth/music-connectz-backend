@@ -386,11 +386,19 @@ class BudgetImportView(APIView):
         ids = _ext_ids(rows)
         have = set(BudgetLine.objects.filter(user=request.user, ext_id__in=ids).values_list("ext_id", flat=True))
         new = [(r, e) for r, e in zip(rows, ids) if e not in have]
+        # The member's own category rules file a line still in Other (a category the file named is never changed), and the
+        # preview shows the result, so what is previewed is what is added.
+        from .budgetz_catrules import file_under, rules_for
+        rules, by_rules = rules_for(request.user), 0
+        for r, _ in new:
+            cat, rid = file_under(rules, r["note"], r["kind"], r["category"])
+            if rid:
+                r["category"], by_rules = cat, by_rules + 1
         income = sum(r["cents"] for r, _ in new if r["kind"] == "income")
         spent = sum(r["cents"] for r, _ in new if r["kind"] == "expense")
         out = {"dry": dry, "read": len(rows), "new": len(new), "already_in": len(rows) - len(new),
                "income_cents": income, "spent_cents": spent, "negative_is_expense": neg,
-               "rejected": rejected[:20], "rejected_n": len(rejected), "note": IMPORT_NOTE,
+               "rejected": rejected[:20], "rejected_n": len(rejected), "note": IMPORT_NOTE, "filed_by_rules": by_rules,
                "sample": [{"on": r["on"].isoformat(), "kind": r["kind"], "amount_cents": r["cents"], "note": r["note"],
                            "category": r["category"]} for r, _ in new[:8]],
                "sign_note": ("Negative amounts are read as money out." if neg else
@@ -646,6 +654,8 @@ class BudgetBankSyncView(APIView):
         stripe = _stripe()
         if not stripe:
             return Response({"detail": "Bank linking isn't switched on yet."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        from .budgetz_catrules import file_under, rules_for
+        rules = rules_for(request.user)
         added = 0
         try:
             for b in BudgetBank.objects.filter(user=request.user):
@@ -654,9 +664,10 @@ class BudgetBankSyncView(APIView):
                     if not cents or BudgetLine.objects.filter(user=request.user, ext_id=t["id"]).exists():
                         continue
                     day = dt.datetime.fromtimestamp(t["transacted_at"], dt.timezone.utc).date()
-                    BudgetLine.objects.create(user=request.user, kind="expense" if t["amount"] < 0 else "income",
-                                              category="Other", amount_cents=cents, on=day,
-                                              note=str(t.get("description", ""))[:120], source="bank", ext_id=t["id"])
+                    kind = "expense" if t["amount"] < 0 else "income"
+                    note = str(t.get("description", ""))[:120]
+                    BudgetLine.objects.create(user=request.user, kind=kind, category=file_under(rules, note, kind)[0],
+                                              amount_cents=cents, on=day, note=note, source="bank", ext_id=t["id"])
                     added += 1
         except Exception:
             return Response({"detail": "Couldn't read the bank through Stripe. Nothing was lost — try again.",
