@@ -239,6 +239,18 @@ def _media_part(f, mime, size, deadline=None):
             lambda: gemini_files.delete(up), None)
 
 
+# A dance is in the movement, and one picture a second (Gemini's default) misses most of it. So a visual coach's clip is
+# watched at more pictures a second, each at the low resolution, which costs about the same: 4 x 66 tokens against 258.
+VISUAL_FPS = 4
+NEEDS_VIDEO = ("The dance coach has to see you move, and that take is sound only. Record on camera or attach a video, with "
+               "your whole body in the frame. Nothing was charged.")
+
+
+def watched(part):
+    """The same media part, watched at VISUAL_FPS. A link keeps the window it already carries."""
+    return {**part, "video_metadata": {**(part.get("video_metadata") or {}), "fps": VISUAL_FPS}}
+
+
 # A reel or video the coach can read by its ADDRESS. Only YouTube (Shorts included):
 # Gemini watches a public YouTube video itself and nothing is downloaded here. The
 # other reel apps give out a page and a player, never the file, so the honest answer
@@ -636,6 +648,10 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
             status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    visual = bool(profile_for_app(app_key).get("visual"))
+    if visual and not link_part and not str(content_type or "").lower().startswith("video/"):
+        return None, ({"detail": NEEDS_VIDEO, "needs_video": True}, status.HTTP_400_BAD_REQUEST)
+
     difficulty = str(difficulty or "").lower()
     # Opt-in, and only where there are words. `rates_lyrics` is checked here as
     # well as in `prompt_for` because this value also decides what the whitelist
@@ -743,8 +759,9 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
     # inconsistent coach rather than a calibrated one. COACH_TEMPERATURE is
     # low enough that the same performance gets the same read run to run,
     # without going so low the prose turns robotic or repetitive.
-    body = {"contents": [{"parts": [{"text": prompt}, part]}],
-            "generationConfig": {"temperature": COACH_TEMPERATURE}}
+    body = {"contents": [{"parts": [{"text": prompt}, watched(part) if visual else part]}],
+            "generationConfig": {"temperature": COACH_TEMPERATURE,
+                                 **({"mediaResolution": "MEDIA_RESOLUTION_LOW"} if visual else {})}}
     try:
         # Don't START the expensive leg with nothing left. Without this, a run
         # that had already spent its whole budget uploading would go on to ask
@@ -863,6 +880,9 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         return None, ({"detail": "The coach's reply didn't come back readable. Try again."},
                       status.HTTP_502_BAD_GATEWAY)
 
+    if visual:
+        # The song on a dance video is somebody else's work, so it is never rated here, whatever came back.
+        parsed.update(song_score=None, song_why="", hook_score=None, hook_why="", mix_tips=[])
     perf = {k: _clamp((parsed.get("scores") or {}).get(k))
             for k in scores_for(app_key, lyrics=lyrics, mix=mix, extras=extras)}
     model_score = _clamp(parsed.get("score"))
@@ -1380,9 +1400,11 @@ class SingZCoachView(APIView):
             # The mix toggle, published the same way and for the same reason:
             # the screen must not keep its own copy of which dimensions exist.
             "rates_mix": rates_mix(self.app_key),
+            # Scored from video only, so the screen leads with the camera and says so before anything is recorded.
+            "visual": bool(profile.get("visual")), "needs_video": NEEDS_VIDEO if profile.get("visual") else "",
             # "Which part is yours?": the choices and the sentence, so the screen types neither.
             # Not on SongZ, which scores the whole song and then everybody on it (`lineup`).
-            "my_part": (None if profile.get("whole_song") else
+            "my_part": (None if profile.get("whole_song") or profile.get("visual") else
                         {"choices": list(PART_CHOICES), "note": PART_NOTE, "max_chars": PART_MAX_CHARS,
                          "max_parts": MY_PARTS_MAX}),
             "lineup": songparts.offer(self.app_key, membership_for(request.user).tier),
@@ -1968,7 +1990,8 @@ class SingZCoachView(APIView):
         if not can_view_post(post, request.user):
             return None, None, "", Response({"detail": "you can't view this post"},
                                             status=status.HTTP_403_FORBIDDEN)
-        upload, kind, why = post_take(post, media_slots(post))
+        upload, kind, why = post_take(
+            post, media_slots(post), prefer="video" if profile_for_app(self.app_key).get("visual") else "")
         if why:
             # Flagged, not just worded. This post can never be coached — there
             # is no take on it, or its media lives somewhere we can't fetch —

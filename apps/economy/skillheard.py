@@ -11,6 +11,8 @@ field in the same answer, so it is not a second AI call and costs nothing extra.
 Keys and labels mirror `src/personaSkills.js` in the frontend, so what is heard can be added to a profile as it stands.
 """
 
+from .instruments import DANCE_STYLES, profile_for_app
+
 HEARD = {
     "rapz": ("Rapping", "rap style", {
         "alternative_rap": "Alternative Rap 🎸", "boom_bap": "Boom Bap 🥁", "chopper": "Chopper 🚁", "cloud_rap": "Cloud Rap ☁️",
@@ -35,6 +37,7 @@ HEARD = {
         "beat_making": "Beat Making 🎚️", "sampling": "Sampling 🎵", "sound_design": "Sound Design 🎛️",
         "arrangement": "Arrangement 🎼", "synthesis": "Synthesis 🎹", "drum_programming": "Drum Programming 🥁"}),
 }
+HEARD["dancez"] = ("Dance Styles", "dance style", dict(DANCE_STYLES))
 SURE_ENOUGH = 2     # of 3
 
 
@@ -44,9 +47,10 @@ def ask(app_key):
     if not row:
         return ""
     group, what, skills = row
+    see = bool(profile_for_app(app_key).get("visual"))
     return (f"ONE MORE FIELD in the JSON you return, beside the ones listed at the end: \"skill_heard\": "
-            f"{{\"key\": \"<one key>\", \"confidence\": <1-3>, \"why\": \"<one short plain sentence: what you heard that says so>\"}}. "
-            f"It names the {what} you actually HEAR in this take, whatever they said they were going for. "
+            f"{{\"key\": \"<one key>\", \"confidence\": <1-3>, \"why\": \"<one short plain sentence: what you {'saw' if see else 'heard'} that says so>\"}}. "
+            f"It names the {what} you actually {'SEE' if see else 'HEAR'} in this take, whatever they said they were going for. "
             f"Use exactly one of these keys: {', '.join(skills)}. "
             f"If none fits or you cannot tell, use null. It never changes any score.")
 

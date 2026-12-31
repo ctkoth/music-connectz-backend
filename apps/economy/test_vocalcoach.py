@@ -1238,6 +1238,9 @@ class PerformanceCraftIsNotSongQualityTests(TestCase):
     def test_every_instrument_states_the_distinction(self):
         from apps.economy.instruments import INSTRUMENTS, DEFAULT
         for key, profile in {**INSTRUMENTS, "_default": DEFAULT}.items():
+            if profile.get("visual"):   # a dance is never given a song score, so it has nothing to tell apart
+                self.assertNotIn("Song 🎶", profile["caveat"], key)
+                continue
             self.assertIn("Song 🎶 scores the SONG", profile["caveat"], key)
 
     def test_it_names_both_things_can_be_true_at_once(self):

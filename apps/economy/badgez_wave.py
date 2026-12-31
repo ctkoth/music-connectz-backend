@@ -57,10 +57,12 @@ COACH_BADGES = {
     "trumpetz": ("brass_blastz", "Brass BlastZ", "🎺"),
     "producez": ("beat_makerz", "Beat MakerZ", "🎚️"),
     "songz": ("replay_valuez", "Replay ValueZ", "🧠"),
+    "dancez": ("fancy_feetz", "Fancy FeetZ", "💃"),
 }
 COACH_LABEL = {"singz": "SingZ", "rapz": "RapZ", "guitarz": "GuitarZ", "bassz": "BassZ",
                "keyz": "KeyZ", "drumz": "DrumZ", "violinz": "ViolinZ",
-               "flutez": "FluteZ", "saxz": "SaxZ", "clarinetz": "ClarinetZ", "trumpetz": "TrumpetZ", "producez": "ProduceZ", "songz": "SongZ"}
+               "flutez": "FluteZ", "saxz": "SaxZ", "clarinetz": "ClarinetZ", "trumpetz": "TrumpetZ", "producez": "ProduceZ", "songz": "SongZ",
+               "dancez": "DanceZ"}
 
 
 def _cached(user, attr, compute):

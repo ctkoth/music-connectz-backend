@@ -328,6 +328,9 @@ _WINDS_WRITING = {
 }
 for _k in ("flutez", "saxz", "clarinetz", "trumpetz"):
     WRITING_BY_APP[_k] = _WINDS_WRITING
+# Inspiration compares two RECORDINGS (EQ, mix, writing). None of that is a dance, so DanceZ does not offer it.
+WRITING_BY_APP["dancez"] = {}
+NO_DANCE = "Inspiration compares two recordings, so it isn't on the dance coach. Nothing was charged."
 assert all(k in WRITING_BY_APP for k in __import__("apps.economy.instruments", fromlist=["INSTRUMENTS"]).INSTRUMENTS), \
     "a coach has no writing factors — add it to WRITING_BY_APP"
 
@@ -1010,7 +1013,7 @@ class MatchReferenceView(APIView):
         cost = ai_cost("standard")
         _, _, daily_left = daily_prompt_state(request.user)
         return Response({
-            "app_key": self.app_key, "label": profile["label"], "feature": LABEL,
+            "app_key": self.app_key, "label": profile["label"], "feature": LABEL, "available": not profile.get("visual"),
             "cost_cents": cost, "free_today": daily_left > 0,
             "charged_on_failure": False, "saved": False,
             "scores": scores_for(self.app_key),
@@ -1030,6 +1033,8 @@ class MatchReferenceView(APIView):
         })
 
     def post(self, request):
+        if profile_for_app(self.app_key).get("visual"):
+            return Response({"detail": NO_DANCE}, status=status.HTTP_400_BAD_REQUEST)
         limited = vc.coach_rate_limit_check(request.user)
         if limited:
             return limited

@@ -51,6 +51,12 @@ DESCRIBE = {
     "identity": "What makes it recognisably yours: a voice, a sound or a point of view.",
     "clip": "The best 10-20 seconds on their own: would they land on somebody who has never heard the song?",
     "finish": "Whether the recording would sit beside released songs in its own lane. Judged on what is heard, never the gear.",
+    # the dancer: seen, never heard, and never about the body
+    "on_beat": "Whether the steps and hits land with the music. Blank when no music can be heard.",
+    "moves": "Whether each move is finished, with clear shapes and tidy feet.",
+    "control": "Balance, clean stops, isolations and landings.",
+    "musicality": "Whether the dancing answers the music: its accents, its build and its quiet moments.",
+    "presence": "Focus, attack and commitment: whether the dancing holds you.",
     # every coach
     "style_match": "How close the take sounds to the style you are aiming at.",
     # lyrics, where the coach reads the words

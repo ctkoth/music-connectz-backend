@@ -544,14 +544,14 @@ def upload_behind(url, users):
             .order_by("-id").first())
 
 
-def post_take(post, media):
+def post_take(post, media, prefer=""):
     """(upload, kind, reason) — the file the coach should listen to.
 
     Exactly one of `upload` and `reason` is set. `reason` is written to be read
     by a member: "there's no recording on this post" is an answer, "not found"
-    is a shrug.
+    is a shrug. `prefer` is the slot a coach needs first: the dance coach reads the video.
     """
-    kind = _take_kind(media)
+    kind = prefer if prefer and media.get(prefer) else _take_kind(media)
     if not kind:
         return None, "", ("There's no recording on this post — the coach scores "
                           "audio or video, so attach a take and try again.")

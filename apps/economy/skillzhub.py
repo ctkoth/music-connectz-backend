@@ -62,6 +62,7 @@ COACHES = [
     ("drumz", "🥁", "drumz.png"),
     ("producez", "🎚️", "producez.png"),
     ("songz", "🧠", "songz.png"),
+    ("dancez", "💃", "dancez.png"),
 ]
 
 # Named on the SkillZ artwork, built nowhere. Names only — see the module docstring.

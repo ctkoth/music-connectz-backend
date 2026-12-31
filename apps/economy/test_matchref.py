@@ -773,7 +773,9 @@ class WritingFactorsForEveryCoachTests(TestCase):
 
     def test_every_coach_has_a_writing_table_in_its_own_terms(self):
         from apps.economy.instruments import INSTRUMENTS
-        for key in INSTRUMENTS:
+        for key, p in INSTRUMENTS.items():
+            if p.get("visual"):         # Inspiration compares recordings, so the dance coach refuses it (test_dancez)
+                continue
             self.assertTrue(matchref.WRITING_BY_APP.get(key), key)
             self.assertIn('"writing_scores"', matchref._prompt(key, "rock"))
         self.assertIn("sound", matchref.WRITING_BY_APP["drumz"])          # a drummer is not asked about chords

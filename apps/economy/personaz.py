@@ -446,7 +446,9 @@ _ROLES = {
 # Role → the AI coach for that instrument, so a rapper is pointed at RapZ. One list; Lilith reads it.
 ROLE_COACH = {"Rapper": "rapz", "Singer": "singz", "Guitarist": "guitarz", "Ukulele player": "guitarz",
               "Bassist": "bassz", "Pianist": "keyz", "Keyboardist": "keyz", "Drummer": "drumz",
-              "Percussionist": "drumz", "Violinist": "violinz", "Beat Maker": "producez"}
+              "Percussionist": "drumz", "Violinist": "violinz", "Beat Maker": "producez",
+              **{r: "dancez" for r in ("Hip-Hop Dancer", "Ballet Dancer", "Contemporary Dancer", "Jazz Dancer", "Latin Dancer",
+                                       "Popper", "Locker", "Tap Dancer", "Freestyle Dancer", "Choreographer")}}
 
 
 def _skill_token(name):

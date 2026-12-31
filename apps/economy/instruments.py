@@ -66,6 +66,17 @@ _SONG = {"opening": "Opening ⏩", "replay": "Replay 🔁", "identity": "Identit
 _WINDS = {"intonation": "Intonation 🎯", "tone": "Tone 🌈", "breath": "Breath 🫁",
           "articulation": "Articulation 🗣️", "timing": "Timing ⏱️"}
 
+# DanceZ: the only coach that has to SEE the take. Each of these is something one video shows and a dancer can change
+# with practice, and none is about the body doing it.
+_DANCE = {"on_beat": "On Beat 🥁", "moves": "Clean Moves 🎯", "control": "Control ⚖️",
+          "musicality": "Musicality 🎶", "presence": "Presence ✨"}
+# Keys are `personaSkills.dancer` in the frontend, so the style picked, the style seen and the SkillZ are one list.
+DANCE_STYLES = [
+    ("hip_hop", "Hip Hop 🎤"), ("ballet", "Ballet 🩰"), ("contemporary", "Contemporary 🎭"), ("jazz", "Jazz 🎷"),
+    ("latin", "Latin 💃"), ("street_jazz", "Street Jazz 🔥"), ("popping", "Popping 🎪"), ("locking", "Locking 🔐"),
+    ("freestyle", "Freestyle 🕺"), ("tap", "Tap 🎩"),
+]
+
 # What a single take genuinely cannot show, said out loud rather than scored.
 #
 # It used to end there, which made it an honest refusal with nothing behind it:
@@ -169,6 +180,18 @@ INSTRUMENTS = {
         "scores": _SONG, "range_label": None, "ranges": [], "style_label": None, "styles": [],
         "caveat": _SONG_CAVEAT,
     },
+    # DanceZ: scored from VIDEO. `visual: True` is read by score_take (a sound-only take is refused before anything is
+    # spent, and the clip is watched at more frames a second), by prompt_for, by rates_mix and extras (nothing is played
+    # or recorded here to mix), and by songparts (nobody can be seen in a song's file).
+    "dancez": {
+        "label": "DanceZ", "performer": "dancer", "coach": "dance coach",
+        "visual": True, "family": "dance",
+        "scores": _DANCE, "range_label": None, "ranges": [],
+        "style_label": "Dance style", "styles": DANCE_STYLES,
+        "caveat": ("On beat, clean moves, control, musicality and presence are what one video can show. It scores the dancing, "
+                   "never your body, your looks or what you wear. If the music can't be heard, on beat and musicality are left "
+                   "blank instead of guessed. " + _HISTORY_CAVEAT),
+    },
     **{key: {
         "label": label, "performer": performer, "coach": f"{noun} coach",
         "scores": _WINDS, "range_label": None, "ranges": [], "style_label": None, "styles": [],
@@ -271,12 +294,14 @@ def clean_extras(extras, app_key):
     if not extras:
         return ()
     want = set(extras)
-    offered = WIT_SCORE if rates_wit(app_key) else {k: WIT_SCORE[k] for k in ANYWHERE_EXTRAS}
+    offered = extras_offered(app_key)
     return tuple(k for k in offered if k in want)
 
 
 def extras_offered(app_key):
     """{key: label} the member can opt into on this coach — the screen reads this, never a list."""
+    if profile_for_app(app_key).get("visual"):
+        return {}                       # both are about a sound, and the dancer did not make the sound
     return dict(WIT_SCORE) if rates_wit(app_key) else {k: WIT_SCORE[k] for k in ANYWHERE_EXTRAS}
 
 
@@ -347,7 +372,7 @@ def rates_mix(app_key):
     same shape for both toggles.
     """
     p = profile_for_app(app_key)
-    return not (p.get("production") or p.get("whole_song"))
+    return not (p.get("production") or p.get("whole_song") or p.get("visual"))
 
 
 def profile_for_app(app_key):
@@ -393,7 +418,7 @@ def prompt_for(app_key, genre, target, difficulty, style=None, lyrics=False, mix
     style_ask = (f"""
 - "style_fit": how this take sits against {p['style_label'].lower()} \
 "{style}" specifically — what that style demands, and whether this take does it. \
-Judge it against THAT style, not against rap in general."""
+Judge it against THAT style, not against {p.get("family", "rap")} in general."""
                  if p.get("style_label") and style else f"""
 - "style_fit": how this take sits against {genre} specifically — what that \
 genre asks for, and whether this take delivers it.""")
@@ -560,9 +585,11 @@ Cents_off: negative = flat, positive = sharp. If pitch is 70+, return []."""
 
     produces = bool(p.get("production"))
     whole_song = bool(p.get("whole_song"))
+    visual = bool(p.get("visual"))
     what_heard = ("one finished song from a member who wants to know how ready it is to reach listeners"
                   if whole_song else "one finished beat or instrumental from a member training in " + p["label"]
-                  if produces else f"one recorded take from a member training in {p['label']}")
+                  if produces else "one dance video from a member training in " + p["label"]
+                  if visual else f"one recorded take from a member training in {p['label']}")
     perf_rule = (
         """Score the SONG AS A RELEASE: how ready it is to win over the listeners it is made \
 for. Wherever this prompt says take or performance, read it as this song. Listen like \
@@ -591,6 +618,33 @@ and why.
 Name the strengths as reasons a listener stays. Make each fix one change to THIS song \
 that could be made before release: a cut, a move, a rewrite, a re-record or a mix move."""
         if whole_song else
+        """Score the DANCING, from what you SEE. Wherever this prompt says take, performance, playing \
+or hear, read it as the dancing in this video.
+- "on_beat": do the hits, steps and weight changes land with the music? If no music or count can \
+be heard, null: never guess the beat from the moves.
+- "moves": is each move finished, with clear shapes and lines and tidy feet, or cut short and blurred?
+- "control": balance, stops that really stop, isolations, and landings.
+- "musicality": does the dancing answer what the music does - accents, build, silence - or run the \
+same way over all of it? Null when no music can be heard.
+- "presence": focus, attack and commitment, and whether it holds you.
+
+JUDGE THE DANCING, NEVER THE BODY. Say nothing about their body, weight, shape, age, face, looks, \
+clothes or sex appeal, and never let any of it move a number. Somebody dancing seated, with a \
+mobility aid or with a different range of movement is scored on what they do with the movement they \
+have. The person may be a minor: keep every word about the craft. The room, the lighting and the \
+camera are not the dancing either; if the framing hides the feet or the arms, say so and score what \
+you could not see null.
+
+If more than one person dances, score the dancing as a group and say that you did. If nobody dances - \
+only a voice, a picture, somebody talking - it is "unscorable".
+
+THE MUSIC IS NOT THEIRS. Set "song_score", "song_why", "hook_score" and "hook_why" to null and send \
+"mix_tips" empty. FEELZ is the feeling the dancing carries, not the song's.
+
+You watch a few pictures a second, so a very fast move can fall between them: if you are not sure what \
+the feet or hands did, leave it out. Every drill must be safe to do alone at home: no lifts, flips or \
+drops, nothing on a cold body, and never push through pain."""
+        if visual else
         """Score the PRODUCTION as a record. For a producer the recording IS the work: \
 the groove, the sound choices, the arrangement, the harmony and the mix are all theirs, \
 so judge them. What may NOT pull a score down is the member's gear, the format of the \
@@ -802,8 +856,12 @@ def reference_prompt_for(app_key, genre, style=None):
     shape = ", ".join(f'"{k}": <1-10>' for k in keys)
     style_line = (f"\n- {p['style_label']}: {style}"
                   if p.get("style_label") and style else "")
+    seen = ("""
+This is a DANCE VIDEO. Read "hear" and "listen" as see and watch, and describe the dancing: never the dancer's body, \
+looks, age or clothes. Set "song_score" and "song_why" to null; if no music can be heard, "on_beat" and "musicality" are null.
+""" if p.get("visual") else "")
     return f"""You are the Music ConnectZ {p['coach']}, doing a REFERENCE LISTEN.
-
+{seen}
 This is ANOTHER ARTIST'S RECORDING that a member chose to listen through, in \
 {p['label']} terms. It is NOT the listener's own performance. Nobody is being \
 graded and nothing here is a score of the member. Do not address the \

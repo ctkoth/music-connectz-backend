@@ -30,6 +30,7 @@ What it deliberately does not do:
   it). It cuts both ways and the opt-in says so before it is pressed. Listeners are the
   majority once four of them have rated.
 """
+import re
 from collections import defaultdict
 
 from .models import ItemRating, SkillRating
@@ -63,7 +64,13 @@ COACH_SKILLS = {
     "flutez": ("flute",),
     "clarinetz": ("clarinet",),
     "producez": ("produc", "beat"),
+    "dancez": ("choreo", "ballet", "backup dancer", "backup_dancer", "video dance", "video_dance"),
 }
+
+# Dance styles that share a word with music (jazz, latin, tap) or sit inside another skill (locking in "scene blocking"),
+# so they count only as the whole name. "Freestyle" is a rapper's skill too and says nothing on its own.
+DANCE_SKILLS = {"hip_hop", "contemporary", "jazz", "latin", "street_jazz", "popping", "locking", "tap", "dance", "any_dance",
+                "any_dance_style"}
 
 # A DeeJay's beatmatching and beat juggling are not beat making, and no coach scores them.
 DJ_SKILLS = ("beatmatch", "beat juggl", "beat_juggl")
@@ -148,6 +155,9 @@ def coach_skill_key(skill):
     s = (skill or "").lower()
     if s.startswith(DJ_SKILLS):
         return None
+    if re.sub(r"[^a-z]+", "_", s).strip("_") in DANCE_SKILLS:
+        return "dancez"
+    s = s.replace("graph", "")          # choreography, typography and photography are not rapping
     for app_key, needles in COACH_SKILLS.items():
         if any(n in s for n in needles):
             return app_key

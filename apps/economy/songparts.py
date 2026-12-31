@@ -26,8 +26,8 @@ from .instruments import INSTRUMENTS, profile_for_app
 from .scorecard import build as build_card, tier_of
 from .scorehelp import DESCRIBE
 
-# Every coach but the one that hears the whole song.
-PART_APPS = [k for k, p in INSTRUMENTS.items() if not p.get("whole_song")]
+# Every coach but the one that hears the whole song, and the one that has to see a dancer.
+PART_APPS = [k for k, p in INSTRUMENTS.items() if not p.get("whole_song") and not p.get("visual")]
 MAX_PARTS = 12          # a live band with singers is past eight
 MAX_ARTISTS = 12
 # Played by a person but with no coach of its own here: scored on the dimensions any instrument shares, under its own name.
