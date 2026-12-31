@@ -268,6 +268,14 @@ def clean_persona(raw):
     key = str(raw.get("key") or raw.get("name") or "")[:60]
     out = {"key": key, "name": str(raw.get("name") or key)[:60], "skills": skills}
 
+    # Since when they have been this persona, said by the member. Beside the skills' own dates, never instead of them: a skill
+    # keeps the date it was given. "year" follows the rule stints have, so only a 1 January can carry it.
+    since = str(raw.get("start") or "")[:10]
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", since):
+        out["start"] = since
+        if str(raw.get("precision") or "") == "year" and since.endswith("-01-01"):
+            out["precision"] = "year"
+
     # Genres for the persona as a whole, beside the per-skill ones.
     genres = _persona_genres(raw.get("genres"), lifter)
     if genres:

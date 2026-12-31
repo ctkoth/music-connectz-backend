@@ -4,9 +4,10 @@ A persona has skills, and a skill is a start date, the work that shows it, how t
 a price. Posts said which skills they used; a coached take and a workout said nothing, so a lifter with
 two hundred logged sessions had an empty "Bodybuilding".
 
-Three rules:
+The rules:
 
 * Only a skill the member has declared (`postz.undeclared_refusal`), the same rule posts follow.
+* A read by the writing coach (SentenceZ) is credited like a take, to the skills the member says the words show.
 * It is credit, never a score. A workout adds to a count and touches no rating; a take shows the number
   its coach already gave.
 * A profile says HOW MANY workouts, never the lifts, weights, dates or notes in them. Coach takes follow
@@ -17,10 +18,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import BodieZSession, Post, TakeScore, profile_for
+from .models import BodieZSession, Post, TakeScore, WriteScore, profile_for
 from .postz import declared_skill_names, undeclared_refusal
 
 SKILLS_MAX = 10
+WRITING = ("sentencez", "SentenceZ")      # the writing coach: its reads are WriteScores, not takes
 
 
 def clean_skills(user, raw, keep=()):
@@ -79,9 +81,15 @@ def practice_behind(user, names, viewer):
             for s in set(used or []) & set(names):
                 top, n = best.get((s, app), (0, 0))
                 best[(s, app)] = (max(top, overall), n + 1)
+        for overall, used in (WriteScore.objects.filter(user=user, overall__isnull=False).exclude(skills_used=[])
+                              .values_list("overall", "skills_used")):
+            for s in set(used or []) & set(names):
+                top, n = best.get((s, WRITING[0]), (0, 0))
+                best[(s, WRITING[0])] = (max(top, overall), n + 1)
         for (s, app), (top, n) in sorted(best.items(), key=lambda kv: -kv[1][0]):
-            if app in INSTRUMENTS:
-                takes.setdefault(s, []).append({"app": app, "label": INSTRUMENTS[app]["label"], "best": top, "count": n})
+            label = WRITING[1] if app == WRITING[0] else INSTRUMENTS.get(app, {}).get("label")
+            if label:
+                takes.setdefault(s, []).append({"app": app, "label": label, "best": top, "count": n})
     return takes, sessions
 
 
@@ -100,3 +108,20 @@ class TakeSkillsView(APIView):
         take.skills_used = skills
         take.save(update_fields=["skills_used"])
         return Response({"id": take.pk, "skills_used": skills})
+
+
+class WriteSkillsView(APIView):
+    """POST /api/economy/writecoach/<id>/skills/ {"skills_used": [...]} — which of your skills a piece of writing shows. Free."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        row = WriteScore.objects.filter(pk=pk, user=request.user).first()
+        if not row:
+            return Response({"detail": "That read isn't here."}, status=status.HTTP_404_NOT_FOUND)
+        skills, refused = clean_skills(request.user, request.data.get("skills_used"), keep=row.skills_used)
+        if refused:
+            return Response(refused[0], status=refused[1])
+        row.skills_used = skills
+        row.save(update_fields=["skills_used"])
+        return Response({"id": row.pk, "skills_used": skills})

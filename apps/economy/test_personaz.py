@@ -62,6 +62,18 @@ class TheShapeItselfTests(TestCase):
     def test_a_name_that_only_starts_with_a_brace_is_left_alone(self):
         self.assertEqual(clean_persona({"key": "k", "name": "{brace"})["name"], "{brace")
 
+    def test_a_persona_keeps_its_own_start(self):
+        out = clean_persona({"key": "ghostwriter", "name": "Ghost Writer", "start": "2006-01-01", "precision": "year", "skills": []})
+        self.assertEqual((out["start"], out["precision"]), ("2006-01-01", "year"))
+        self.assertNotIn("precision", clean_persona({"key": "k", "start": "2006-03-04", "precision": "year"}))
+        self.assertNotIn("start", clean_persona({"key": "k", "start": "a while ago"}))
+
+    def test_a_personas_start_counts_as_experience_when_no_skill_is_dated(self):
+        import datetime
+        p = profile_for(User.objects.create_user("since", "since@example.com", PW))
+        p.personas = [{"key": "ghostwriter", "name": "G", "start": f"{datetime.date.today().year - 20}-01-01", "skills": [{"name": "bars"}]}]
+        self.assertEqual(profile_max_experience(p), 20)
+
     def test_the_skills_come_back_with_it(self):
         # The part that actually costs somebody money: skill rates feed post
         # pricing, and stints feed the experience metric.

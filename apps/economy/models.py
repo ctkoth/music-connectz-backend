@@ -9812,6 +9812,7 @@ class WriteScore(models.Model):
     overall = models.FloatField(null=True, blank=True)
     scores = models.JSONField(default=dict, blank=True)
     read = models.JSONField(default=dict, blank=True)
+    skills_used = models.JSONField(default=list, blank=True)    # the declared skills this read is credited to (skillcredit.py)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

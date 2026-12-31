@@ -609,7 +609,7 @@ def profile_skill_rate(p, pick=min):
 
 def profile_max_experience(p):
     """A member's greatest skill experience in years — max over every skill's
-    summed stints. None when nothing is dated."""
+    summed stints and every persona's own "since". None when nothing is dated."""
     best = None
     # A persona is either {"key", "name", "skills": [...]} or, from before the
     # skill picker existed, a bare key string; `personas_of` turns both — and
@@ -617,8 +617,9 @@ def profile_max_experience(p):
     # one shape. Skipping the non-dicts here instead is what threw this
     # member's dated skills away, silently, on the metric that measures them.
     for persona in personas_of(p):
-        for skill in (persona.get("skills") or []):
-            yrs = _skill_years(skill)
+        # A persona's own `start` reads as one open stint, by the same sum.
+        for dated in [{"start": persona.get("start")}, *(persona.get("skills") or [])]:
+            yrs = _skill_years(dated)
             if yrs is not None and (best is None or yrs > best):
                 best = yrs
     return best

@@ -26,6 +26,7 @@ from .ghostboard import GENRES
 from .catalog import ai_cost
 from .gemini import _bill, _key, generate_content
 from .instruments import LYRIC_SCORE
+from .skillcredit import SKILLS_MAX, clean_skills
 from .models import WriteScore, can_afford_ai, daily_prompt_covers, daily_prompt_state
 
 logger = logging.getLogger(__name__)
@@ -103,12 +104,16 @@ def corrections(rows, text):
     return out
 
 
-def saved_read(user, text, lens, genre=""):
+def saved_read(user, text, lens, genre="", skills=()):
     """An earlier read of exactly these words through the same ears, so asking again spends nothing."""
     for row in WriteScore.objects.filter(user=user, text=text)[:10]:
         read = row.read or {}
         if read.get("v") == READ_VERSION and read.get("lens") == lens and read.get("genre", "") == genre:
-            return {**read, "score": round(row.overall), "score_exact": row.overall, "id": row.id,
+            more = [s for s in skills if s not in row.skills_used]
+            if more:                        # the same words, now shown for another skill: credited, never read again
+                row.skills_used = [*row.skills_used, *more][:SKILLS_MAX]
+                row.save(update_fields=["skills_used"])
+            return {**read, "score": round(row.overall), "score_exact": row.overall, "id": row.id, "skills_used": row.skills_used,
                     "charged_cents": 0, "cached": True, "fix_below": FIX_BELOW}
     return None
 
@@ -170,7 +175,7 @@ class WriteScoreView(APIView):
         read = row.read or {}
         return Response({"id": row.id, "title": row.title, "text": row.text, "score_exact": row.overall, "scores": row.scores,
                          "verdict": read.get("verdict", ""), "strengths": read.get("strengths") or [],
-                         "dimensions": read.get("dimensions") or [], "created_at": row.created_at.isoformat()})
+                         "dimensions": read.get("dimensions") or [], "skills_used": row.skills_used, "created_at": row.created_at.isoformat()})
 
 
 class WriteCoachView(APIView):
@@ -197,7 +202,11 @@ class WriteCoachView(APIView):
         lens = lens if lens in LENSES else ""
         genre = str(request.data.get("genre") or "")
         genre = genre if genre in GENRES else ""
-        again = saved_read(request.user, text, lens, genre)
+        # Refused before anything is spent: only a skill on their profile can be credited.
+        skills, refused = clean_skills(request.user, request.data.get("skills_used") or [])
+        if refused:
+            return Response(refused[0], status=refused[1])
+        again = saved_read(request.user, text, lens, genre, skills)
         if again:
             return Response(again)
         key = _key()
@@ -230,7 +239,7 @@ class WriteCoachView(APIView):
                             status=status.HTTP_402_PAYMENT_REQUIRED)
         row = WriteScore.objects.create(
             user=request.user, title=str(request.data.get("title") or "")[:120], text=text,
-            overall=out["score_exact"], scores={d["key"]: d["score"] for d in out["dimensions"]},
+            overall=out["score_exact"], skills_used=skills, scores={d["key"]: d["score"] for d in out["dimensions"]},
             read={**{k: out[k] for k in ("verdict", "strengths", "dimensions", "devices", "suggestions", "combos", "potential", "corrections", "spelling_note")},
                   "lens": lens, "genre": genre, "v": READ_VERSION})
         try:
@@ -239,5 +248,5 @@ class WriteCoachView(APIView):
             prof.save(update_fields=["xp"])
         except Exception:                                  # pragma: no cover
             logger.exception("WriteCoach XP failed")
-        return Response({**out, "lens": lens, "genre": genre, "id": row.id, "charged_cents": charged, "fix_below": FIX_BELOW},
+        return Response({**out, "lens": lens, "genre": genre, "id": row.id, "skills_used": skills, "charged_cents": charged, "fix_below": FIX_BELOW},
                         status=status.HTTP_201_CREATED)

@@ -135,3 +135,30 @@ class WriteCoachTests(TestCase):
         self.assertEqual(self.c.get("/api/economy/ghostboard/?device=pun").data["mine"]["score"], 7)
         short = row(self.u, 8, "too short", ranked=False)
         self.assertEqual(self.c.post(f"/api/economy/writecoach/{short.id}/rank/", {"on": True}, format="json").status_code, 400)
+
+    @patch("apps.economy.writecoach._key", return_value="k")
+    @patch("apps.economy.gemini.requests.post", return_value=reply())
+    def test_a_read_is_credited_to_the_writing_skill_it_was_made_for(self, post, _k):
+        from apps.economy.models import profile_for
+        p = profile_for(self.u)
+        p.personas = [{"key": "ghostwriter", "name": "Ghost Writer", "skills": [{"name": "bars"}, {"name": "hooks"}]}]
+        p.save()
+        url, body = "/api/economy/writecoach/", {"text": "my bars\nmore bars"}
+        # A skill not on the profile is refused before the coach is asked, so nothing is spent.
+        self.assertGreaterEqual(self.c.post(url, {**body, "skills_used": ["mixing"]}, format="json").status_code, 400)
+        self.assertEqual(post.call_count, 0)
+        r = self.c.post(url, {**body, "skills_used": ["bars"]}, format="json")
+        self.assertEqual((r.status_code, r.data["skills_used"]), (201, ["bars"]))
+        # The same words for another skill: added, not read again.
+        r2 = self.c.post(url, {**body, "skills_used": ["hooks"]}, format="json")
+        self.assertEqual((r2.data["cached"], r2.data["skills_used"], post.call_count), (True, ["bars", "hooks"], 1))
+        self.assertEqual(self.c.post(f"{url}{r.data['id']}/skills/", {"skills_used": ["bars"]}, format="json").data["skills_used"], ["bars"])
+        mine = {s["skill"]: s for x in self.c.get("/api/economy/ratez/skills/").data["personas"] for s in x["skills"]}
+        self.assertEqual(mine["bars"]["takes"], [{"app": "sentencez", "label": "SentenceZ", "best": r.data["score_exact"], "count": 1}])
+        self.assertIsNone(mine["bars"]["rating"])              # credit beside the members' rating, never counted as one
+        self.assertEqual(mine["hooks"]["takes"], [])
+
+    def test_somebody_elses_read_cannot_be_credited(self):
+        other = User.objects.create_user("x2", "x2@e.com", "pw12345678")
+        row = WriteScore.objects.create(user=other, text="t", overall=5)
+        self.assertEqual(self.c.post(f"/api/economy/writecoach/{row.id}/skills/", {"skills_used": []}, format="json").status_code, 404)

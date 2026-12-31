@@ -43,6 +43,7 @@ from .publicz import PublicBrowseView, PublicPostView, PublicProfileView
 from .gallery import GalleryView
 from .genredetect import GenreDetectView
 from .aienergy import AiEnergyView
+from .skillcredit import WriteSkillsView
 from .writecoach import WriteCoachView, WriteScoreView
 from .ghostboard import GhostBoardView, GhostRankView
 from .characterz import CharacterDetailView, CharactersView
@@ -728,6 +729,7 @@ urlpatterns = [
     path("ai/energy/", AiEnergyView.as_view(), name="economy-ai-energy"),
     path("ghostboard/", GhostBoardView.as_view(), name="economy-ghostboard"),
     path("writecoach/<int:pk>/rank/", GhostRankView.as_view(), name="economy-writecoach-rank"),
+    path("writecoach/<int:pk>/skills/", WriteSkillsView.as_view(), name="economy-writecoach-skills"),
     path("writecoach/<int:pk>/", WriteScoreView.as_view(), name="economy-writecoach-read"),
     path("writecoach/", WriteCoachView.as_view(), name="economy-writecoach"),
     path("characterz/", CharactersView.as_view(), name="economy-characterz"),
