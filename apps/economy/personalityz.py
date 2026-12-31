@@ -215,7 +215,8 @@ CHOICES = (
 )
 _MAX = max(abs(v) for v, _ in CHOICES)
 
-# The first four per axis (the basic test) are written for music and collaboration. The other eight (advanced) are
+# The first four per axis (the basic test) are plain everyday language: a lifter, a manager, a fan and a rapper must all
+# understand them without knowing music (Corey, Dec 31 2026; `test_personalityz` refuses trade words here). The other eight (advanced) are
 # INSPIRED BY the IPIP Big Five markers (public domain, validated): Extraversion for I/E, Openness for N/S,
 # Agreeableness for T/F, Conscientiousness for J/P. The mapping is approximate, the wording is ours, and it is
 # deliberately NOT the IPIP's reverse-keyed phrasing ("I shirk my duties"), which makes one side sound worse. A
@@ -226,10 +227,10 @@ _MAX = max(abs(v) for v, _ in CHOICES)
 # `test_personalityz` asserts it rather than trusting the eye.
 BANK = {
  "ie": [
-  ("A long session with a room full of people leaves me charged up", "E"),
-  ("I do my best writing alone, with the door shut", "I"),
-  ("I'd rather play the room than play to a camera by myself", "E"),
-  ("After a show I want quiet, not the afterparty", "I"),
+  ("A long day around a lot of people leaves me charged up", "E"),
+  ("I do my best work alone, with the door shut", "I"),
+  ("I'd rather do something with a group than do it by myself", "E"),
+  ("After a big event I want quiet, not another party", "I"),
   ('I feel at ease starting a conversation with someone new', 'E'),
   ('I would rather stay in the background than be the centre of attention', 'I'),
   ('I am comfortable being the one everybody is looking at', 'E'),
@@ -240,10 +241,10 @@ BANK = {
   ('I prefer a few close people to a wide circle', 'I'),
  ],
  "ns": [
-  ("I hear where a track could go before I hear what it is", "N"),
-  ("I notice the hi-hat is 3ms late before I notice the mood", "S"),
-  ("I'd rather sketch ten ideas than finish one properly", "N"),
-  ("Give me the reference track and I'll match it exactly", "S"),
+  ("I think about what something could become before I look at what it is", "N"),
+  ("I notice the small details before I notice the big picture", "S"),
+  ("I'd rather come up with ten new ideas than perfect one", "N"),
+  ("Show me exactly how it's done and I'll do it that way", "S"),
   ('I have a vivid imagination', 'N'),
   ('I prefer ideas I can test over ideas I can only picture', 'S'),
   ('I enjoy thinking about abstract ideas', 'N'),
@@ -254,10 +255,10 @@ BANK = {
   ('I stick with methods that have been proven to work', 'S'),
  ],
  "tf": [
-  ("Tell me the mix is wrong and why; don't soften it", "T"),
-  ("How feedback is delivered matters as much as what it says", "F"),
-  ("I pick collaborators on skill, not on whether we click", "T"),
-  ("I won't work with someone talented if the vibe is off", "F"),
+  ("If I got something wrong, tell me straight and tell me why", "T"),
+  ("How you tell me something matters as much as what you say", "F"),
+  ("I pick teammates for how good they are, not for whether we click", "T"),
+  ("I won't team up with someone talented if it doesn't feel right between us", "F"),
   ('When a decision affects people, I weigh how they will feel first', 'F'),
   ('When a decision affects people, I weigh the facts first', 'T'),
   ("I notice other people's moods quickly and take them on", 'F'),
@@ -268,16 +269,16 @@ BANK = {
   ('I judge an idea on its merits whoever it comes from', 'T'),
  ],
  "jp": [
-  ("I set a release date and I hit it", "J"),
-  ("A release is done when it's done", "P"),
-  ("I finish one track before starting the next", "J"),
-  ("I have thirty unfinished ideas open right now", "P"),
+  ("I set a date to be done and I hit it", "J"),
+  ("It's done when it's done, not when the calendar says", "P"),
+  ("I finish one thing before starting the next", "J"),
+  ("I like having a lot of things going at once", "P"),
   ('I like to have a plan for the day and follow it', 'J'),
   ('I like to leave the day open and decide as I go', 'P'),
   ('I get tasks done as soon as they come up', 'J'),
   ('I work best in bursts when the mood takes me', 'P'),
   ('I like my space and my files kept in order', 'J'),
-  ("I am comfortable with a bit of mess while I'm making something", 'P'),
+  ("I am comfortable with a bit of mess while I'm in the middle of something", 'P'),
   ("I stick to a schedule once I've set one", 'J'),
   ('I change my plans freely when something better turns up', 'P'),
  ],
@@ -290,8 +291,8 @@ BANK = {
 DEPTHS = {"basic": 4, "advanced": 12}
 
 
-# The first FOUR statements per axis (the basic test) are written for music. A member who declared another persona gets the same four
-# per axis in the language of THEIR work: same ids, same side at each position, so the balance, the scoring and the advanced
+# The first FOUR statements per axis (the basic test) are plain language for everybody. A member whose persona has a wording of its
+# own gets the same four per axis in the language of THEIR work: same ids, same side at each position, so the balance, the scoring and the advanced
 # statements are untouched and a code means the same thing whichever wording was asked. Only the wording changes (`test_personalityz`
 # checks every family has all sixteen, with the sides in the base order).
 _BASE_SIDES = {"ie": "EIEI", "ns": "NSNS", "tf": "TFTF", "jp": "JPJP"}
@@ -341,7 +342,7 @@ _FAMILIES = (
 
 
 def family_for(persona):
-    """Which wording a declared persona gets, or "" for the music wording every other persona (and nobody) gets."""
+    """Which wording a declared persona gets, or "" for the plain wording every other persona (and nobody) gets."""
     p = str(persona or "").lower()
     for fam, words in _FAMILIES:
         if any(w in p for w in words):

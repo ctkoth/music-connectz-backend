@@ -391,10 +391,19 @@ class PersonaWordingTests(TestCase):
             self.assertEqual({q["id"]: q["side"] for q in worded}, base, fam)
             self.assertNotEqual([q["text"] for q in worded], [q["text"] for q in pz.questions("advanced")], fam)
 
-    def test_a_persona_with_no_family_gets_the_music_wording_and_the_view_says_what_it_used(self):
+    def test_a_persona_with_no_family_gets_the_plain_wording_and_the_view_says_what_it_used(self):
         from . import personalityz as pz
         self.assertEqual(pz.family_for("Independent Artist"), "")
         self.assertEqual(pz.family_for("Video Editor"), "video")
         r = self.client.get("/api/economy/personalityz/test/", {"persona": "Graphic Designer"})
         self.assertEqual(r.data["worded_for"], "designer")
         self.assertEqual(self.client.get("/api/economy/personalityz/test/").data["worded_for"], None)
+
+    def test_the_wording_everybody_gets_needs_no_trade_to_understand(self):
+        import re
+        from . import personalityz as pz
+        trade = re.compile(r"\b(track|mix|session|(?:a|the) show|release|record|hi-hat|song|beat|stage|studio|lyrics?|music|artist|"
+                           r"collaborators?|vibe|gig|afterparty|writing)\b", re.I)
+        for persona in ("", "Independent Artist", "Weightlifter", "Fan", "DeeJay"):
+            for q in pz.questions("advanced", persona):
+                self.assertIsNone(trade.search(q["text"]), q["text"])
