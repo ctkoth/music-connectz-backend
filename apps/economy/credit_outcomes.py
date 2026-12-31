@@ -108,6 +108,14 @@ CREDIT_OUTCOMES = {
         "lands_in": ["designz", "personaz"],
         "ephemeral_reason": "The picture is not kept; the scores and the coach's words are, under the design skill they show.",
         "free_way": {"label": "Members rate your posted designs for free, and rating theirs earns ⚡.", "tab": "designz"}},
+    "codecoach": {
+        "resource": "promptz", "label": "Code coach",
+        "buys": "Your code scored on works, easy to read, safe, fast and well built, each with why, the line it means and the one "
+                "change that would raise it, plus the language and kind of work it is.",
+        "outcomes": ["learnable", "understandable", "braggable"],
+        "lands_in": ["developz", "personaz"],
+        "ephemeral_reason": "The code is not kept; the scores and the coach's words are, under the developer skill they show.",
+        "free_way": {"label": "The daily free PromptZ cover it.", "tab": "developz"}},
     "coach_upgrades": {
         "resource": "promptz", "label": "Gear and settings advice",
         "buys": "Named gear and settings advice tied to the reasons in one take.",

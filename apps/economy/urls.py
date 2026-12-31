@@ -139,6 +139,7 @@ from .metricz import HoroscopeView, MetricZView, SubstanceScaleView
 from .videoz import VideoDetailView, VideoView
 from .videodevelop import VideoDevelopView
 from .imagez_cutout import ImageZCutoutView
+from .codecoach import CodeCoachView
 from .designcoach import DesignCoachView
 from .imagez_rate import ImageZRateView
 from .sharez import ShareZDetailView, ShareZView
@@ -387,6 +388,7 @@ urlpatterns = [
     path("videoz/<int:pk>/", VideoDetailView.as_view(), name="economy-videoz-detail"),
     path("videoz/develop/", VideoDevelopView.as_view(), name="economy-videoz-develop"),
     path("imagez/cutout/", ImageZCutoutView.as_view(), name="economy-imagez-cutout"),
+    path("codecoach/", CodeCoachView.as_view(), name="economy-codecoach"),
     path("designcoach/", DesignCoachView.as_view(), name="economy-designcoach"),
     path("imagez/rate/", ImageZRateView.as_view(), name="economy-imagez-rate"),
     path("ladders/", LaddersView.as_view(), name="economy-ladders"),
