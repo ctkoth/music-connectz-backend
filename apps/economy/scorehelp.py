@@ -57,6 +57,14 @@ DESCRIBE = {
     "control": "Balance, clean stops, isolations and landings.",
     "musicality": "Whether the dancing answers the music: its accents, its build and its quiet moments.",
     "presence": "Focus, attack and commitment: whether the dancing holds you.",
+    # the actor and the mime
+    "believable": "Whether you seem to mean it: thinking, listening and reacting, not reciting.",
+    "voice": "Whether every word is heard and carries its meaning. Blank when no voice can be heard.",
+    "expression": "Whether your face, eyes and body say the same thing.",
+    "pacing": "Whether lines, pauses and reactions land when they should.",
+    "character": "Whether this is one clear person, held from start to finish.",
+    "clear_story": "Whether somebody told nothing could say what is happening.",
+    "shapes": "Whether each move is exact: a wall that stays put, an object that keeps its size.",
     # every coach
     "style_match": "How close the take sounds to the style you are aiming at.",
     # lyrics, where the coach reads the words

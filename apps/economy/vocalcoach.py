@@ -242,8 +242,15 @@ def _media_part(f, mime, size, deadline=None):
 # A dance is in the movement, and one picture a second (Gemini's default) misses most of it. So a visual coach's clip is
 # watched at more pictures a second, each at the low resolution, which costs about the same: 4 x 66 tokens against 258.
 VISUAL_FPS = 4
-NEEDS_VIDEO = ("The dance coach has to see you move, and that take is sound only. Record on camera or attach a video, with "
-               "your whole body in the frame. Nothing was charged.")
+
+
+def needs_video(app_key):
+    """What a coach that watches says to a sound-only take, or "" for one that listens."""
+    p = profile_for_app(app_key)
+    if not p.get("visual"):
+        return ""
+    return (f"The {p['coach']} {p['sees']}, and that take is sound only. Record on camera or attach a video, with "
+            f"your {'face' if app_key == 'actz' else 'whole body'} in the frame. Nothing was charged.")
 
 
 def watched(part):
@@ -650,7 +657,7 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
 
     visual = bool(profile_for_app(app_key).get("visual"))
     if visual and not link_part and not str(content_type or "").lower().startswith("video/"):
-        return None, ({"detail": NEEDS_VIDEO, "needs_video": True}, status.HTTP_400_BAD_REQUEST)
+        return None, ({"detail": needs_video(app_key), "needs_video": True}, status.HTTP_400_BAD_REQUEST)
 
     difficulty = str(difficulty or "").lower()
     # Opt-in, and only where there are words. `rates_lyrics` is checked here as
@@ -1401,7 +1408,7 @@ class SingZCoachView(APIView):
             # the screen must not keep its own copy of which dimensions exist.
             "rates_mix": rates_mix(self.app_key),
             # Scored from video only, so the screen leads with the camera and says so before anything is recorded.
-            "visual": bool(profile.get("visual")), "needs_video": NEEDS_VIDEO if profile.get("visual") else "",
+            "visual": bool(profile.get("visual")), "needs_video": needs_video(self.app_key),
             # "Which part is yours?": the choices and the sentence, so the screen types neither.
             # Not on SongZ, which scores the whole song and then everybody on it (`lineup`).
             "my_part": (None if profile.get("whole_song") or profile.get("visual") else

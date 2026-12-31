@@ -11,7 +11,7 @@ field in the same answer, so it is not a second AI call and costs nothing extra.
 Keys and labels mirror `src/personaSkills.js` in the frontend, so what is heard can be added to a profile as it stands.
 """
 
-from .instruments import DANCE_STYLES, profile_for_app
+from .instruments import ACT_STYLES, DANCE_STYLES, MIME_STYLES, profile_for_app
 
 HEARD = {
     "rapz": ("Rapping", "rap style", {
@@ -38,6 +38,8 @@ HEARD = {
         "arrangement": "Arrangement 🎼", "synthesis": "Synthesis 🎹", "drum_programming": "Drum Programming 🥁"}),
 }
 HEARD["dancez"] = ("Dance Styles", "dance style", dict(DANCE_STYLES))
+HEARD["actz"] = ("Acting", "kind of acting that stands out most", dict(ACT_STYLES))
+HEARD["mimez"] = ("Performance", "kind of silent performance", {**dict(MIME_STYLES), "drama": "Drama 🎭", "comedy": "Comedy 😂"})
 SURE_ENOUGH = 2     # of 3
 
 

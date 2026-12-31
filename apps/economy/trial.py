@@ -47,7 +47,7 @@ from .models import (
 )
 from . import songparts
 from .scorehelp import DESCRIBE
-from .vocalcoach import NEEDS_VIDEO, score_take
+from .vocalcoach import needs_video, score_take
 
 
 def client_anon_id(request):
@@ -263,7 +263,7 @@ class TrialCoachView(APIView):
             # The mix toggle, published the same way and for the same reason:
             # the screen must not keep its own copy of which dimensions exist.
             "rates_mix": rates_mix(self.app_key),
-            "visual": bool(profile.get("visual")), "needs_video": NEEDS_VIDEO if profile.get("visual") else "",
+            "visual": bool(profile.get("visual")), "needs_video": needs_video(self.app_key),
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
             # What each score measures, beside the number: a stranger's first score must say

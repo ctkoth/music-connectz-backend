@@ -71,6 +71,11 @@ COACH_SKILLS = {
 # so they count only as the whole name. "Freestyle" is a rapper's skill too and says nothing on its own.
 DANCE_SKILLS = {"hip_hop", "contemporary", "jazz", "latin", "street_jazz", "popping", "locking", "tap", "dance", "any_dance",
                 "any_dance_style"}
+# The same rule for acting and mime. Drama and comedy are both an actor's and a mime's, so they say nothing on their own.
+ACT_SKILLS = {"any_acting", "any_acting_skill", "acting", "scene_work", "character_development", "monologues", "improv", "stage_acting",
+              "screen_acting", "emotional_range"}
+MIME_SKILLS = {"any_mime", "any_mime_skill", "mime", "lipsync", "pantomime", "character_movement"}
+WHOLE_NAME = {**{k: "dancez" for k in DANCE_SKILLS}, **{k: "actz" for k in ACT_SKILLS}, **{k: "mimez" for k in MIME_SKILLS}}
 
 # A DeeJay's beatmatching and beat juggling are not beat making, and no coach scores them.
 DJ_SKILLS = ("beatmatch", "beat juggl", "beat_juggl")
@@ -155,8 +160,9 @@ def coach_skill_key(skill):
     s = (skill or "").lower()
     if s.startswith(DJ_SKILLS):
         return None
-    if re.sub(r"[^a-z]+", "_", s).strip("_") in DANCE_SKILLS:
-        return "dancez"
+    whole = WHOLE_NAME.get(re.sub(r"[^a-z]+", "_", s).strip("_"))
+    if whole:
+        return whole
     s = s.replace("graph", "")          # choreography, typography and photography are not rapping
     for app_key, needles in COACH_SKILLS.items():
         if any(n in s for n in needles):

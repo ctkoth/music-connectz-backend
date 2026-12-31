@@ -22,13 +22,14 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .instruments import INSTRUMENTS
+from .instruments import INSTRUMENTS, SCENE_GENRES
 
 # Genres every coach's picker offers (names must exist in the client's list; the
 # screen applies one only if its picker has it). Rap leans rap; the rest are broad.
 GENRES = {
     "rapz": ["Trap", "Boom Bap", "Drill", "Hip Hop", "Old School", "Cloud Rap"],
     "singz": ["R&B", "Pop", "Soul", "Rock", "Country", "Singer-Songwriter"],
+    "actz": SCENE_GENRES, "mimez": SCENE_GENRES,
 }
 DEFAULT_GENRES = ["Pop", "Rock", "Jazz", "Funk", "Blues", "Lo-Fi"]
 BPMS = [70, 80, 90, 100, 110, 120]
@@ -50,10 +51,11 @@ def challenge_for(app_key, when=None):
     """This week's challenge for one coach: the same for everybody, from the week alone."""
     week = week_id(when)
     genre = _pick(GENRES.get(app_key, DEFAULT_GENRES), app_key, week, "genre")
-    bpm = _pick(BPMS, app_key, week, "bpm")
+    # A scene has no tempo, so its challenge is only the kind of scene.
+    bpm = None if INSTRUMENTS.get(app_key, {}).get("scene") else _pick(BPMS, app_key, week, "bpm")
     label = INSTRUMENTS.get(app_key, {}).get("label", app_key)
     return {"week": week, "app_key": app_key, "genre": genre, "bpm": bpm, "difficulty": DIFFICULTY,
-            "title": f"{label} · {genre} · {bpm} BPM",
+            "title": f"{label} · {genre}" + (f" · {bpm} BPM" if bpm else ""),
             "rule": ("One prompt for everybody this week, so scores compare. Make a take in this genre "
                      "at this difficulty and share its card — it carries the week. Nothing else changes: "
                      "a take outside it is scored exactly the same.")}

@@ -328,9 +328,10 @@ _WINDS_WRITING = {
 }
 for _k in ("flutez", "saxz", "clarinetz", "trumpetz"):
     WRITING_BY_APP[_k] = _WINDS_WRITING
-# Inspiration compares two RECORDINGS (EQ, mix, writing). None of that is a dance, so DanceZ does not offer it.
-WRITING_BY_APP["dancez"] = {}
-NO_DANCE = "Inspiration compares two recordings, so it isn't on the dance coach. Nothing was charged."
+# Inspiration compares two RECORDINGS (EQ, mix, writing). None of that is a dance or a scene, so the coaches that watch do not offer it.
+for _k in ("dancez", "actz", "mimez"):
+    WRITING_BY_APP[_k] = {}
+NO_DANCE = "Inspiration compares two recordings, so it isn't on a coach that watches video. Nothing was charged."
 assert all(k in WRITING_BY_APP for k in __import__("apps.economy.instruments", fromlist=["INSTRUMENTS"]).INSTRUMENTS), \
     "a coach has no writing factors — add it to WRITING_BY_APP"
 

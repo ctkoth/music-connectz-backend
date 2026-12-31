@@ -448,7 +448,9 @@ ROLE_COACH = {"Rapper": "rapz", "Singer": "singz", "Guitarist": "guitarz", "Ukul
               "Bassist": "bassz", "Pianist": "keyz", "Keyboardist": "keyz", "Drummer": "drumz",
               "Percussionist": "drumz", "Violinist": "violinz", "Beat Maker": "producez",
               **{r: "dancez" for r in ("Hip-Hop Dancer", "Ballet Dancer", "Contemporary Dancer", "Jazz Dancer", "Latin Dancer",
-                                       "Popper", "Locker", "Tap Dancer", "Freestyle Dancer", "Choreographer")}}
+                                       "Popper", "Locker", "Tap Dancer", "Freestyle Dancer", "Choreographer")},
+              **{r: "actz" for r in ("Stage Actor", "Screen Actor", "Improviser", "Monologist")},
+              "Lip-Syncer": "mimez", "Pantomimist": "mimez"}
 
 
 def _skill_token(name):
