@@ -44,6 +44,24 @@ class TheShapeItselfTests(TestCase):
     def test_a_printed_dict_becomes_the_dict_again(self):
         self.assertEqual(clean_persona(MANGLED)["name"], "Independent Artist")
 
+    def test_one_wrapped_in_a_dict_is_taken_back_out(self):
+        # What a client saved after meeting the string: a real dict whose name and key are the code.
+        for raw in ({"key": MANGLED, "name": MANGLED, "skills": []}, {"name": MANGLED}, {"key": MANGLED[:60]}):
+            self.assertEqual(clean_persona(raw), {"key": "Independent Artist", "name": "Independent Artist", "skills": []})
+
+    def test_one_cut_off_at_the_limit_keeps_its_name(self):
+        cut = str({"name": "Mix / Master Engineer", "emoji": "🎛️", "skills": []})[:60]
+        self.assertEqual(clean_persona({"key": cut, "name": cut})["name"], "Mix / Master Engineer")
+
+    def test_unwrapping_loses_nothing_beside_or_inside(self):
+        out = clean_persona({"key": MANGLED, "name": MANGLED_WITH_SKILLS, "bio": "hi", "skills": [{"name": "trap", "rate_cents": 100}]})
+        self.assertEqual(out["key"], "indieartist")
+        self.assertEqual([s["name"] for s in out["skills"]], ["trap", "Violin"])
+        self.assertEqual(out["bio"], "hi")
+
+    def test_a_name_that_only_starts_with_a_brace_is_left_alone(self):
+        self.assertEqual(clean_persona({"key": "k", "name": "{brace"})["name"], "{brace")
+
     def test_the_skills_come_back_with_it(self):
         # The part that actually costs somebody money: skill rates feed post
         # pricing, and stints feed the experience metric.
