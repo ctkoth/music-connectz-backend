@@ -9819,6 +9819,20 @@ class WriteScore(models.Model):
         ordering = ("-created_at",)
 
 
+class DesignScore(models.Model):
+    """One design the design coach scored (designcoach.py). The numbers and the coach's words are kept; the picture is not."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="design_scores")
+    title = models.CharField(max_length=120, blank=True, default="")
+    overall = models.FloatField()
+    scores = models.JSONField(default=dict, blank=True)
+    read = models.JSONField(default=dict, blank=True)
+    skills_used = models.JSONField(default=list, blank=True)    # the declared skills this read is credited to (skillcredit.py)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+
+
 # ---- CharacterZ ----
 class Character(models.Model):
     """A character: a look (FaceZ) with a personality (PersonalitieZ) and a voice.

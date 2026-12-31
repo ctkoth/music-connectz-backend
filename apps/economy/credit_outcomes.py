@@ -100,6 +100,14 @@ CREDIT_OUTCOMES = {
         "lands_in": ["imagez"],
         "ephemeral_reason": "The picture is not kept; what it buys is the read, shown to act on in the editor.",
         "free_way": {"label": "Members rate your posted pictures for free, and rating theirs earns ⚡.", "tab": "postz"}},
+    "designcoach": {
+        "resource": "promptz", "label": "Design coach",
+        "buys": "Your design scored on layout, eye path, color, lettering, finish and message, each with why and the one change "
+                "that would raise it, and the kind of design it is.",
+        "outcomes": ["learnable", "understandable", "braggable"],
+        "lands_in": ["designz", "personaz"],
+        "ephemeral_reason": "The picture is not kept; the scores and the coach's words are, under the design skill they show.",
+        "free_way": {"label": "Members rate your posted designs for free, and rating theirs earns ⚡.", "tab": "designz"}},
     "coach_upgrades": {
         "resource": "promptz", "label": "Gear and settings advice",
         "buys": "Named gear and settings advice tied to the reasons in one take.",

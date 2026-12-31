@@ -7,6 +7,7 @@ two hundred logged sessions had an empty "Bodybuilding".
 The rules:
 
 * Only a skill the member has declared (`postz.undeclared_refusal`), the same rule posts follow.
+* A read by the design coach (DesignZ) is credited to the kind of design it saw, and to any skill the member asked about.
 * A read by the writing coach (SentenceZ) is credited like a take, to the skills the member says the words show.
 * It is credit, never a score. A workout adds to a count and touches no rating; a take shows the number
   its coach already gave.
@@ -18,11 +19,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import BodieZSession, Post, TakeScore, WriteScore, profile_for
+from .models import BodieZSession, DesignScore, Post, TakeScore, WriteScore, profile_for
 from .postz import declared_skill_names, undeclared_refusal
 
 SKILLS_MAX = 10
 WRITING = ("sentencez", "SentenceZ")      # the writing coach: its reads are WriteScores, not takes
+DESIGN = ("designz", "DesignZ")          # the design coach: its reads are DesignScores
 
 
 def clean_skills(user, raw, keep=()):
@@ -81,13 +83,14 @@ def practice_behind(user, names, viewer):
             for s in set(used or []) & set(names):
                 top, n = best.get((s, app), (0, 0))
                 best[(s, app)] = (max(top, overall), n + 1)
-        for overall, used in (WriteScore.objects.filter(user=user, overall__isnull=False).exclude(skills_used=[])
-                              .values_list("overall", "skills_used")):
-            for s in set(used or []) & set(names):
-                top, n = best.get((s, WRITING[0]), (0, 0))
-                best[(s, WRITING[0])] = (max(top, overall), n + 1)
+        for (app, _), model in ((WRITING, WriteScore), (DESIGN, DesignScore)):
+            for overall, used in (model.objects.filter(user=user, overall__isnull=False).exclude(skills_used=[])
+                                  .values_list("overall", "skills_used")):
+                for s in set(used or []) & set(names):
+                    top, n = best.get((s, app), (0, 0))
+                    best[(s, app)] = (max(top, overall), n + 1)
         for (s, app), (top, n) in sorted(best.items(), key=lambda kv: -kv[1][0]):
-            label = WRITING[1] if app == WRITING[0] else INSTRUMENTS.get(app, {}).get("label")
+            label = dict((WRITING, DESIGN)).get(app) or INSTRUMENTS.get(app, {}).get("label")
             if label:
                 takes.setdefault(s, []).append({"app": app, "label": label, "best": top, "count": n})
     return takes, sessions
