@@ -1829,6 +1829,26 @@ class KeepThisTakeTests(SingZCoachTests):
 
     @patch("apps.economy.vocalcoach._key", return_value="test-key")
     @patch("apps.economy.gemini.requests.post", return_value=fake_gemini())
+    def test_auto_range_asks_the_coach_to_hear_it_and_is_never_their_usual(self, post, _k):
+        from apps.economy.instruments import AUTO_RANGE_SAID
+        from apps.economy.models import TakeScore
+        r = self._send(range="auto")
+        self.assertEqual(r.status_code, 200, r.content)
+        said = str(post.call_args_list[0])
+        self.assertIn(AUTO_RANGE_SAID, said)
+        self.assertIn("the range you hear them in", said)
+        self.assertNotIn("the register they picked", said)
+        row = TakeScore.objects.get(user=self.user)
+        self.assertEqual((row.target, r.data["range_heard"]), ("", row.range_class))
+        self.assertNotIn("target", self.client.get(URL).data["usual"])
+        self.assertNotIn("range_heard", self._send().data)
+
+    def test_only_a_coach_with_ranges_offers_auto(self):
+        self.assertEqual(self.client.get(URL).data["range_auto"], "auto")
+        self.assertEqual(self.client.get("/api/drumz/coach/").data["range_auto"], "")
+
+    @patch("apps.economy.vocalcoach._key", return_value="test-key")
+    @patch("apps.economy.gemini.requests.post", return_value=fake_gemini())
     def test_ticking_keep_stores_it_as_a_normal_upload_the_history_can_open(self, _post, _k):
         from apps.economy.models import TakeScore, Upload
         r = self._send(keep="1")

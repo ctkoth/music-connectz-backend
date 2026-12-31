@@ -16,6 +16,10 @@ never drift from the dimensions the model is actually asked to score.
 DIFFICULTIES = ["starter", "builder", "performer", "stageboss"]
 
 # The blueprint's eight vocal range classes.
+# "Auto-detect" in the range picker: the coach hears the range from the take itself, in the same listen that scores it.
+AUTO_RANGE = "auto"
+AUTO_RANGE_SAID = "not picked - hear which one this take sits in and judge it against that"
+
 VOCAL_RANGES = [
     ("bass", "Bass 🧔‍♂️"), ("baritone", "Baritone 🎙️"), ("tenor", "Tenor 🎤"),
     ("countertenor", "Countertenor 🕊️"), ("contralto", "Contralto 🎻"),
@@ -504,12 +508,15 @@ def prompt_for(app_key, genre, target, difficulty, style=None, lyrics=False, mix
     extras = clean_extras(extras, app_key)
     keys = list(scores_for(app_key, lyrics=lyrics, mix=mix, extras=extras))
     shape = ", ".join(f'"{k}": <1-10>' for k in keys)
-    target_line = f"\n- {p['range_label']}: {target}" if p["range_label"] else ""
+    auto_range = target == AUTO_RANGE
+    target_line = (f"\n- {p['range_label']}: {AUTO_RANGE_SAID if auto_range else target}"
+                   if p["range_label"] else "")
     style_line = (f"\n- {p['style_label']}: {style}"
                   if p.get("style_label") and style else "")
     # What the member is aiming AT, in the app's own vocabulary. A coach that
     # only says what is wrong leaves somebody to guess what right sounds like.
-    aim = ("the register they picked" if p["range_label"] else "the part they are playing")
+    aim = ("the range you hear them in" if auto_range and p["range_label"]
+           else "the register they picked" if p["range_label"] else "the part they are playing")
     style_ask = (f"""
 - "style_fit": how this take sits against {p['style_label'].lower()} \
 "{style}" specifically — what that style demands, and whether this take does it. \

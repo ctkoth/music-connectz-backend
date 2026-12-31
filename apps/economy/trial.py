@@ -30,7 +30,7 @@ from rest_framework.views import APIView
 from .clientip import client_ip
 from .deadline import COACH_BUDGET_SECONDS
 from .gemini import _key
-from .instruments import DIFFICULTIES, profile_for_app
+from .instruments import AUTO_RANGE, DIFFICULTIES, profile_for_app
 from .instruments import (LYRIC_SCORE, MIX_SCORE, rates_lyrics, rates_mix,
                           scores_for)
 from .models import (
@@ -254,6 +254,7 @@ class TrialCoachView(APIView):
             "lineup": songparts.offer(self.app_key, "free"),
             "range_label": profile["range_label"],
             "ranges": [{"key": k, "label": l} for k, l in profile["ranges"]],
+            "range_auto": AUTO_RANGE if profile["ranges"] else "",
             "difficulties": DIFFICULTIES,
             # Published here too, or the trial recorder cannot render the
             # toggle and the door offers less than the product again — which

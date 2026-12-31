@@ -38,7 +38,7 @@ from .deadline import (COACH_BUDGET_SECONDS, COACH_THINK_RESERVE_SECONDS, Deadli
                        Expired)
 from .scorehelp import DESCRIBE
 from .scorecard import build as build_card
-from .instruments import (DIFFICULTIES, LYRIC_SCORE, MIX_SCORE, NEVER_COUNTED_EXTRAS, WIT_SCORE, clean_extras, extras_offered, rates_wit, profile_for_app,
+from .instruments import (AUTO_RANGE, DIFFICULTIES, LYRIC_SCORE, MIX_SCORE, NEVER_COUNTED_EXTRAS, WIT_SCORE, clean_extras, extras_offered, rates_wit, profile_for_app,
                           prompt_for, reference_prompt_for, rates_lyrics, rates_mix,
                           scores_for)
 from .gemini import _bill, _key, generate_content
@@ -1382,6 +1382,7 @@ class SingZCoachView(APIView):
             "scores": scores_for(self.app_key),
             "range_label": profile["range_label"],
             "ranges": [{"key": k, "label": l} for k, l in profile["ranges"]],
+            "range_auto": AUTO_RANGE if profile["ranges"] else "",
             # RapZ picks a style the way SingZ picks a range. Served from the
             # profile so the lab's picker and the coach's prompt can't drift
             # into two different lists of what a rap style is.
@@ -1726,7 +1727,8 @@ class SingZCoachView(APIView):
                              else (None, ""))
         _row = takescorez.record(
             request.user, self.app_key, payload,
-            difficulty=data.get("difficulty"), genre=genre, target=target,
+            # "auto" is not a range they aimed at, so it never becomes their usual one. What was heard is `range_class`.
+            difficulty=data.get("difficulty"), genre=genre, target="" if target == AUTO_RANGE else target,
             style=data.get("style"), upload=getattr(f, "instance", None) or _kept,
             source=("post" if post is not None else
                     (stored or {}).get("kind") or "upload"),
@@ -1745,6 +1747,9 @@ class SingZCoachView(APIView):
                "take_score_id": getattr(_row, "pk", None),
                "listener_reasons": listener_reasons(post),
                "kept": bool(_kept), "kept_note": _kept_note}
+        if target == AUTO_RANGE:
+            # What Auto-detect landed on, for the picker. Blank when the take was too short to tell.
+            out["range_heard"] = getattr(_row, "range_class", "") or ""
         if _kept is not None and getattr(_kept, "pk", None):
             # So the take can be sent on to another app WITH its recording (SendTo).
             from .media import stable_media_url
