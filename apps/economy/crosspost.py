@@ -641,10 +641,9 @@ def log_destinations(row, *, app_key="", target=""):
         "label": "Post it",
         "target": "post-compose",
         "action": "seed",
-        "what": "Starts a post with this line in it. Posting still costs what "
-                "posting costs — the price is on the post button, not here.",
+        "what": "Starts a post with this line in it. Posting it is free.",
         "needs": [],
-        "cost": {"free": True, "what": "composing is free; the post states its own price"},
+        "cost": {"free": True, "what": "composing and posting are free"},
         "carry": {"text": line},
     })
     out.append({

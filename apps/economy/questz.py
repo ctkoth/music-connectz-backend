@@ -21,15 +21,14 @@ THE RULES THESE FOLLOW
 * **A quest states its reward before it is started**, like every other button
   in this app. `board()` returns the number with the quest, not after it.
 * **A quest a spammer can finish alone is a mint with extra steps.** "Post 5
-  tracks" pays for garbage, because posting is free when no priced skills are
-  attached. The weekly version asks for three posts *that somebody else rated*
+  tracks" pays for garbage, because posting is free. The weekly version asks for three posts *that somebody else rated*
   — identical work for an honest member, impossible for one account.
 * **Every quest is a doorway.** Each carries the app and the `data-tour` anchor
   that completes it, so the board hands you the control rather than the tab.
 
 MINTING
 -------
-Every claim is new Energy. The sinks (posting, OCC seconds, GameZ builds) are
+Every claim is new Energy. The sinks (entries, OCC seconds, GameZ builds) are
 real, so moderate minting is fine — but it IS minting, so there is a per-member
 daily ceiling below, every award goes through `award_energy` and therefore
 lands in LogZ with its reason, and the numbers sit in one table where they can

@@ -1,4 +1,4 @@
-"""Boost a post (⚡ buys a labelled day near the top of the feed) and the 1 ⚡ post floor."""
+"""Boost a post (⚡ buys a labelled day near the top of the feed) and posting itself being free."""
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -6,33 +6,24 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.economy.catalog import (BOOST_ENERGY, BOOST_HOURS, BOOST_SLOTS, POST_ENERGY_FLOOR)
+from apps.economy.catalog import (BOOST_ENERGY, BOOST_HOURS, BOOST_SLOTS)
 from apps.economy.models import Post, Wallet, wallet_for
-from apps.economy.postz import post_cost_cents
 
 User = get_user_model()
 FEED = "/api/economy/postz/"
 
 
-class PostFloorTests(TestCase):
+class FreePostTests(TestCase):
     def setUp(self):
         self.u = User.objects.create_user("poster", "p@e.com", "pw-Long-enough-1")
         self.c = APIClient(); self.c.force_authenticate(self.u)
 
-    def test_a_post_with_no_priced_skill_costs_the_floor(self):
-        total, lines = post_cost_cents(self.u, [])
-        self.assertEqual(total, POST_ENERGY_FLOOR)
-        self.assertEqual(lines[-1]["skill"], "Posting")
-
-    def test_submissions_that_refuse_when_short_are_not_floored(self):
-        self.assertEqual(post_cost_cents(self.u, [], floor=0)[0], 0)
-
-    def test_creating_one_charges_the_floor_and_the_quote_matches(self):
+    def test_posting_takes_no_energy(self):
         Wallet.objects.update_or_create(user=self.u, defaults={"energy": 5})
-        self.assertEqual(self.c.get(FEED + "cost/").json()["cost"]["amount"], POST_ENERGY_FLOOR)
+        self.assertEqual(self.c.get(FEED + "cost/").json()["cost"]["amount"], 0)
         r = self.c.post(FEED, {"title": "hello"}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual(wallet_for(self.u).energy, 5 - POST_ENERGY_FLOOR)
+        self.assertEqual(wallet_for(self.u).energy, 5)
 
     def test_it_is_never_a_wall(self):
         Wallet.objects.update_or_create(user=self.u, defaults={"energy": 0})

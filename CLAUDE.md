@@ -5495,3 +5495,11 @@ first guess (boto3's checksums on big files) was wrong; that change stays becaus
 - A link asks its provider for its name (oEmbed at three fixed addresses, about a URL rebuilt here). **Never run against them** (blocked here).
 - Keeping one is free, private and only a number to its owner. A copy is private and leaves out what the member may not take.
 - A list and a page of lists cost a fixed number of queries; they were several a track.
+
+## A feed post is free; the daily count is what bounds posting (Corey, Dec 2026)
+
+`create_post` and `change_visibility` charge no ⚡, and the one-⚡ floor is gone. The charge limited nothing (a post went
+through with an empty wallet) and was one more thing for a newcomer to work out. Still charged: battle, venue and collab entries
+(`charge_skill_energy`), boosting, extra posts for the day, coaching a post. `Post.skill_cost_cents` still records the price of
+the skills. The keys that carried a post's price (`energy_charged`, `publish_cost`, `share_cost`) stay, always 0, for older
+screens. Nothing already charged was refunded. This replaces every older sentence here that says posting costs Energy.
