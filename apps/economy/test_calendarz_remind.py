@@ -173,7 +173,7 @@ class ApiTests(TestCase):
         self.c = api(self.u)
 
     def post(self, **kw):
-        body = {"title": "Gig", "day": "2026-12-30", "start_time": "19:00", **kw}
+        body = {"title": "Gig", "day": "2030-12-30", "start_time": "19:00", **kw}
         return self.c.post(EV, body, format="json")
 
     def test_made_with_a_reminder_and_served(self):
@@ -263,7 +263,7 @@ class ApiTests(TestCase):
 
     def test_the_calendar_row_carries_the_reminder(self):
         self.post(remind="day")
-        rows = self.c.get("/api/economy/calendarz/?from=2026-12-01&to=2027-01-31&sources=mine").data["events"]
+        rows = self.c.get("/api/economy/calendarz/?from=2030-12-01&to=2031-01-31&sources=mine").data["events"]
         mine = [x for x in rows if x.get("mine")]
         self.assertEqual(mine[0]["remind"], "day")
         self.assertEqual(mine[0]["alarm_seconds"], -86400)

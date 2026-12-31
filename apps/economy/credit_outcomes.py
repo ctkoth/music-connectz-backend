@@ -290,11 +290,11 @@ CREDIT_OUTCOMES = {
         "lands_in": ["collabz", "postz"],
         "free_way": {"label": "Energy resets every day.", "tab": "collabz"}},
     "postz": {
-        "resource": "energy", "label": "Posting",
-        "buys": "A post that is live, linkable, and earns from ratings and joins; or a day near the top of the feed for a post you boost.",
+        "resource": "energy", "label": "Post extras",
+        "buys": "A day near the top of the feed for a post you boost, or more posts today. Posting itself is free.",
         "outcomes": ["shareable", "lucrative", "braggable", "tangible"],
         "lands_in": ["postz", "battlez", "distributez"],
-        "free_way": {"label": "Energy resets every day, so posting is paid for in time, not money.",
+        "free_way": {"label": "Posting is free, and Energy resets every day.",
                      "tab": "postz"}},
     "gamez_build": {
         "resource": "energy", "label": "Game build",

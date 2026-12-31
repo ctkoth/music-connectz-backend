@@ -32,8 +32,8 @@ KEEP = ("title", "description", "genre", "freestyle", "visibility", "moods", "no
 MAX_DRAFTS = 50
 MAX_BYTES = 400_000
 MIN_MINUTES, MAX_DAYS = 5, 90
-NOTE = ("Free to keep and to schedule. It goes out within the hour of the time you pick, usually within a minute. What "
-        "posting costs, and one of that day's posts, is taken when it goes out. If it can't go out it comes back to "
+NOTE = ("Free to keep and to schedule. It goes out within the hour of the time you pick, usually within a minute. Posting "
+        "is free; one of that day's posts is used when it goes out. If it can't go out it comes back to "
         "your drafts, you're told why, and nothing is charged.")
 
 

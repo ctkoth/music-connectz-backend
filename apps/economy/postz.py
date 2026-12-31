@@ -1,6 +1,8 @@
 """PostZ — cross-user posts with visibility + restricted-join SpinAZ rewards.
 
-Posting costs energy equal to the combined price of the skills used (in cents).
+A feed post is free (Corey, Dec 2026): it charges no ⚡, whatever skills are on it, and so does publishing a
+private one. What bounds posting is the day's submission count. A battle, venue or collab entry still costs the
+combined price of its skills (`charge_skill_energy`).
 Restricted posts reward the author 300 SpinAZ per valid join from a distinct,
 non-author visitor.
 """
@@ -21,7 +23,7 @@ from . import songmoods
 NOT_MINE_POST_DISCLAIMER = ("Not my work — posted to share, credit and talk about. I did not make or perform this, "
                             "and it does not count toward my scores or earn me as its author.")
 from .catalog import (SUBMISSION_PACK, SUBMISSION_PACK_ENERGY, SUBMISSION_PACKS_MAX, BOOST_ENERGY, BOOST_HOURS, BOOST_MAX_AHEAD_HOURS, BOOST_SLOTS,
-                      POST_ENERGY_FLOOR, edit_window_for)
+                      edit_window_for)
 from .coachshare import clean_visibility, coach_read_for, for_new_post, legacy_score
 from .crosspost import coach_cap, coach_price, destinations_for, take_state_for
 from .thoroughz import marks_for_posts
@@ -402,8 +404,8 @@ def skill_price_units(user):
     return out
 
 
-def post_cost_cents(user, skills_used, floor=None):
-    """What posting this costs: the combined price of the skills that went in.
+def post_cost_cents(user, skills_used):
+    """The combined price of the skills that went in: what a battle, venue or collab entry costs, and what a post records.
 
     Computed HERE, from the member's own rates, never taken from the request.
     The composer sent no cost at all, so every post in the app has been free
@@ -431,12 +433,6 @@ def post_cost_cents(user, skills_used, floor=None):
     off = badge_effects(user).get("post_discount_pct", 0)
     if off and total:
         total = max(0, total - int(total * off / 100))
-    # Every POST costs at least the floor. Submissions that refuse when short
-    # (battles, collabs, venues) pass floor=0: a floor there would be a wall.
-    floor = POST_ENERGY_FLOOR if floor is None else floor
-    if total < floor:
-        lines.append({"skill": "Posting", "cents": floor - total})
-        total = floor
     return total, lines
 
 
@@ -537,8 +533,8 @@ def charge_skill_energy(user, skills):
     three places for the comparison to drift, and the one that drifts is the one
     nobody re-reads.
 
-    Unlike `create_post`, which lets the post through and takes what is there,
-    a submission is REFUSED when it cannot be afforded: an insufficient balance
+    Unlike a feed post, which is free, this
+    submission is REFUSED when it cannot be afforded: an insufficient balance
     has to be a wall for the paradigm to have anything to explain. The refusal
     states the price, the balance and the gap and stops there — where to go earn
     it is `/api/economy/earn/`'s answer, and a second list of ways to earn,
@@ -551,7 +547,7 @@ def charge_skill_energy(user, skills):
     Returns (info, refusal). `refusal` is a (payload, status) pair or None,
     matching `create_post`'s error shape.
     """
-    cost, lines = post_cost_cents(user, skills, floor=0)
+    cost, lines = post_cost_cents(user, skills)
     if not cost:
         return {"energy_cost": 0, "energy_charged": 0}, None
 
@@ -605,15 +601,15 @@ def create_post(user, d, keep_skills=()):
 
     Lifted out of the view so anything that publishes work — the composer, and
     now an OCC output being shared — goes through the SAME daily cap, the same
-    energy charge and the same sanitizing. A second creation path is how one
-    surface quietly stops charging for what the other charges for.
+    same sanitizing. A second creation path is how one
+    surface quietly stops counting what the other counts.
 
     `error` is a (payload, status) pair, or None.
     """
     title = str(d.get("title", "")).strip()[:160]
     if not title:
         return None, {}, ({"detail": "title required"}, status.HTTP_400_BAD_REQUEST)
-    # Incognito: refused before anything is charged, and stripped of everything
+    # Incognito: refused before anything is made, and stripped of everything
     # that points back at the member (incognito.py says what and why).
     anonymous = bool(d.get("anonymous"))
     if anonymous:
@@ -690,15 +686,7 @@ def create_post(user, d, keep_skills=()):
     poll, perr = clean_poll(d.get("poll"))
     if perr:
         return None, {}, ({"detail": perr}, status.HTTP_400_BAD_REQUEST)
-    # Posting costs energy = combined skill price (cents). Deduct what's there.
     w = wallet_for(user)
-    charged = min(cost, max(0, w.energy))
-    if charged:
-        w.energy -= charged
-        w.save(update_fields=["energy", "updated_at"])
-        from .models import Transaction, log_resource
-        log_resource(user, Transaction.RES_ENERGY, -charged, f"Post: {title[:60]}",
-                     app_key="postz", target="postz:compose")
     p = Post.objects.create(
         author=user, title=title, derived=derived,
         # Never cut here: the plan's character limit is asked (and said) by whoever takes the member's words.
@@ -745,7 +733,7 @@ def create_post(user, d, keep_skills=()):
     from .mentionz import tell_post
     tell_post(p)
     announce(p)                                      # in-app for members (push opt-in); swallowed, so a post never fails on it
-    return p, {"energy_charged": charged, "energy": w.energy}, None
+    return p, {"energy_charged": 0, "energy": w.energy}, None
 
 
 class VisibilityRefused(Exception):
@@ -754,18 +742,14 @@ class VisibilityRefused(Exception):
         self.payload, self.status = payload, status
 
 
-def change_visibility(user, p, new_vis, *, share_private_track=False, strict_funds=False,
-                      backdate_to=None):
+def change_visibility(user, p, new_vis, *, share_private_track=False, backdate_to=None):
     """THE one way a post's visibility changes (PostZ edit and the SoundCloud
     library manager both come through here).
 
-    Leaving private is the first moment a post can reach anybody, so that is
-    where the shortfall of its skill cost is charged (imports owe nothing: no
-    skills). A track private on SoundCloud needs `share_private_track`.
-    `strict_funds` refuses (402) instead of taking what is there, for batches.
+    Publishing is free. A track private on SoundCloud needs `share_private_track`.
     `backdate_to` only ever moves created_at EARLIER, never later, so it cannot
     bump a post or re-earn the fresh-post royalty boost.
-    Returns {"was", "now", "charged", "owed", "backdated"}.
+    Returns {"was", "now", "charged", "owed", "backdated"}; charged and owed are always 0.
     """
     with transaction.atomic():
         row = Post.objects.select_for_update().get(pk=p.pk)
@@ -780,45 +764,20 @@ def change_visibility(user, p, new_vis, *, share_private_track=False, strict_fun
                               "link with everyone who can see the post.",
                     "needs_confirm": "share_private_track",
                 }, status.HTTP_409_CONFLICT)
-        charged = owed = 0
-        fields = ["visibility"]
-        if leaving:
-            cost, _lines = post_cost_cents(user, p.skills_used)
-            owed = max(0, cost - p.skill_cost_cents)
-            if owed:
-                Wallet.objects.get_or_create(user=user)
-                w = Wallet.objects.select_for_update().get(user=user)
-                have = max(0, w.energy or 0)
-                if strict_funds and have < owed:
-                    raise VisibilityRefused({
-                        "detail": f"Publishing this costs {owed} \u26a1 more and you have {have}. Nothing was charged.",
-                        "insufficient": True, "energy_needed": owed, "energy_available": have,
-                    }, status.HTTP_402_PAYMENT_REQUIRED)
-                charged = min(owed, have)
-                if charged:
-                    w.energy = have - charged
-                    w.save(update_fields=["energy", "updated_at"])
-                    p.skill_cost_cents += charged
-                    fields.append("skill_cost_cents")
-                    log_resource(user, Transaction.RES_ENERGY, -charged,
-                                 note=f"Published '{p.title}' (post #{p.id})"[:200],
-                                 app_key="postz", target=f"postz:{p.id}")
         p.visibility = new_vis
-        p.save(update_fields=fields)
+        p.save(update_fields=["visibility"])
         backdated = False
         if leaving and backdate_to and backdate_to < p.created_at:
             Post.objects.filter(pk=p.pk).update(created_at=backdate_to)
             p.created_at = backdate_to
             backdated = True
-    return {"was": was, "now": new_vis, "charged": charged, "owed": owed, "backdated": backdated}
+    return {"was": was, "now": new_vis, "charged": 0, "owed": 0, "backdated": backdated}
 
 
 class PostCostView(APIView):
-    """GET /api/economy/postz/cost/?skills=a,b — what posting this will cost.
+    """GET /api/economy/postz/cost/?skills=a,b — what a battle or collab ENTRY with these skills costs.
 
-    Exists so the composer can state the price ON the button. The rule is that
-    a cost is announced before it is paid; a post that charges you and tells
-    you afterwards has sent a bill, not quoted a price.
+    A feed post is free; the composer reads this for the poll, picture and incognito rules it also serves.
     """
 
     permission_classes = [IsAuthenticated]
@@ -837,13 +796,11 @@ class PostCostView(APIView):
             "cost": {"resource": "energy", "amount": total},
             "lines": lines,
             "energy": w.energy,
-            # What actually comes off. Energy never goes negative — the post is
-            # made either way, so say that rather than implying a refusal.
-            "charged": min(total, max(0, w.energy)),
+                        "charged": min(total, max(0, w.energy)),
             "affordable": w.energy >= total,
             "priced_skills": sorted(skill_prices(request.user)),
-            "note": "Posting costs the combined price of the skills you put on "
-                    "it. Skills you haven't priced cost nothing.",
+            "note": "Posting to the feed is free. A battle or collab entry costs the combined price of "
+                    "the skills you put on it; skills you haven't priced cost nothing.",
         })
 
 
@@ -1012,7 +969,7 @@ def _search(q):
 
 
 class PostsView(APIView):
-    """GET the visible feed; POST creates a post (charges the skill-cost energy).
+    """GET the visible feed; POST creates a post (free).
 
     sort=hot (default, vibe×recency), new (chronological), or top (by rating).
     Likes/dislikes rank reach here; ratings drive value elsewhere.
