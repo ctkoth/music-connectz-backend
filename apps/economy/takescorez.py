@@ -160,6 +160,10 @@ def read_of(payload):
                  ("next_drill", 300), ("song_why", 400)):
         if payload.get(k):
             out[k] = str(payload[k])[:n]
+    # The style or skill the coach heard, so the history says it too.
+    from .skillheard import kept as heard_kept
+    if skill := heard_kept(payload.get("skill_heard")):
+        out["skill_heard"] = skill
     # SongZ's marketing plan (songmarket.py), so it is still there when the member is ready to post.
     if isinstance(payload.get("marketing"), dict):
         from .songmarket import clean

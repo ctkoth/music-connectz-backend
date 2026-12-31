@@ -893,6 +893,7 @@ class GoalsAndCurrentQualitiesTests(TestCase):
                    "verdict": "🎧 solid", "now": "🎤 you're here",
                    "goal": "🎯 aim here", "range_profile": "🧔 Bass, D2–B4",
                    "style_fit": "⚔️ drill wants menace",
+                   "skill_heard": {"key": "trap", "confidence": 3, "why": "Rolling hats"},
                    "song_score": 8, "song_why": "🎶 the hook actually lands",
                    "strengths": ["a"],
                    "fixes": ["b"], "next_drill": "c"}
@@ -900,11 +901,14 @@ class GoalsAndCurrentQualitiesTests(TestCase):
                               "json": lambda self: {"candidates": [{"content": {"parts": [
                                   {"text": _json.dumps(payload)}]}}]}})()
         with _patch("apps.economy.vocalcoach._key", return_value="k"), \
-             _patch("apps.economy.gemini.requests.post", return_value=fake):
+             _patch("apps.economy.gemini.requests.post", return_value=fake) as sent:
             out, err = score_take("rapz", SimpleUploadedFile("t.mp3", b"x"),
                                   "audio/mpeg", genre="Trap", target="bass",
                                   difficulty="builder", style="Drill ⚔️")
         self.assertIsNone(err)
+        # What it HEARD is said even when it is not the style they picked, and it was asked for in this same call.
+        self.assertEqual(out["skill_heard"], {"key": "trap", "label": "Trap 🏚️", "group": "Rapping", "why": "Rolling hats"})
+        self.assertIn("skill_heard", str(sent.call_args))
         self.assertEqual(out["now"], "🎤 you're here")
         self.assertEqual(out["goal"], "🎯 aim here")
         self.assertEqual(out["range_profile"], "🧔 Bass, D2–B4")

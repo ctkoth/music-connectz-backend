@@ -691,6 +691,10 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
         if note:
             prompt = f"{note}\n\n{prompt}"
         prompt = f"{prose_voice(user, surface='coach')}\n\n{prompt}"
+        # The style or skill it HEARD, named from the SkillZ list (skillheard.py). Same answer, no second call.
+        from . import skillheard
+        if heard_ask := skillheard.ask(app_key):
+            prompt = f"{heard_ask}\n\n{prompt}"
     # Normalise BEFORE the call. An unsupported container is a refusal we can
     # give instantly and explain, rather than a round trip that comes back as a
     # generic failure the member reads as "my take was bad".
@@ -974,6 +978,10 @@ def score_take(app_key, f, content_type, *, genre, target, difficulty, style=Non
             "think": {"used": False, "model": "",
                       "reason": "A reference listen has no fixes pass."},
         })
+    else:
+        from . import skillheard
+        if skill := skillheard.clean(parsed.get("skill_heard"), app_key):
+            result["skill_heard"] = skill
     if think:
         from . import coach_think
         coach_think.apply(
