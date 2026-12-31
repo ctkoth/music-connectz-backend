@@ -13,9 +13,8 @@ Rules (CollabZ-style, adapted):
   paid 1:1 contact between users is adult-verified only, snapshot pattern
   preserved by the existing gate).
 
-Rating source is pluggable: we try the platform's RateZ-style rating first
-(apps.common.ratings.get_skill_rating), then a locally stored TeacherSkillRating,
-then fall back to the SkillZ level for that skill's app_key. Highest wins.
+Money: a live lesson is paid for when it is asked for and held here until it has happened (`money.py`). Times are in
+`times.py`, what counts as a teaching rating is in `skills.py`, the files of a recorded lesson are in `files.py`.
 """
 from decimal import Decimal
 
@@ -70,32 +69,9 @@ class TeacherSkillRating(models.Model):
 
 
 def get_skill_rating(user, skill: str) -> int:
-    """Best-known rating for user+skill. Defensive, highest source wins."""
-    best = 0
-    # 1) Platform RateZ-style source, if present
-    try:  # pragma: no cover - environment dependent
-        from apps.common.ratings import get_skill_rating as _ext
-
-        best = max(best, int(_ext(user, skill) or 0))
-    except Exception:
-        pass
-    # 2) Local store
-    try:
-        row = TeacherSkillRating.objects.filter(user=user, skill=skill).first()
-        if row:
-            best = max(best, row.rating)
-    except Exception:
-        pass
-    # 3) SkillZ level fallback (level 6+ in that app's training == rating 6+)
-    try:
-        from apps.skillz.models import TrainingProfile
-
-        prof = TrainingProfile.objects.filter(user=user, app_key=skill).first()
-        if prof:
-            best = max(best, prof.level)
-    except Exception:
-        pass
-    return best
+    """The member's rating in a skill, 0-10, rounded down. What counts is in `skills.py`."""
+    from .skills import standing
+    return int(standing(user, skill)["rating"])
 
 
 class LessonOffer(models.Model):
@@ -122,6 +98,11 @@ class LessonOffer(models.Model):
         help_text="Deliver over CallZ video. StatZ-exclusive on both sides.",
     )
     rating_snapshot = models.PositiveSmallIntegerField(default=0)  # rating at publish time
+    minutes = models.PositiveSmallIntegerField(default=60)  # how long one lesson is (a per-hour price is worked out from it)
+    # When this teacher teaches: [{"d": 0-6 (Monday 0), "from": "16:00", "to": "20:00"}] on the clock of `tz`. Empty: the student
+    # proposes any time.
+    weekly = models.JSONField(default=list, blank=True)
+    tz = models.CharField(max_length=64, blank=True, default="")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -144,16 +125,51 @@ class LessonBooking(models.Model):
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_REQUESTED)
     method = models.CharField(max_length=12, choices=METHOD_CHOICES, default=METHOD_IN_PERSON)
     note = models.CharField(max_length=280, blank=True, default="")
+    starts_at = models.DateTimeField(null=True, blank=True, db_index=True)   # null: booked before lessons had a time
+    minutes = models.PositiveSmallIntegerField(default=60)
+    where = models.CharField(max_length=300, blank=True, default="")         # address or link: the two of them only
+    # "": nothing was taken (booked before money was held) · held · paid (the teacher has it) · refunded (the student has it)
+    money = models.CharField(max_length=8, blank=True, default="", db_index=True)
+    held_cents = models.PositiveIntegerField(default=0)
+    fee_cents = models.PositiveIntegerField(default=0)       # the platform's part of it, fixed when it was booked
+    problem = models.CharField(max_length=500, blank=True, default="")       # the student said something went wrong
+    lesson_notes = models.TextField(blank=True, default="")  # what the teacher wrote down for the student
+    reminded = models.CharField(max_length=4, blank=True, default="")        # "" · day · hour
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ("-created_at",)
 
+    @property
+    def ends_at(self):
+        from datetime import timedelta
+        return self.starts_at + timedelta(minutes=self.minutes) if self.starts_at else None
+
     def compute_total(self) -> Decimal:
         if self.pricing_mode == MODE_HOUR:
             return (self.offer.price * self.hours).quantize(Decimal("0.01"))
         return self.offer.price.quantize(Decimal("0.01"))
+
+
+def lesson_link(a, b):
+    """A lesson the teacher said yes to, between these two, either way round."""
+    from django.db.models import Q
+    return LessonBooking.objects.filter(Q(student=a, offer__teacher=b) | Q(student=b, offer__teacher=a),
+                                        status__in=(STATUS_ACCEPTED, STATUS_COMPLETED)).exists()
+
+
+def lesson_now(a, b):
+    """Is a lesson over CallZ between them on now (or about to be)? It is already paid for, so the call itself is free."""
+    from datetime import timedelta
+
+    from django.db.models import Q
+    from django.utils import timezone
+    now = timezone.now()
+    rows = LessonBooking.objects.filter(Q(student=a, offer__teacher=b) | Q(student=b, offer__teacher=a), method=METHOD_CALLZ,
+                                        status=STATUS_ACCEPTED, starts_at__lte=now + timedelta(minutes=15),
+                                        starts_at__gt=now - timedelta(hours=3))
+    return any(r.ends_at + timedelta(minutes=30) > now for r in rows)
 
 
 class LessonPayment(models.Model):
@@ -200,6 +216,9 @@ VISIBILITY_CHOICES = [
     (VIS_STATZ, "StatZ tier"),
     (VIS_PRIVATE, "Only me"),
 ]
+
+
+TOP = ("statz", "debug")          # the owner's own tier opens everything StatZ does
 
 
 def get_user_tier(user) -> str:
@@ -258,9 +277,9 @@ class LessonPost(models.Model):
             return False
         tier = get_user_tier(user)
         if self.visibility == VIS_PREMIUM:
-            return tier in ("premium", "statz")
+            return tier != "free"
         if self.visibility == VIS_STATZ:
-            return tier == "statz"
+            return tier in TOP
         return False
 
     def __str__(self):
@@ -285,3 +304,55 @@ class LessonPostPurchase(models.Model):
 
     def __str__(self):
         return f"{self.student} unlocked {self.post_id} for {self.amount}"
+
+
+def part_path(instance, filename):
+    """A name nobody can guess: /media/ serves any path it is given, and these files are what people pay for."""
+    import os
+    import secrets
+    return f"lessonz/{instance.user_id}/{secrets.token_urlsafe(24)}{os.path.splitext(filename or '')[1].lower()[:5]}"
+
+
+class LessonPart(models.Model):
+    """One part of a recorded lesson: a video, a recording, a PDF or a picture (`files.py`)."""
+
+    post = models.ForeignKey(LessonPost, on_delete=models.CASCADE, related_name="parts")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lesson_parts")
+    title = models.CharField(max_length=120, blank=True, default="")
+    kind = models.CharField(max_length=5)                        # files.KINDS
+    mime = models.CharField(max_length=40, default="")
+    file = models.FileField(upload_to=part_path)
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    seconds = models.PositiveIntegerField(default=0)             # how long it plays, as the teacher's device read it
+    position = models.PositiveSmallIntegerField(default=0)
+    free = models.BooleanField(default=False)                    # anybody who can see the lesson may open this one
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("position", "id")
+
+
+class LessonPartDone(models.Model):
+    """A student finished a part. It is their own place in the lesson and nothing else reads it."""
+
+    part = models.ForeignKey(LessonPart, on_delete=models.CASCADE, related_name="done_by")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lesson_parts_done")
+
+    class Meta:
+        unique_together = ("part", "student")
+
+
+class LessonReview(models.Model):
+    """What a student who had the lesson made of it (`reviews.py`). One each for a listing; writing again replaces it."""
+
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lessonz_reviews")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lessonz_reviews_given")
+    ref = models.CharField(max_length=24)                        # offer:12 or post:3
+    score = models.PositiveSmallIntegerField()                   # 1-10
+    text = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("student", "ref")
+        indexes = [models.Index(fields=["ref"]), models.Index(fields=["teacher"])]

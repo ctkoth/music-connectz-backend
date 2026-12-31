@@ -520,7 +520,8 @@ def storage_used_bytes(user):
              .aggregate(t=models.Sum("size_bytes"))["t"] or 0)
             + (BeatFile.objects.filter(user=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0)
             # A collab this member's plan covers (collabspace.py): kept once, and counted here whoever sent it.
-            + (SharedBlob.objects.filter(space__cover=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0))
+            + (SharedBlob.objects.filter(space__cover=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+            + (user.lesson_parts.aggregate(t=models.Sum("size_bytes"))["t"] or 0))      # recorded lessons (apps/lessonz/files.py)
 
 
 def mark_upload_missing(upload):
@@ -2602,6 +2603,7 @@ class Notification(models.Model):
         ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
         ("welcome", "New-member reminder"), ("newpost", "New post"), ("event_reminder", "Calendar event reminder"),
         ("whatsnew", "Something new to use"), ("board_reply", "Reply on a board"),
+        ("lesson", "Lesson booked, answered or soon"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")

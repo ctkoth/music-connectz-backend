@@ -259,6 +259,16 @@ FEATURES = [
                  "Free. 🐒",
         "polly": "🎧 Your playlists can play by themselves now, one song and then the next. Maybe make one for a friend and send the link? "
                  "It's free. ❄️"}},
+    {"key": "lessonz_real", "tab": "lessonz", "live": _at(2027, 1, 12), "lines": {
+        "standard": "🎓 New in LessonZ: pick a time and book a live lesson, and your money is held until it has happened. Or watch recorded "
+                    "lessons, part by part.",
+        "corey": "🎓 Book a lesson at a time that works and your money sits safe until it really happened. Or watch one part by part at your "
+                 "own pace. Learn something, or teach it. 🔥",
+        "lilith": "Asking somebody to teach you takes a little trust. In LessonZ you pick a time, and your money is held until the lesson has "
+                  "happened. There are recorded lessons too, for going slowly. 🌙",
+        "leemy": "🎓 LessonZ, updated. Live: pick a time, money held until it's done. Recorded: video, part by part. Teachers set their hours. 🐒",
+        "polly": "🎓 You can pick a time for a lesson now, and your money waits until it has happened. Maybe a recorded one first, a little "
+                 "piece at a time? ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

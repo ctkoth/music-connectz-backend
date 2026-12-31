@@ -10,10 +10,12 @@ always returned "free". `BookingActionView`'s "complete" hooked into
 actually charged the student or paid the teacher. None of the three ever
 raised — the except swallowed every one of them.
 """
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.economy.models import TIER_FREE, TIER_STATZ, membership_for, profile_for, wallet_for
@@ -25,6 +27,16 @@ from .models import (
 
 User = get_user_model()
 PW = "hunter2hunter2"
+
+
+def soon():
+    return (timezone.now() + timedelta(days=3)).isoformat()
+
+
+def rich(u, cents=50000):
+    w = wallet_for(u)
+    w.money_cents = cents
+    w.save(update_fields=["money_cents"])
 
 
 def verified_adult(username, rating_skill=None, rating=8, tier=None):
@@ -54,10 +66,11 @@ class AdultVerificationGateTests(TestCase):
         self.assertEqual(r.status_code, 403)
         self.assertEqual(LessonOffer.objects.count(), 0)
 
-    def test_an_unverified_member_cannot_even_browse(self):
+    def test_an_unverified_member_may_look(self):
+        # It was 403 until January 2027. Looking contacts nobody; booking and teaching still take the ID check.
         u = User.objects.create_user("unverified2", "u2@x.test", PW)
         c = APIClient(); c.force_authenticate(u)
-        self.assertEqual(c.get("/api/lessonz/offers/").status_code, 403)
+        self.assertEqual(c.get("/api/lessonz/offers/").status_code, 200)
 
     def test_a_verified_adult_with_a_qualifying_rating_can_publish(self):
         u = verified_adult("teach1", rating_skill="singz")
@@ -81,10 +94,11 @@ class TierDetectionTests(TestCase):
     def test_a_real_statz_member_can_book_a_callz_lesson(self):
         teacher = verified_adult("callzteacher", rating_skill="rapz")
         student = verified_adult("callzstudent", tier=TIER_STATZ)
+        rich(student)
         offer = LessonOffer.objects.create(teacher=teacher, skill="rapz", title="Flow",
                                            price=Decimal("10.00"), callz_ok=True, rating_snapshot=8)
         c = APIClient(); c.force_authenticate(student)
-        r = c.post("/api/lessonz/bookings/", {"offer": offer.id, "method": "callz", "hours": "1", "pricing_mode": "per_hour"}, format="json")
+        r = c.post("/api/lessonz/bookings/", {"offer": offer.id, "method": "callz", "starts_at": soon()}, format="json")
         self.assertEqual(r.status_code, 201, r.data)
 
     def test_a_free_member_is_still_refused_callz(self):
@@ -93,7 +107,7 @@ class TierDetectionTests(TestCase):
         offer = LessonOffer.objects.create(teacher=teacher, skill="rapz", title="Flow",
                                            price=Decimal("10.00"), callz_ok=True, rating_snapshot=8)
         c = APIClient(); c.force_authenticate(student)
-        r = c.post("/api/lessonz/bookings/", {"offer": offer.id, "method": "callz", "hours": "1", "pricing_mode": "per_hour"}, format="json")
+        r = c.post("/api/lessonz/bookings/", {"offer": offer.id, "method": "callz", "starts_at": soon()}, format="json")
         self.assertEqual(r.status_code, 403)
 
 
@@ -149,9 +163,10 @@ class OfferEditTests(TestCase):
 
     def test_an_existing_bookings_total_is_untouched_by_a_later_price_edit(self):
         student = verified_adult("offerstudent")
+        rich(student)
         sc = APIClient(); sc.force_authenticate(student)
         b = sc.post("/api/lessonz/bookings/",
-                    {"offer": self.offer.id, "hours": "1", "method": "remote", "pricing_mode": "per_hour"}, format="json").data
+                    {"offer": self.offer.id, "method": "remote", "starts_at": soon()}, format="json").data
         self.assertEqual(Decimal(b["agreed_total"]), Decimal("20.00"))
         self.c.patch(f"/api/lessonz/offers/{self.offer.id}/", {"price": "999.00"}, format="json")
         booking = LessonBooking.objects.get(pk=b["id"])
@@ -242,10 +257,9 @@ class PaymentWiringTests(TestCase):
         w.save(update_fields=["money_cents"])
         self.offer = LessonOffer.objects.create(teacher=self.teacher, skill="singz", title="x",
                                                 price=Decimal("20.00"), rating_snapshot=8)
-        sc = APIClient(); sc.force_authenticate(self.student)
-        b = sc.post("/api/lessonz/bookings/",
-                   {"offer": self.offer.id, "hours": "1", "method": "remote", "pricing_mode": "per_hour"}, format="json").data
-        self.booking = LessonBooking.objects.get(pk=b["id"])
+        # Booked before lessons had a time and money was held: those are still charged when the teacher completes them.
+        self.booking = LessonBooking.objects.create(offer=self.offer, student=self.student, pricing_mode="per_hour", method="remote",
+                                                    agreed_total=Decimal("20.00"))
         tc = APIClient(); tc.force_authenticate(self.teacher)
         tc.post(f"/api/lessonz/bookings/{self.booking.id}/accept/", {}, format="json")
         self.tc = tc

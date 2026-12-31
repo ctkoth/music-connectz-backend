@@ -1,9 +1,11 @@
 from django.urls import path
 
-from .posts import PostDetailView, PostListCreateView, PostUnlockView
+from .files import PartOpenView, PartsView, PartView
+from .posts import PostDetailView, PostListCreateView, PostPublicView, PostUnlockView
+from .reviews import ReviewsView
 from .views import (
-    BookingActionView, BookingListCreateView, EligibilityView, OfferDetailView, OfferPublicView,
-    OfferListCreateView,
+    BookingActionView, BookingListCreateView, EligibilityView, MetaView, OfferDetailView, OfferListCreateView,
+    OfferPublicView, ProblemsView,
 )
 
 # SkillZ wiring for consistency with other creator apps (defensive).
@@ -17,6 +19,13 @@ except Exception:  # pragma: no cover
             return []
 
 urlpatterns = [
+    path("meta/", MetaView.as_view(), name="lessonz-meta"),
+    path("problems/", ProblemsView.as_view(), name="lessonz-problems"),
+    path("reviews/", ReviewsView.as_view(), name="lessonz-reviews"),
+    path("posts/<int:pk>/public/", PostPublicView.as_view(), name="lessonz-post-public"),
+    path("posts/<int:pk>/parts/", PartsView.as_view(), name="lessonz-parts"),
+    path("parts/<int:pk>/", PartView.as_view(), name="lessonz-part"),
+    path("parts/open/<str:token>/", PartOpenView.as_view(), name="lessonz-part-open"),
     path("eligibility/", EligibilityView.as_view(), name="lessonz-eligibility"),
     path("offers/", OfferListCreateView.as_view(), name="lessonz-offers"),
     path("offers/<int:pk>/", OfferDetailView.as_view(), name="lessonz-offer-detail"),

@@ -185,7 +185,7 @@ def is_cold(me, other):
     """True when `me` writing to `other` opens a conversation with nobody's say-so.
 
     Free: any earlier message in either direction (a reply, a follow-up), someone
-    who follows `me` (they asked to hear from them), and a live accepted collab.
+    who follows `me` (they asked to hear from them), and a live accepted collab, a lesson booked between them.
     What is left is a stranger, which is the only case spam needs a price for.
     Read BEFORE the message exists — afterwards every conversation has history.
     """
@@ -194,7 +194,8 @@ def is_cold(me, other):
         return False
     if Follow.objects.filter(follower=other, following=me).exists():
         return False
-    return not collab_link(me, other)
+    from apps.lessonz.models import lesson_link         # a booked lesson: they have to be able to find each other
+    return not (collab_link(me, other) or lesson_link(me, other))
 
 
 class MessagesView(APIView):

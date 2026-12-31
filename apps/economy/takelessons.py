@@ -7,8 +7,8 @@ scale and gets neither — nothing is said that the number does not support.
 Honesty rules, because this sits on the most-read screen in the app:
 
 * **One take is an invitation, not a qualification.** LessonZ already says who may teach
-  (`MIN_TEACH_RATING`, the member's rating in that skill — RateZ, a stored rating, or their
-  SkillZ level, highest wins). The CTA states that rating next to the take's score and says
+  (`MIN_TEACH_RATING`, the member's rating in that skill: the AI coach over their last takes, or
+  other members, highest wins). The CTA states that rating next to the take's score and says
   what is still needed, instead of promising a door the server will then refuse.
 * **Teachers are real offers** (`LessonOffer`, active, same skill), never invented, shown
   with the price BEFORE anything is booked, best-rated first. No offers means the screen
@@ -37,13 +37,9 @@ def zone(score):
 
 
 def skill_names(app_key):
-    """The names a teacher might have filed the same skill under: the coach's key
-    ('guitarz'), without the Z ('guitar'), and its label ('GuitarZ')."""
-    from .instruments import profile_for_app
-    names = {app_key.lower(), profile_for_app(app_key)["label"].lower()}
-    if app_key.lower().endswith("z"):
-        names.add(app_key.lower()[:-1])
-    return names
+    """Every name a teacher might have filed the same skill under ('guitarz', 'guitar', 'piano' for KeyZ)."""
+    from apps.lessonz.skills import names_for
+    return names_for(app_key)
 
 
 def context(user, app_key, memo=None):
