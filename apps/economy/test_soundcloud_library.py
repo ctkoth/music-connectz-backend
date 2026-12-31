@@ -95,39 +95,18 @@ class ApplyTests(Base):
     def go(self, which, ids, vis, **kw):
         return self.c.post(LIB + which + "/", {"ids": ids, "visibility": vis, **kw}, format="json")
 
-    def test_preview_equals_apply_and_ledger(self):
+    def test_publishing_a_batch_is_free_even_with_priced_skills_and_no_energy(self):
         self.priced()
-        w = wallet_for(self.me); w.energy = 500; w.save(update_fields=["energy", "updated_at"])
-        ps = [self.post(n, skills_used=["Mix"]) for n in range(3)]
-        ids = [p.id for p in ps]
+        w = wallet_for(self.me); w.energy = 0; w.save(update_fields=["energy", "updated_at"])
+        ids = [self.post(n, skills_used=["Mix"]).id for n in range(3)]
         pre = self.go("preview", ids, "public").data
-        self.assertEqual(pre["cost"]["amount"], 120)
+        self.assertEqual(pre["cost"]["amount"], 0)
         self.assertTrue(pre["affordable_all"])
-        before = wallet_for(self.me).energy
         out = self.go("apply", ids, "public").data
-        self.assertEqual(out["charged"]["amount"], 120)
-        self.assertEqual(before - wallet_for(self.me).energy, 120)
-        self.assertEqual(Transaction.objects.filter(user=self.me, resource="energy").count(), 3)
+        self.assertEqual((out["published"], out["charged"]["amount"]), (3, 0))
+        self.assertFalse(Transaction.objects.filter(user=self.me, resource="energy").exists())
         again = self.go("apply", ids, "public").data
-        self.assertEqual(again["charged"]["amount"], 0)
         self.assertEqual(again["skipped"], 3)
-
-    def test_stops_when_funds_run_out_no_overcharge(self):
-        self.priced()
-        w = wallet_for(self.me)
-        w.energy = 90
-        w.save(update_fields=["energy", "updated_at"])
-        ps = [self.post(n, skills_used=["Mix"]) for n in range(4)]
-        ids = [p.id for p in ps]
-        pre = self.go("preview", ids, "public").data
-        self.assertFalse(pre["affordable_all"])
-        self.assertEqual(pre["affordable_count"], 2)
-        out = self.go("apply", ids, "public").data
-        self.assertEqual(out["published"], 2)
-        self.assertEqual(out["charged"]["amount"], 80)
-        self.assertEqual(wallet_for(self.me).energy, 10)
-        self.assertEqual(out["not_attempted"], 1)
-        self.assertEqual(Post.objects.filter(visibility="private").count(), 2)
 
     def test_soundcloud_private_needs_consent(self):
         p = self.post(1, embed=imp("Sec", 1, 5, private=True))

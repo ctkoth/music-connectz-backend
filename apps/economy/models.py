@@ -5359,14 +5359,14 @@ BADGES = {
     "gifted": {
         "name": "Gifted", "emoji": "🎁", "title": "Gifted", "gifted": False,
         "icon": "badge_gifted.png", "temporary": True,
-        "desc": "Your work scores 8+. Posting costs you less.",
+        "desc": "Your work scores 8+. Your entries cost you less.",
         "how": "Hold a median rating of 8+ across at least 5 rated posts. It "
                "lapses if the median falls.",
         # Rewards the WORK, which is the thing this economy is supposed to
         # price. It reads through post_cost_cents, so the discount is on the
         # button before the post is made.
         "effects": {"post_discount_pct": 25},
-        "effect_note": "25% off the Energy every post costs you.",
+        "effect_note": "25% off the Energy a battle, venue or collab entry costs you.",
         "check": lambda u: (_rated_posts(u) >= 5
                             and (_post_rating_median(u) or 0) >= 8),
     },
@@ -6242,8 +6242,7 @@ class OccOutput(models.Model):
     items = models.JSONField(default=list, blank=True)
     genre = models.CharField(max_length=40, blank=True, default="")
     skills_used = models.JSONField(default=list, blank=True)
-    # Posting charges energy equal to the combined skill price, so the output
-    # carries it and the share button can state the cost BEFORE it's pressed.
+    # The combined price of its skills, recorded on the output. Sharing it is free.
     skill_cost_cents = models.PositiveIntegerField(default=0)
 
     shared_post = models.ForeignKey("Post", on_delete=models.SET_NULL, null=True, blank=True,

@@ -6,16 +6,13 @@ imported posts, then set each one (or a batch) to public / restricted / private.
 
 Nothing in this file posts anything itself. Every change goes through
 `postz.change_visibility`, the same function PostZ's own edit uses, so there is
-one price, one private-track consent rule and one place a charge is written.
+one private-track consent rule.
 
 NOTHING HERE HAS RUN AGAINST SOUNDCLOUD. It never talks to SoundCloud: it reads
 what the import stored. Tests mock the import.
 
 DECISIONS (see CLAUDE.md-style reasoning in the tests)
-* Price: whatever `change_visibility` charges (the unpaid shortfall of the
-  post's skill cost; an import has no skills, so usually 0). The preview calls
-  `post_cost_cents` itself, never a copy of it. A batch is STRICT: an item whose
-  cost cannot be covered is not published for part of its price; the batch stops.
+* Price: publishing is free, like every feed post. `publish_cost` stays in the payload, always 0.
 * Dating: a call that publishes TWO OR MORE drafts dates them to their own
   SoundCloud release date (never later than they already are). A publish of one
   keeps its date, so it can't be used to bump a post to the top or to re-earn the
@@ -42,7 +39,7 @@ from rest_framework.views import APIView
 
 from .models import Post, RESTRICTED_JOIN_REWARD_SPINAZ, wallet_for
 from .postz import (JOIN_MIN_ACTIVE_SECONDS, JOIN_REWARD_DAILY_CAP_PER_AUTHOR,
-                    VisibilityRefused, change_visibility, post_cost_cents)
+                    VisibilityRefused, change_visibility)
 from .soundcloud_import import has_private_track, import_cap, is_import_embed
 from .catalog import limits_for
 from .models import membership_for
@@ -104,25 +101,8 @@ def _sc_url(e):
     return ""
 
 
-class Pricer:
-    """post_cost_cents, asked once per distinct skills list."""
-
-    def __init__(self, user):
-        self.user, self.memo = user, {}
-
-    def owed(self, p):
-        if p.visibility != "private":
-            return 0
-        key = tuple(s for s in (p.skills_used or []) if isinstance(s, str))
-        if key not in self.memo:
-            self.memo[key] = post_cost_cents(self.user, list(key))[0]
-        return max(0, self.memo[key] - p.skill_cost_cents)
-
-
-def _row(p, pricer, energy):
+def _row(p):
     e = import_embed(p)
-    owed = pricer.owed(p)
-    can = owed <= energy
     return {
         "id": p.id, "title": p.title, "soundcloud_url": _sc_url(e),
         "artwork": e.get("artwork") or "",
@@ -131,9 +111,10 @@ def _row(p, pricer, energy):
         "imported_at": e.get("imported_at") or "",
         "released_at": e.get("released_at") or "",
         "created_at": p.created_at.isoformat(),
-        "publish_cost": {"resource": "energy", "amount": owed},
-        "can_publish": can,
-        "why_not": "" if can else f"Publishing this one costs {owed} ⚡ and you have {energy}.",
+        # Publishing is free, like every feed post. The keys stay for the screen that reads them.
+        "publish_cost": {"resource": "energy", "amount": 0},
+        "can_publish": True,
+        "why_not": "",
     }
 
 
@@ -178,11 +159,10 @@ class LibraryView(APIView):
             page = 1
         chunk = sel[(page - 1) * PAGE_SIZE: page * PAGE_SIZE]
         energy = max(0, wallet_for(user).energy or 0)
-        pricer = Pricer(user)
         tier = membership_for(user).tier
         cap = import_cap(tier)
         return Response({
-            "rows": [_row(p, pricer, energy) for p in chunk],
+            "rows": [_row(p) for p in chunk],
             "page": page, "page_size": PAGE_SIZE, "matching": len(sel),
             "pages": max(1, -(-len(sel) // PAGE_SIZE)),
             "counts": counts,
@@ -228,9 +208,7 @@ def _target(d):
 
 def _plan(user, ids, by_id, target, confirm):
     """Walk the request in order, exactly as apply will."""
-    pricer = Pricer(user)
     have = max(0, wallet_for(user).energy or 0)
-    left = have
     items, stopped = [], None
     for n, i in enumerate(ids):
         p = by_id.get(i)
@@ -250,14 +228,8 @@ def _plan(user, ids, by_id, target, confirm):
                           "reason": "Private on SoundCloud: publishing shares its secret link. "
                                     "Tick the box to include it."})
             continue
-        owed = pricer.owed(p) if leaving else 0
-        if owed > left:
-            stopped = (f"Stopped: the next track costs {owed} ⚡ and you have {left}.")
-            items.append({"id": i, "title": p.title, "outcome": "insufficient", "cost": owed, "reason": stopped})
-            continue
-        left -= owed
         items.append({"id": i, "title": p.title, "outcome": "would_publish" if leaving else "would_change",
-                      "cost": owed, "reason": ""})
+                      "cost": 0, "reason": ""})
     return items, have, stopped
 
 
@@ -361,7 +333,7 @@ class ApplyView(APIView):
             e = import_embed(p)
             try:
                 out = change_visibility(
-                    user, p, target, share_private_track=confirm, strict_funds=True,
+                    user, p, target, share_private_track=confirm,
                     backdate_to=_parse(e.get("released_at")) if backdate else None)
             except VisibilityRefused as r:
                 if r.status == status.HTTP_409_CONFLICT:

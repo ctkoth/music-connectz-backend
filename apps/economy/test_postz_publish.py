@@ -99,66 +99,12 @@ class PublishingChargesTheShortfallTests(TestCase):
         w.energy = 1000
         w.save(update_fields=["energy", "updated_at"])
 
-    def test_an_import_with_no_skills_publishes_for_only_the_floor(self):
-        # Every SoundCloud track lands with no skills_used — there is nothing
-        # to price, so only the post floor is owed on publish (import itself is free).
-        from apps.economy.catalog import POST_ENERGY_FLOOR
+    def test_publishing_is_free_whatever_skills_are_on_it(self):
         p = Post.objects.create(author=self.author, title="Track",
-                                visibility="private", skill_cost_cents=0)
-        w = wallet_for(self.author)
-        before = w.energy
-        self.client.post(EDIT_URL, {"edit_id": p.pk, "visibility": "public"}, format="json")
-        w.refresh_from_db()
-        self.assertEqual(w.energy, before - min(before, POST_ENERGY_FLOOR))
-
-    def test_a_never_charged_draft_is_charged_in_full_on_publish(self):
-        """A member added a priced skill to an imported draft before
-        publishing — the moment it can first reach anybody is the moment the
-        normal cost applies, per soundcloud_import.py's own promise."""
-        p = Post.objects.create(author=self.author, title="Track",
-                                visibility="private", skill_cost_cents=0,
-                                skills_used=["Mixing"])
-        w = wallet_for(self.author)
-        before = w.energy
+                                visibility="private", skill_cost_cents=0, skills_used=["Mixing"])
+        before = wallet_for(self.author).energy
         r = self.client.post(EDIT_URL, {"edit_id": p.pk, "visibility": "public"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
-        w.refresh_from_db()
-        self.assertEqual(before - w.energy, 40)
+        self.assertEqual(wallet_for(self.author).energy, before)
         p.refresh_from_db()
-        self.assertEqual(p.skill_cost_cents, 40)
-
-    def test_a_post_already_charged_at_creation_is_never_charged_again(self):
-        """A normal composer-made private post pays at creation regardless of
-        visibility — publishing it later must not bill the same skills twice."""
-        p = Post.objects.create(author=self.author, title="Track",
-                                visibility="private", skill_cost_cents=40,
-                                skills_used=["Mixing"])
-        w = wallet_for(self.author)
-        before = w.energy
-        self.client.post(EDIT_URL, {"edit_id": p.pk, "visibility": "public"}, format="json")
-        w.refresh_from_db()
-        self.assertEqual(w.energy, before, "the same 40c must not be taken twice")
-
-    def test_toggling_private_and_back_does_not_charge_a_second_time(self):
-        p = Post.objects.create(author=self.author, title="Track",
-                                visibility="private", skill_cost_cents=0,
-                                skills_used=["Mixing"])
-        self.client.post(EDIT_URL, {"edit_id": p.pk, "visibility": "public"}, format="json")
-        w = wallet_for(self.author)
-        after_first_publish = w.energy
-        self.client.post(EDIT_URL, {"edit_id": p.pk, "visibility": "private"}, format="json")
-        self.client.post(EDIT_URL, {"edit_id": p.pk, "visibility": "public"}, format="json")
-        w.refresh_from_db()
-        self.assertEqual(w.energy, after_first_publish)
-
-    def test_a_free_member_short_on_energy_is_charged_only_what_they_have(self):
-        # Same rule the normal creation path follows: charged = min(cost, balance).
-        w = wallet_for(self.author)
-        w.energy = 10
-        w.save(update_fields=["energy", "updated_at"])
-        p = Post.objects.create(author=self.author, title="Track",
-                                visibility="private", skill_cost_cents=0,
-                                skills_used=["Mixing"])
-        self.client.post(EDIT_URL, {"edit_id": p.pk, "visibility": "public"}, format="json")
-        w.refresh_from_db()
-        self.assertEqual(w.energy, 0)
+        self.assertEqual(p.visibility, "public")
