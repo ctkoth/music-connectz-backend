@@ -60,6 +60,8 @@ HABIT_DAILY_CAP = 6
 TASK_DAILY_CAP = 6
 # Calendar event reminders likewise (calendarz_remind.py): their own allowance, so a busy calendar cannot eat a message.
 EVENT_DAILY_CAP = 6
+# Being asked to answer somebody is one a day for a member (unanswered.py); the owner hears about each one left waiting.
+ASK_DAILY_CAP = 5
 # When a member's own timezone isn't known yet: US Eastern (New York /
 # Connecticut), where most of this platform's members are — Corey's call.
 # Quiet hours and the 6pm habit reminder both use it, so an unknown zone gets
@@ -75,6 +77,7 @@ KINDS = {
     "pay": ("Money in or out", True),
     "lesson": ("Lessons: asked for, answered, and about to start", True),
     "opportunity": ("OpportunitieZ: somebody answered, shortlisted or chose you", True),
+    "ask": ("Somebody is waiting for a first answer, and you fit. At most one a day", True),
     "partnerz": ("PartnerZ and collabs", True),
     "habit_reminder": ("Your habit reminders", True),
     "task_reminder": ("Your Lilith task reminders", True),
@@ -90,7 +93,7 @@ KINDS = {
 }
 TITLES = {
     "rate": "New rating", "comment": "New comment", "message": "New message", "board_reply": "BoardZ",
-    "pay": "Payment", "lesson": "LessonZ", "opportunity": "OpportunitieZ", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
+    "pay": "Payment", "lesson": "LessonZ", "opportunity": "OpportunitieZ", "ask": "Be the first to answer", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
     "task_reminder": "Task reminder", "event_reminder": "Event reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post", "whatsnew": "New on Music ConnectZ",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
     "system": "Music ConnectZ",
@@ -132,11 +135,28 @@ def _quiet_now(prefs, now=None):
     return a <= h < b if a < b else (h >= a or h < b)
 
 
+def path_for(item):
+    """The page a target is on, or "" when the kind of notice decides."""
+    what, _, rest = item.partition(":")
+    if what == "post":
+        return f"/p/{rest}"
+    if what == "job":
+        return f"/opportunitie?o={rest}"
+    if what == "lesson":
+        return "/lesson"
+    if what == "answers":
+        return "/funnel"
+    if what == "board" and ":" in rest:                          # board:<thread>:<reply>
+        t, r = rest.split(":")
+        return f"/board?t={t}&r={r}"
+    return ""
+
+
 def url_for(n):
     """Where tapping the push lands — the thing it is about, not the home screen."""
     item = n.item_id or ""
-    if item.startswith("post:"):
-        return f"/p/{item.split(':', 1)[1]}"
+    if path_for(item):
+        return path_for(item)
     if item.startswith("chat:"):
         return f"/message?chat={item[5:]}"
     if item.startswith("dm:"):
@@ -145,9 +165,6 @@ def url_for(n):
         return "/message"
     if item.startswith("habit:"):
         return "/journal"
-    if item.startswith("board:") and item.count(":") == 2:      # board:<thread>:<reply>
-        _, t, r = item.split(":")
-        return f"/board?t={t}&r={r}"
     if item.startswith("sonday:"):
         return "/sonday"
     if item.startswith("lilith:"):
@@ -171,7 +188,7 @@ def should_send(user, kind, now=None):
         return "quiet hours"
     since = (now or timezone.now()) - timedelta(hours=24)
     logs = PushLog.objects.filter(user=user, sent_at__gte=since)
-    own_caps = {"habit_reminder": HABIT_DAILY_CAP, "task_reminder": TASK_DAILY_CAP, "event_reminder": EVENT_DAILY_CAP}
+    own_caps = {"habit_reminder": HABIT_DAILY_CAP, "task_reminder": TASK_DAILY_CAP, "event_reminder": EVENT_DAILY_CAP, "ask": ASK_DAILY_CAP}
     if kind in own_caps:
         if logs.filter(kind=kind).count() >= own_caps[kind]:
             return "daily cap"

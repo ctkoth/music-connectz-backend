@@ -2505,7 +2505,9 @@ def onboarding_progress(user):
     return {"score": user.take_scores.exists(),
             "post": Post.objects.filter(author=user).exists(),
             "ratings": min(ONBOARD_RATINGS, ItemRating.objects.filter(user=user).count()),
-            "ratings_needed": ONBOARD_RATINGS}
+            "ratings_needed": ONBOARD_RATINGS,
+            # What somebody who came for people or for work has done about it (the client's first question).
+            "asked": user.opportunities.exists(), "answered": user.opportunity_answers.exists()}
 
 
 def onboarding_done(progress):
@@ -2605,6 +2607,7 @@ class Notification(models.Model):
         ("whatsnew", "Something new to use"), ("board_reply", "Reply on a board"),
         ("lesson", "Lesson booked, answered or soon"),
         ("opportunity", "Answers on OpportunitieZ"),
+        ("ask", "Somebody is waiting for a first answer"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -6678,6 +6681,8 @@ FUNNEL_KINDS = (
     # says how many went; this says what convinced them, which is the question the
     # comparison exists to answer.
     ("landing_cta", "Landing button to the trial pressed"),
+    # A real tap, scroll or key on the front page, once a visit (try_engage's twin): a person who looked and left, or nobody at all.
+    ("land_engage", "Landing page touched or scrolled"),
     ("try_view", "Trial take screen opened"),
     # A real tap, scroll or key press on the trial screen. 156 browsers opened
     # the trial and 1 pressed anything, and nothing could say whether the other
@@ -10673,3 +10678,19 @@ class ChatPulse(models.Model):
     n = models.PositiveBigIntegerField(default=0)
     typing_in = models.CharField(max_length=32, blank=True, default="", db_index=True)   # "dm:<user id>" or "chat:<id>"
     typing_at = models.DateTimeField(null=True, blank=True)
+
+
+class AskWatch(models.Model):
+    """Something a member put out that is waiting for its first answer (unanswered.py): who was asked, and when it came."""
+
+    key = models.CharField(max_length=40, unique=True)               # "post:12", "board:4", "job:9"
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ask_watches")
+    posted_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField()
+    waves = models.PositiveSmallIntegerField(default=0)
+    asked = models.PositiveSmallIntegerField(default=0)
+    last_wave_at = models.DateTimeField(null=True, blank=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+    owner_told_at = models.DateTimeField(null=True, blank=True)
+    back_at = models.DateTimeField(null=True, blank=True)            # when the email about the first answer was settled
+    closed = models.BooleanField(default=False)                      # taken down or made private before anybody answered

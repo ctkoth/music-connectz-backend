@@ -5555,3 +5555,14 @@ BreathZ for breath; a part with no tool goes back to its coach's recorder with t
 - **A strain warning gets BreathZ only when breath is the low, never a range drill**: it would push a voice already strained.
 - Every target is a real `data-tour` anchor. `DRILL_ANCHORS` in `test_scorecard` and the frontend's `partTools.test.mjs` are the
   two copies of that list.
+
+## Somebody answers (Jan 1, 2027)
+
+`unanswered.py` (its docstring has the rules), `AskWatch`, migration 0361, hourly `ask_for_answers`, `test_unanswered.py`. People joined, posted, heard nothing and left.
+
+- **A bulk-created notification never reaches a phone** (push hangs off the save signal), so every "somebody posted" notice was the bell only. Anything that must
+  be seen uses `notify`, one at a time, for a few people.
+- Three members who fit are asked, three others six hours later, then it stops; the owner hears after a day. One ask a member a day.
+- An answer is a rating, a comment, a reply or putting yourself forward, from somebody not credited. Never a like.
+- A new kind of thing that waits for an answer is one reader each in `open_asks`, `first_answers` and `watch_new`.
+- `push.path_for` is where a target opens, for a phone notice and for an email. A `job:` notice used to open the home page.
