@@ -258,7 +258,7 @@ class WaitingForMeView(APIView):
         from .ratez import rating_reward
         from .welcome_reward import REWARD, _eligible
         me, now = request.user, timezone.now()
-        if not (Post.everything.filter(author=me).exists() or me.take_scores.exists() or ItemRating.objects.filter(user=me).exists()):
+        if not (Post.objects.filter(author=me).exists() or me.take_scores.exists() or ItemRating.objects.filter(user=me).exists()):
             return Response({"waiting": []})
         keys = (AskWatch.objects.filter(answered_at__isnull=True, closed=False, posted_at__gte=now - timedelta(days=WATCH_DAYS))
                 .exclude(user=me).exclude(user_id__in=blocked_user_ids(me)).order_by("-posted_at").values_list("key", flat=True)[:100])
