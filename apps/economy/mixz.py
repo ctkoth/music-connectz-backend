@@ -37,7 +37,7 @@ from .catalog import (MASTERING, MASTERING_INTENSITY_LABELS, limits_for, masteri
 from .instruments import profile_for_app
 from .media import stable_media_url
 from .models import MB, MasterWork, TakeScore, Upload, membership_for, profile_for, storage_used_bytes
-from .personaz import ROLE_COACH, personas_of, role_pairs
+from .personaz import coach_pairs, personas_of
 from .trialdoorz import doors as trial_doors
 
 TITLE_MAX = 120
@@ -270,7 +270,7 @@ def coach_choices_for(user):
     order and what each coach is FOR; the screen only lays them out.
 
     - `yours`: the coach for a role the member declared, through the one role table (`ROLE_COACH`). A Rapper's is
-      RapZ, a Singer's SingZ, a Guitarist's GuitarZ. `why` names the role, so the member can see why it comes first.
+      RapZ, a Singer's SingZ, a Guitarist's GuitarZ, and a Band's own default, SongZ. `why` names the role, so the member can see why it comes first.
     - `mix`: the production coach (ProduceZ) — the one that scores the whole mix, not one performance.
     - the rest, in the platform's own order, so every coach stays pickable whatever the member declared.
 
@@ -279,10 +279,9 @@ def coach_choices_for(user):
     by_key = {d["app_key"]: d for d in trial_doors()}
     mine = []
     for persona in personas_of(profile_for(user)):
-        for _emoji, role in role_pairs(persona):
-            key = ROLE_COACH.get(role)
+        for key, role in coach_pairs(persona):
             if key in by_key and key not in {k for k, _ in mine}:
-                mine.append((key, role))
+                mine.append((key, role or persona["name"]))
     taken = {k for k, _ in mine}
     yours = [dict(by_key[k], yours=True, mix=False, why=f"Your role: {role}") for k, role in mine]
     mix, rest = [], []

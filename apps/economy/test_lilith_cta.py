@@ -330,6 +330,11 @@ class ArtistRoleTests(TestCase):
         self.assertEqual(artist_roles({"key": "mixengineer", "skills": [{"name": "mastering"}]}), ["🎙️ Mastering Engineer"])
         self.assertEqual(artist_roles({"key": "deejay", "skills": [{"name": "Beat Juggling 🤹"}, {"name": "radio_sets"}]}),
                          ["💿 Turntablist", "📻 Radio DJ"])
+        self.assertEqual(artist_roles({"key": "band", "skills": [{"name": "Drums 🥁"}, {"name": "band_covers"}, {"name": "wedding_gigs"}]}),
+                         ["🥁 Drummer", "🔁 Cover Band", "💒 Wedding Band"])
+        from .personaz import coach_pairs
+        self.assertEqual(coach_pairs({"key": "Band", "name": "🎸 Band", "skills": [{"name": "band_bass"}]}), [("songz", ""), ("bassz", "Bassist")])
+        self.assertEqual(coach_pairs({"key": "bandana", "skills": []}), [])
         from .royaltyfactor import coach_skill_key
         self.assertEqual([coach_skill_key(s) for s in ("beatmatching", "Beat Juggling 🤹", "beat_making")],
                          [None, None, "producez"])

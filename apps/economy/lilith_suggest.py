@@ -39,6 +39,7 @@ CACHE_SECONDS = 600
 PERSONA_ROUTINES = {
     ("indieartist", "independentartist"): ["breathe_first", "with_the_click", "weekly_challenge", "ship_one"],
     ("producer",): ["ship_one", "release_day", "tidy_portfolio", "weekly_challenge"],
+    ("band",): ["with_the_click", "ship_one", "release_day", "read_the_room"],
     ("deejay", "dj"): ["ship_one", "read_the_room", "with_the_click", "tidy_portfolio"],
     ("mixengineer",): ["ship_one", "skill_check", "tidy_portfolio"],
     ("ghostwriter",): ["one_paragraph", "ship_one", "tidy_portfolio"],
@@ -71,6 +72,7 @@ PERSONA_TASKS = {
     ("designer",): ["make_image", "edit_picture", "manga_page", "make_face"],
     ("videographer", "director"): ["cut_video", "make_video", "make_image"],
     ("producer",): ["make_instrumental", "master_mix", "post_finished"],
+    ("band",): ["take_songz", "post_finished", "start_collab", "master_mix"],
     ("deejay", "dj"): ["master_mix", "post_finished", "message_member"],
     ("mixengineer",): ["master_mix", "post_finished"],
     ("ghostwriter",): ["write_hook", "journal_one"],
@@ -177,17 +179,16 @@ def instruments_of(user):
     """
     from django.db.models import Count
     from .models import TakeScore, profile_for
-    from .personaz import ROLE_COACH, personas_of, role_pairs
+    from .personaz import coach_pairs, personas_of
     since = timezone.now() - timedelta(days=90)
     rows = (TakeScore.objects.filter(user=user, created_at__gte=since, overall__isnull=False)
             .values("app_key").annotate(n=Count("id")).order_by("-n"))
     out = [(r["app_key"], "takes", r["n"]) for r in rows if r["app_key"] in ST.INSTRUMENT_PACKS]
     seen = {a for a, _, _ in out}
     for p in personas_of(profile_for(user)):
-        for _emoji, role in role_pairs(p):
-            app = ROLE_COACH.get(role)
-            if app and app in ST.INSTRUMENT_PACKS and app not in seen:
-                out.append((app, "skill", 0))
+        for app, role in coach_pairs(p):
+            if app in ST.INSTRUMENT_PACKS and app not in seen:
+                out.append((app, "skill" if role else "persona", 0))
                 seen.add(app)
     return out
 
@@ -218,6 +219,7 @@ def suggest(user, on_board_routines=(), on_board_tasks=(), task_limit=MAX_TASK_S
     for app, how, n in instruments_of(user)[:2]:
         label = ST._label(app)
         why = (f"You've sent {n} {label} take{'' if n == 1 else 's'} in the last 90 days." if how == "takes"
+               else f"{label} coaches your whole song." if how == "persona"
                else f"Your skills say you play {label}.")
         for i, rk in enumerate(ST.INSTRUMENT_PACKS[app]):
             offer(rk, 8 - i * 0.6, "instrument", why)

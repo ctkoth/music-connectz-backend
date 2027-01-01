@@ -17,6 +17,8 @@ SHELVES = [
         ("Effortless Mastery", "Kenny Werner", "1996"),
         ("Chronicles: Volume One", "Bob Dylan", "2004"),
         ("The Inner Game of Music", "Barry Green", "1986"),
+        ("Our Band Could Be Your Life", "Michael Azerrad", "2001"),
+        ("Get in the Van", "Henry Rollins", "1994"),
     ]),
     ("Music business", [
         ("All You Need to Know About the Music Business", "Donald S. Passman", "1991"),
@@ -28,6 +30,7 @@ SHELVES = [
         ("The Song Machine", "John Seabrook", "2015"),
         ("Hit Men", "Fredric Dannen", "1990"),
         ("Tour:Smart", "Martin Atkins", "2007"),
+        ("The Tour Book", "Andy Reynolds", "2008"),
         ("Tom Jackson's Live Music Method", "Tom Jackson", "2012"),
     ]),
     ("A&R scouting", [

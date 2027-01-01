@@ -245,6 +245,15 @@ class ReadTests(TestCase):
         self.assertEqual(keys[:2], ["singz", "rapz"])
         self.assertEqual(len(keys), len(set(keys)))
 
+    def test_a_band_gets_songz_first_then_the_coaches_for_its_seats(self):
+        p = profile_for(self.me)
+        for skills, want in (([], ["songz"]), (["lead_vocals", "band_drums"], ["songz", "singz", "drumz"])):
+            p.personas = [{"key": "band", "name": "Band", "skills": [{"name": k} for k in skills]}]
+            p.save()
+            mine = [c for c in self.c.get(URL).json()["coach_choices"] if c["yours"]]
+            self.assertEqual([c["app_key"] for c in mine], want)
+            self.assertEqual(mine[0]["why"], "Your role: Band")
+
     def test_a_member_with_no_declared_role_is_offered_the_mix_coach_first_and_nothing_is_yours(self):
         choices = self.c.get(URL).json()["coach_choices"]
         self.assertEqual(choices[0]["app_key"], "producez")

@@ -414,6 +414,15 @@ _ROLES = {
         ("🎩", "Tap Dancer", {"tap"}), ("🕺", "Freestyle Dancer", {"freestyle"}),
         ("📋", "Choreographer", {"choreography"}), ("👨\u200d🏫", "Dance Teacher", {"teaching"}),
     ],
+    # What the band has, or the kind of band it is. The seats use the artist's words, so a search for a drummer finds both.
+    ("band",): [
+        ("🎤", "Singer", {"lead_vocals", "backing_vocals"}), ("🎸", "Guitarist", {"lead_guitar", "rhythm_guitar"}),
+        ("🎸", "Bassist", {"band_bass", "bass"}), ("🎹", "Keyboardist", {"band_keys", "keys"}), ("🥁", "Drummer", {"band_drums", "drums"}),
+        ("🎺", "Horn Section", {"horn_section"}), ("🎻", "String Section", {"string_section"}),
+        ("✍️", "Originals Band", {"band_originals", "original_songs"}), ("🔁", "Cover Band", {"band_covers", "cover_songs"}),
+        ("🌀", "Jam Band", {"jamming"}), ("💒", "Wedding Band", {"wedding_gigs", "weddings"}),
+        ("🎪", "Festival Band", {"festival_gigs", "festivals"}), ("🚐", "Touring Band", {"band_touring", "touring"}),
+    ],
     ("deejay", "dj"): [
         ("🎧", "Club DJ", {"any_deejay", "any_deejay_set", "any_deejay_gear", "beatmatching", "harmonic_mixing",
                            "crowd_reading", "set_planning", "club_sets"}),
@@ -453,6 +462,25 @@ ROLE_COACH = {"Rapper": "rapz", "Singer": "singz", "Guitarist": "guitarz", "Ukul
               "Lip-Syncer": "mimez", "Pantomimist": "mimez"}
 
 
+# Persona → its default coach: first in line whatever its roles are. A band's work is the whole song, so SongZ (Corey, Jan 1 2027);
+# the coaches for the seats it has come after.
+PERSONA_COACH = {"band": "songz"}
+
+
+def _idents(persona):
+    import re
+    return {re.sub(r"[^a-z]", "", str(persona.get(f, "")).lower()) for f in ("key", "name")} - {""}
+
+
+def coach_pairs(persona):
+    """[(coach app_key, role)] for one persona, each coach once: its default coach first (role ""), then its roles' in declared order."""
+    out = {PERSONA_COACH[k]: "" for k in sorted(_idents(persona)) if k in PERSONA_COACH}
+    for _emoji, role in role_pairs(persona):
+        if role in ROLE_COACH:
+            out.setdefault(ROLE_COACH[role], role)
+    return list(out.items())
+
+
 def _skill_token(name):
     """'Acoustic Guitar 🎸' and 'acoustic_guitar' → 'acoustic_guitar'."""
     import re
@@ -462,8 +490,7 @@ def _skill_token(name):
 def role_pairs(persona):
     """[(emoji, role)] this persona's declared skills add up to, in declared order. [] when the
     persona has no role table or none of its skills name a role."""
-    import re
-    ident = {re.sub(r"[^a-z]", "", str(persona.get(f, "")).lower()) for f in ("key", "name")} - {""}
+    ident = _idents(persona)
     table = next((t for keys, t in _ROLES.items() if ident & set(keys)), None)
     if not table:
         return []
