@@ -5503,3 +5503,17 @@ through with an empty wallet) and was one more thing for a newcomer to work out.
 (`charge_skill_energy`), boosting, extra posts for the day, coaching a post. `Post.skill_cost_cents` still records the price of
 the skills. The keys that carried a post's price (`energy_charged`, `publish_cost`, `share_cost`) stay, always 0, for older
 screens. Nothing already charged was refunded. This replaces every older sentence here that says posting costs Energy.
+
+## Every scored part opens a real drill, and a weak one says how (Jan 2027)
+
+Corey: a coach that says "breath is your weak spot" has to say what to do about it, on strengths too.
+`scorecard.part_door(key, app_key)` is the ONE map from a scored part to the tool that trains it (`PART_TOOLS`, `APP_TOOLS`;
+BreathZ for breath; a part with no tool goes back to its coach's recorder with the exercise in `ADVICE` as the drill).
+
+- **Never point at a coach's `-drills` panel.** It is empty for every coach: only mimez, directz and lessonz drills are seeded,
+  and `build.sh` doesn't run the seed at all. Every "Drill it" used to open a level bar and nothing to train.
+- The card carries `guide` (every scored part: `weak`, `door`, `how` for a weak one). The history's weakest, consistency, strain,
+  the coaching board's problems, alerts and strengths, a take's exports and Inspiration's drills use the same map.
+- **A strain warning gets BreathZ only when breath is the low, never a range drill**: it would push a voice already strained.
+- Every target is a real `data-tour` anchor. `DRILL_ANCHORS` in `test_scorecard` and the frontend's `partTools.test.mjs` are the
+  two copies of that list.

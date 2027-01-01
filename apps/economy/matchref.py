@@ -67,6 +67,7 @@ from .deadline import COACH_BUDGET_SECONDS, Deadline, Expired
 from .gemini import _bill, _key, generate_content
 from .instruments import LYRIC_SCORE, profile_for_app, scores_for
 from .models import can_afford_ai, daily_prompt_state, mark_upload_missing, spend_energy, wallet_for
+from .scorecard import part_door
 from . import vocalcoach as vc
 
 logger = logging.getLogger(__name__)
@@ -735,7 +736,9 @@ def clean_reply(parsed, app_key):
         "summary": str(parsed.get("summary", "")).strip()[:500],
         "eq": _clean_eq(parsed.get("eq")),
         "how_to": vc.clean_practice(parsed.get("how_to")),
-        "drills": clean_drills(parsed.get("drills"), keys, cmp["worse"]),
+        # Each drill opens the tool that trains what it targets, the same door the score card uses.
+        "drills": [{**d, "door": part_door(d["targets"], app_key)}
+                   for d in clean_drills(parsed.get("drills"), keys, cmp["worse"])],
         "keep": str(parsed.get("keep", "")).strip()[:300],
         "lyric_direction": str(parsed.get("lyric_direction", "")).strip()[:600],
         "lyric_scores": (lyr := clean_lyric_scores(parsed.get("lyric_scores")) if profile_for_app(app_key).get("lyrics") else []),

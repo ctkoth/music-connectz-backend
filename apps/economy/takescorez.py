@@ -42,7 +42,8 @@ from django.utils import timezone
 
 from .instruments import VOCAL_RANGES, WIT_KEYS, profile_for_app, scores_for
 from .scorehelp import DESCRIBE, SCALE_HELP
-from .scorecard import BREATH_DOOR, FEELZ_LABEL, HOOK_LABEL, build as build_card, ladder
+from .scorecard import (BREATH_DOOR, FEELZ_LABEL, HOOK_LABEL, STRONG_AT, build as build_card, labels_for, ladder,
+                        part_door, record_door, soft_name)
 from .models import CoachAgreement, InstrumentProfile, TakeScore
 from .hashtags import hashtag_platform_list
 
@@ -423,6 +424,25 @@ def weakest(user, app_key):
     avg = sum(sums[key]) / len(sums[key])
     return {"key": key, "label": dims.get(key, key), "average": round(avg, 1),
             "takes": len(takes), "why": ""}
+
+
+def _weakest_with_door(user, app_key):
+    w = weakest(user, app_key)
+    return {**w, "door": part_door(w["key"], app_key)} if w.get("key") else w
+
+
+def _strain_with_door(user, app_key):
+    """Breath training is the gentle way through a run of low breath scores. A range drill would push a voice
+    that is already strained, so range lows get no button."""
+    s = strain(user, app_key)
+    if s["level"] in ("watch", "strain") and "breath" in s["flags"]:
+        return {**s, "door": BREATH_DOOR}
+    return s
+
+
+def _consistency_with_door(user, app_key):
+    c = consistency(user, app_key)
+    return {**c, "door": record_door(app_key)} if c["score"] is None or c["score"] < STRONG_AT else c
 
 
 def trend(user, app_key, days=RECENT_DAYS):
@@ -884,9 +904,10 @@ def exports_for(take, label, *, price=None):
     if isinstance(breath, int) and breath <= PUNCHLINE_LOW:
         out.append(BREATH_DOOR)
     if take.weakest:
-        out.append({"key": "drills", "label": "Practise the weak spot", "tab": take.app_key,
-                    "target": f"{take.app_key}-drills", "carry": {}, "cost": None,
-                    "note": "Free — the drills for what scored lowest."})
+        weak_tool = part_door(take.weakest, take.app_key)
+        if not (weak_tool is BREATH_DOOR and BREATH_DOOR in out):      # breath's door is already offered above
+            name = labels_for(take.app_key).get(take.weakest, take.weakest.replace("_", " "))
+            out.append({**weak_tool, "key": "drills", "label": f"Practise {soft_name(name)}"})
     for dim, door in fixer_doors(take, price=price).items():
         out.append(door)
     if take.source == "post" and take.ref.startswith("post:"):
@@ -1323,7 +1344,8 @@ def coaching(user, app_key, price=None):
             wins.append({**r, "text": f"{move}. That is the work showing — keep going."})
         elif r["change"] <= -WIN_AT:
             alerts.append({**r, "text": f"{move}. Down over the same stretch — a bad week or something that "
-                                        "changed? The drill below is the quick way back."})
+                                        "changed? The drill below is the quick way back.",
+                           "help": [part_door(r["key"], app_key)]})
     takes = _recent(user, app_key, days=RECENT_DAYS)
     dims = scores_for(app_key, lyrics=True, extras=tuple(WIT_KEYS))
     sums = {}
@@ -1342,10 +1364,8 @@ def coaching(user, app_key, price=None):
         avg = sum(vals) / len(vals)
         if avg > PROBLEM_AT:
             continue
-        helps = [{"key": "drills", "label": "Drill it", "tab": app_key, "target": f"{app_key}-drills",
-                  "carry": {}, "cost": None, "note": "Free — the drills for this."}]
-        if k == "breath":
-            helps.insert(0, BREATH_DOOR)
+        tool = part_door(k, app_key)
+        helps = [tool if tool is BREATH_DOOR else {**tool, "key": "drills"}]
         fix = fixer_door(app_key, k, genre=getattr(last, "genre", ""), style=getattr(last, "style", ""), price=price)
         if fix:
             helps.append(fix)
@@ -1359,7 +1379,8 @@ def coaching(user, app_key, price=None):
     for k, vals in sums.items():
         if len(vals) >= MIN_TAKES and sum(vals) / len(vals) >= STRENGTH_AT:
             strengths.append({"key": k, "label": dims.get(k, "HookZ 🪝" if k == "hook" else k),
-                              "average": round(sum(vals) / len(vals), 1), "takes": len(vals)})
+                              "average": round(sum(vals) / len(vals), 1), "takes": len(vals),
+                              "help": [part_door(k, app_key)]})      # a strength stays one by practising it
     strengths.sort(key=lambda x: -x["average"])
     agreed = dict(CoachAgreement.objects.filter(user=user, app_key=app_key).values_list("area", "agree"))
     for row in (*problems, *strengths):
@@ -1523,14 +1544,14 @@ def _progress(user, app_key, limit):
         "strain_rule": ({k: v for k, v in rule.items() if k != "rows"} if rule else {}),
         "detected": detected(user, app_key),
         "bridge": bridge(user, app_key),
-        "strain": strain(user, app_key),
-        "weakest": weakest(user, app_key),
+        "strain": _strain_with_door(user, app_key),
+        "weakest": _weakest_with_door(user, app_key),
         "trend": trend(user, app_key),
         # The three the caveat says a single clip cannot show. They are here
         # rather than on the take for exactly that reason, and each says why
         # when it has nothing yet instead of printing a number it cannot back.
         "history_scores": {
-            "consistency": consistency(user, app_key),
+            "consistency": _consistency_with_door(user, app_key),
             "voice_health": voice_health(user, app_key),
             "goal_match": goal_match(user, app_key),
         },
