@@ -2604,6 +2604,7 @@ class Notification(models.Model):
         ("welcome", "New-member reminder"), ("newpost", "New post"), ("event_reminder", "Calendar event reminder"),
         ("whatsnew", "Something new to use"), ("board_reply", "Reply on a board"),
         ("lesson", "Lesson booked, answered or soon"),
+        ("opportunity", "Answers on OpportunitieZ"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -10621,3 +10622,45 @@ class BreathReminder(models.Model):
     on = models.BooleanField(default=False)
     hour = models.PositiveSmallIntegerField(default=18)
     told_for = models.DateField(null=True, blank=True)
+
+
+class Opportunity(models.Model):
+    """OpportunitieZ: one job, gig or ask, with its pay said up front (opportunitiez.py)."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="opportunities")
+    title = models.CharField(max_length=120)
+    about = models.TextField(blank=True, default="")
+    skill = models.CharField(max_length=20, db_index=True)
+    way = models.CharField(max_length=6, default="online")           # online | person | either
+    place = models.CharField(max_length=80, blank=True, default="")
+    pay = models.CharField(max_length=5)                             # money | split | trade | free
+    pay_cents = models.PositiveIntegerField(default=0)
+    pay_unit = models.CharField(max_length=4, blank=True, default="")
+    split_pct = models.PositiveSmallIntegerField(default=0)
+    spots = models.PositiveSmallIntegerField(default=1)
+    deadline = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=6, default="open", db_index=True)   # open | filled | closed
+    taken_down = models.BooleanField(default=False)                  # by the platform's owner; can't be put back
+    up_since = models.DateTimeField()                                # when it was last put up
+    savers = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="saved_opportunities")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-up_since", "-id")
+
+
+class OpportunityAnswer(models.Model):
+    """Somebody putting themselves forward for an Opportunity: a few words and, if they like, one of their own posts."""
+
+    opportunity = models.ForeignKey(Opportunity, on_delete=models.CASCADE, related_name="answers")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="opportunity_answers")
+    note = models.CharField(max_length=1000)
+    item = models.CharField(max_length=80, blank=True, default="")
+    status = models.CharField(max_length=6, default="sent")          # sent | short | chosen | no | back
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [models.UniqueConstraint(fields=["opportunity", "user"], name="opportunity_answer_once")]

@@ -6,8 +6,8 @@ may open; anything else has no card, whatever the reason. One query a kind, howe
 """
 from .models import Battle, BeatZ, Playlist, Post, ScoreShare, SharedItem, blocked_user_ids, can_view_post, is_minor
 
-LABEL = {"post": "Post", "score": "Coach score", "battle": "Battle", "playlist": "Playlist", "shared": "Shared piece", "beat": "Beat"}
-PATH = {"post": "/p/{}", "score": "/s/{}", "battle": "/b/{}", "playlist": "/pl/{}", "shared": "/x/{}", "beat": "/beat?b={}"}
+LABEL = {"post": "Post", "score": "Coach score", "battle": "Battle", "playlist": "Playlist", "shared": "Shared piece", "beat": "Beat", "job": "Opportunity"}
+PATH = {"post": "/p/{}", "score": "/s/{}", "battle": "/b/{}", "playlist": "/pl/{}", "shared": "/x/{}", "beat": "/beat?b={}", "job": "/opportunitie?o={}"}
 ITEM_MAX = 80
 
 
@@ -47,7 +47,12 @@ def _beats(refs, user):
     return {str(b.id): (b.producer, b.title) for b in BeatZ.objects.filter(pk__in=_ints(refs), listed=True).select_related("producer")}
 
 
-_READ = {"post": _posts, "score": _scores, "battle": _battles, "playlist": _playlists, "shared": _shared, "beat": _beats}
+def _jobs(refs, user):
+    from .opportunitiez import live, shown_to
+    return {str(o.id): (o.owner, o.title) for o in shown_to(live().filter(pk__in=_ints(refs)), user).select_related("owner")}
+
+
+_READ = {"post": _posts, "score": _scores, "battle": _battles, "playlist": _playlists, "shared": _shared, "beat": _beats, "job": _jobs}
 
 
 def _found(items, user):

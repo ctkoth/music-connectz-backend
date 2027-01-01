@@ -269,6 +269,15 @@ FEATURES = [
         "leemy": "🎓 LessonZ, updated. Live: pick a time, money held until it's done. Recorded: video, part by part. Teachers set their hours. 🐒",
         "polly": "🎓 You can pick a time for a lesson now, and your money waits until it has happened. Maybe a recorded one first, a little "
                  "piece at a time? ❄️"}},
+    {"key": "opportunitiez_real", "tab": "opportunitiez", "live": _at(2027, 1, 13), "lines": {
+        "standard": "💼 New in OpportunitieZ: post what you need with the pay said up front, or answer with your best work. Free both ways.",
+        "corey": "💼 Say what you need and what it pays, and the right people come to you. Or show somebody your best work and get picked. "
+                 "Free both ways. 🔥",
+        "lilith": "Saying what you need out loud is brave. In OpportunitieZ the pay is written down before anybody answers, and answering is a "
+                  "few words and something you made. Free both ways. 🌙",
+        "leemy": "💼 OpportunitieZ, updated. Post: skill, pay, closing date. Answer: a short note and one piece of work. Free both ways. 🐒",
+        "polly": "💼 You can ask for help with your song now, and say what you can give for it. Or maybe you're the one who can help? Free "
+                 "both ways. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

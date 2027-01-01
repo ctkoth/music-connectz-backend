@@ -5519,3 +5519,16 @@ screens. Nothing already charged was refunded. This replaces every older sentenc
 - `someone_left`: an account deleted with money held gives it to the one who stays.
 - A lesson booked over CallZ makes the call itself free while it is on.
 - Not built: packs of lessons, repeating lessons, a first lesson at its own price, more than one student at once.
+
+## OpportunitieZ: postings with the pay said up front (Jan 1, 2027)
+
+It was a list of profile notes whose Message button did nothing. `opportunitiez.py` (its docstring has the rules), `Opportunity` + `OpportunityAnswer`,
+migration 0359, `test_opportunities.py`.
+
+- **Skill and pay can't change once somebody has answered**; they answered for that.
+- **No money moves here.** Choosing somebody hands over to CollabZ, where it is held.
+- `shown_to` is the one wall (blocks, age groups) and every door asks it, the old profile notes included: those had none.
+- Beside a name is evidence or nothing: coach score or members' ratings in that skill. Never a match percentage.
+- The poster may message who answered for free; the other way only once shortlisted or chosen (`answer_link`).
+- `opportunities` is 6 / 12 / 24 postings up at once. A recommendation, Corey's to move.
+- The skill list is LessonZ's (`apps/lessonz/skills.py`) plus four. **A new coach goes in that list**, or its scores count toward neither.
