@@ -4,12 +4,12 @@ BoardZ puts one on a thread, and the social bar hands one to "Send to any app", 
 picture or a beat can go wherever a post can. A card is only ever for something with a page of its own that the person asking
 may open; anything else has no card, whatever the reason. One query a kind, however many cards.
 """
-from .models import Battle, BeatZ, NoteShare, Opportunity, Playlist, Post, ScoreShare, SharedItem, blocked_user_ids, can_view_post, is_minor
+from .models import Battle, BeatZ, MerchItem, NoteShare, Opportunity, Playlist, Post, ScoreShare, SharedItem, blocked_user_ids, can_view_post, is_minor
 
 LABEL = {"post": "Post", "score": "Coach score", "battle": "Battle", "playlist": "Playlist", "shared": "Shared piece", "beat": "Beat", "job": "Opportunity",
-         "lesson": "Recorded lesson", "offer": "Live lesson", "note": "Note"}
+         "lesson": "Recorded lesson", "offer": "Live lesson", "note": "Note", "merch": "For sale"}
 PATH = {"post": "/p/{}", "score": "/s/{}", "battle": "/b/{}", "playlist": "/pl/{}", "shared": "/x/{}", "beat": "/beat?b={}", "job": "/opportunitie?o={}",
-        "lesson": "/l/c{}", "offer": "/l/{}", "note": "/n/{}"}
+        "lesson": "/l/c{}", "offer": "/l/{}", "note": "/n/{}", "merch": "/merch?i={}"}
 ITEM_MAX = 80
 
 
@@ -68,8 +68,13 @@ def _notes(refs, user):
     return {n.token: (n.owner, n.title) for n in NoteShare.objects.filter(token__in=refs, work__trashed_ms__isnull=True).select_related("owner")}
 
 
+def _merch(refs, user):
+    from .merch import on_sale
+    return {str(i.id): (i.seller, i.title) for i in on_sale().filter(pk__in=_ints(refs)).select_related("seller")}
+
+
 _READ = {"post": _posts, "score": _scores, "battle": _battles, "playlist": _playlists, "shared": _shared, "beat": _beats, "job": _jobs,
-         "lesson": _lessons, "offer": _offers, "note": _notes}
+         "lesson": _lessons, "offer": _offers, "note": _notes, "merch": _merch}
 
 
 def _found(items, user):
@@ -120,7 +125,8 @@ def made_by(user, n=12):
             ("beat", BeatZ.objects.filter(producer=user), "pk"), ("playlist", Playlist.objects.filter(owner=user), "pk"),
             ("battle", Battle.objects.filter(host=user), "pk"), ("lesson", LessonPost.objects.filter(teacher=user), "pk"),
             ("offer", LessonOffer.objects.filter(teacher=user), "pk"), ("job", Opportunity.objects.filter(owner=user), "pk"),
-            ("shared", SharedItem.objects.filter(owner=user), "token"), ("note", NoteShare.objects.filter(owner=user), "token")]
+            ("shared", SharedItem.objects.filter(owner=user), "token"), ("note", NoteShare.objects.filter(owner=user), "token"),
+            ("merch", MerchItem.objects.filter(seller=user, active=True), "pk")]
     items = [f"{kind}:{ref}" for kind, qs, field in rows for ref in qs.order_by("-pk").values_list(field, flat=True)[:n]]
     found = cards(items, user)
     return [found[i] for i in items if i in found]

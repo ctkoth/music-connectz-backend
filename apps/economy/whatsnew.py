@@ -306,6 +306,16 @@ FEATURES = [
         "leemy": "🗳️ PoliticZ test. Questions in, your platform out. On your profile. Free. Answers not saved. 🐒",
         "polly": "🗳️ There's a quiz on your profile about what you think is fair. It tells you what your answers add up to, and then it forgets "
                  "them. Free. ❄️"}},
+    {"key": "merchz_orders", "tab": "merchz", "live": _at(2027, 1, 17), "lines": {
+        "standard": "🛍️ New in MerchZ: sell a download and buyers get it at once, or ship it and the money is held until it arrives. Every "
+                    "order is in one list, and listing is free.",
+        "corey": "🛍️ You made something? Sell it. Downloads open the second they pay, and if it ships, the money waits till it lands so "
+                 "nobody gets played. Listing is free. 🔥",
+        "lilith": "Buying from somebody you don't know takes trust, so MerchZ holds the money until the thing arrives. Downloads open right "
+                  "away. Listing your own work is free. 🌙",
+        "leemy": "🛍️ MerchZ orders. Downloads: instant. Shipped: money held until it arrives. One list for both sides. Listing is free. 🐒",
+        "polly": "🛍️ If you make things, MerchZ can sell them now, and it keeps the money safe until the parcel gets there. Listing is "
+                 "free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

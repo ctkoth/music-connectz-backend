@@ -76,6 +76,7 @@ KINDS = {
     "board_reply": ("Replies to you on BoardZ, and threads you follow", True),
     "pay": ("Money in or out", True),
     "lesson": ("Lessons: asked for, answered, and about to start", True),
+    "order": ("MerchZ: an order, sent, arrived, or money back", True),
     "opportunity": ("OpportunitieZ: somebody answered, shortlisted or chose you", True),
     "ask": ("Somebody is waiting for a first answer, and you fit. At most one a day", True),
     "partnerz": ("PartnerZ and collabs", True),
@@ -93,7 +94,7 @@ KINDS = {
 }
 TITLES = {
     "rate": "New rating", "comment": "New comment", "message": "New message", "board_reply": "BoardZ",
-    "pay": "Payment", "lesson": "LessonZ", "opportunity": "OpportunitieZ", "ask": "Be the first to answer", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
+    "pay": "Payment", "lesson": "LessonZ", "order": "MerchZ", "opportunity": "OpportunitieZ", "ask": "Be the first to answer", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
     "task_reminder": "Task reminder", "event_reminder": "Event reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post", "whatsnew": "New on Music ConnectZ",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
     "system": "Music ConnectZ",
@@ -142,6 +143,10 @@ def path_for(item):
         return f"/p/{rest}"
     if what == "job":
         return f"/opportunitie?o={rest}"
+    if what == "order":
+        return f"/merch?order={rest}"
+    if what == "merch":
+        return f"/merch?i={rest}"
     if what == "lesson":
         return "/lesson"
     if what == "answers":

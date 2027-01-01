@@ -81,4 +81,4 @@ class MerchItemAdmin(admin.ModelAdmin):
 
 @admin.register(MerchPurchase)
 class MerchPurchaseAdmin(admin.ModelAdmin):
-    list_display = ("item", "buyer", "price_cents", "dev_tax_cents", "created_at")
+    list_display = ("title", "seller", "buyer", "price_cents", "dev_tax_cents", "state", "created_at")

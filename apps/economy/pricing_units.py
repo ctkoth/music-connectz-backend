@@ -43,7 +43,7 @@ PRICES = {
 
 SNAPSHOTS = {
     "PostSale.price_cents": "what the buyer paid, copied from Post.price_cents",
-    "MerchPurchase.price_cents": "what the buyer paid, copied from MerchItem.price_cents",
+    "MerchPurchase.price_cents": "what the buyer paid: MerchItem.price_cents plus its shipping",
     "BeatPurchase.price_cents": "what the buyer paid, the option's price or the agreed offer",
     "SpecZPurchase.price_spinaz": "what the buyer paid in 🍥",
     "Call.rate_cents_per_min": "the callee's rate, locked at ring from their hourly skills",

@@ -49,3 +49,6 @@ class EconomyConfig(AppConfig):
         # A repost of somebody's track loses it when their original goes.
         from . import readpost
         readpost.connect()
+        # An account that closes with a MerchZ order open: its money goes to the one who stays.
+        from . import merch_orders
+        merch_orders.connect()

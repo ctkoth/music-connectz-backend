@@ -5587,3 +5587,20 @@ BreathZ for breath; a part with no tool goes back to its coach's recorder with t
 - **Extremes are results, and only when earned.** Communist and fascist (and far left / far right with them) need agreement with what defines them (`DEFINES`); a test runs every ordinary outlook and every party line through and none comes out fascist. Fascist is not in `POLITICS`, so it
   can't be set on a profile.
 - **The checklist covers all of ProfileZ** (`BASICS` in `welcome_nudges.py`: photo, bio, details, links, What I Need). Those are for the checklist and OnboardZ only and are never sent as reminders.
+
+## MerchZ: what a buyer gets, and money held until it arrives (Jan 1, 2027)
+
+`merch.py` (the shelf, listings, Buy), `merch_files.py` (pictures and what people pay for), `merch_orders.py` (the order and its money), migrations 0364 and
+0365, `run_merchz` in the hourly cron, `test_merch_orders.py`. Each docstring has its rules.
+
+- **What it was:** the seller was paid the second somebody pressed Buy, and the buyer got nothing: no file, no address asked for, no list. Deleting a listing erased
+  the purchase and with it the only way to refund it.
+- **A download pays at once; a shipped thing is held** (back in full if not sent in 7 days, to the seller when it arrives or 14 days after it was sent; a problem stops
+  the clock for the owner). The days are ours, and Corey's to move.
+- **`can()` is both the buttons and the check** on an order. A new action goes there.
+- **The address is shown to that seller only and wiped when the money moves.** Known minors neither buy nor sell shipped things. The privacy policy says both.
+- The fee is on the price, never on the shipping. `price_cents` on a purchase is everything paid, shipping included.
+- A listing from before says nothing about delivery, so it is off the shelf until its seller says; they are told once.
+- **Nothing with a file on sale is an `Upload`**: its link is signed. Anything sold is taken off sale, never deleted.
+- `someone_left`: a seller who closes their account with orders open gives the money back; a buyer who leaves after it was sent pays for it.
+- Not built: quantities and a cart, written reviews, sales tax, shipping labels, and the print-on-demand checkout (`merchshop.py`, still closed).

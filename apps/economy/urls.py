@@ -201,7 +201,9 @@ from .collab import (
     CollabRefundView,
 )
 from .merchshop import ShopBuyView, ShopDesignView, ShopView
-from .merch import MerchBuyView, MerchDetailView, MerchRefundView, MerchSalesView, MerchView
+from .merch import MerchBuyView, MerchDetailView, MerchPublicView, MerchView
+from .merch_files import MerchFileView, MerchFilesView, MerchPhotoView, MerchTakeView
+from .merch_orders import MerchOrdersView, MerchOrderView, MerchRefundView, MerchSalesView
 from .occ import OccChatView
 from .occ_taskz import (OccSettingsView, OccSpecView, OccTaskDetailView,
                         OccTaskUndoView, OccTasksView)
@@ -1098,6 +1100,13 @@ urlpatterns = [
     path("merch/shop/<int:pk>/", ShopDesignView.as_view(), name="economy-merch-shop-design"),
     path("merch/shop/<int:pk>/buy/", ShopBuyView.as_view(), name="economy-merch-shop-buy"),
     path("merch/sales/", MerchSalesView.as_view(), name="economy-merch-sales"),
+    path("merch/public/", MerchPublicView.as_view(), name="economy-merch-public"),
+    path("merch/orders/", MerchOrdersView.as_view(), name="economy-merch-orders"),
+    path("merch/orders/<int:pk>/", MerchOrderView.as_view(), name="economy-merch-order"),
+    path("merch/<int:pk>/files/", MerchFilesView.as_view(), name="economy-merch-files"),
+    path("merch/files/<int:pk>/", MerchFileView.as_view(), name="economy-merch-file"),
+    path("merch/photo/<str:ref>/<str:name>", MerchPhotoView.as_view(), name="economy-merch-photo"),
+    path("merch/take/<str:token>/", MerchTakeView.as_view(), name="economy-merch-take"),
     path("merch/<int:pk>/", MerchDetailView.as_view(), name="economy-merch-detail"),
     path("merch/<int:pk>/buy/", MerchBuyView.as_view(), name="economy-merch-buy"),
     path("merch/purchases/<int:pk>/refund/", MerchRefundView.as_view(), name="economy-merch-refund"),

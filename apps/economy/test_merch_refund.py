@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from .models import MerchItem, MerchPurchase, wallet_for
+from .models import MerchFile, MerchItem, MerchPurchase, wallet_for
 
 User = get_user_model()
 PW = "hunter2hunter2"
@@ -31,7 +31,8 @@ class MerchRefundTests(TestCase):
         w.money_cents = 1000
         w.save(update_fields=["money_cents"])
         self.item = MerchItem.objects.create(seller=self.seller, title="Hoodie",
-                                             price_cents=1000, active=True)
+                                             price_cents=1000, active=True, delivery="file")
+        MerchFile.objects.create(item=self.item, user=self.seller, name="hoodie.zip", file="merchz/x")
         self.bc = APIClient(); self.bc.force_authenticate(self.buyer)
         self.sc = APIClient(); self.sc.force_authenticate(self.seller)
         r = self.bc.post(f"/api/economy/merch/{self.item.pk}/buy/", {}, format="json")

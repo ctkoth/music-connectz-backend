@@ -40,7 +40,7 @@ TEXT_MAX = 5000
 PROFILE_TEXT_FIELDS = ("display_name", "bio", "headline", "location", "pronouns", "label", "links", "genres",
                        "influences", "gear", "cover_url")
 NOUN = {"comment": "comment", "message": "message", "chat": "message", "post": "post", "profile": "profile", "board": "board post",
-        "note": "shared note", "beat": "beat listing", "job": "OpportunitieZ posting"}
+        "note": "shared note", "beat": "beat listing", "job": "OpportunitieZ posting", "merch": "MerchZ listing"}
 
 
 def _owner_only(request):
@@ -104,6 +104,11 @@ def _load(kind, rest):
             from .models import BeatZ
             o = BeatZ.objects.select_related("producer").filter(pk=int(rest)).first()
             return o, getattr(o, "producer", None)
+        if kind == "merch":
+            # Off sale for good; what people already bought stays theirs.
+            from .models import MerchItem
+            o = MerchItem.objects.select_related("seller").filter(pk=int(rest)).first()
+            return o, getattr(o, "seller", None)
         if kind == "job":
             # Taken down, never deleted: the people who answered keep their place on their own list.
             from .models import Opportunity
@@ -139,7 +144,7 @@ def _view(kind, o, author, ref):
                    edited=bool(getattr(o, "edited_at", None)))
     elif kind == "note":
         out.update(text=o.text, title=o.title, created_at=o.created_at.isoformat(), edited=False)
-    elif kind == "beat":
+    elif kind in ("beat", "merch"):
         out.update(text=o.description, title=o.title, created_at=o.created_at.isoformat(), edited=False)
     elif kind == "job":
         out.update(text=o.about, title=o.title, created_at=o.created_at.isoformat(), edited=False)
@@ -249,6 +254,10 @@ class OwnerModerateView(APIView):
                 o.listed = False
                 o.save(update_fields=["listed", "updated_at"])
                 return {"listed": False}
+            if kind == "merch":
+                o.taken_down, o.active = True, False
+                o.save(update_fields=["taken_down", "active"])
+                return {"up": False}
             if kind == "job":
                 o.taken_down = True
                 o.save(update_fields=["taken_down", "updated_at"])
@@ -261,8 +270,8 @@ class OwnerModerateView(APIView):
             o.delete()
             return {"deleted": True}
         # edit
-        if kind == "beat":
-            return Response({"detail": "A listing is the producer's own offer, so it is taken off sale rather than reworded. Use delete."},
+        if kind in ("beat", "merch"):
+            return Response({"detail": "A listing is its seller's own offer, so it is taken off sale rather than reworded. Use delete."},
                             status=status.HTTP_400_BAD_REQUEST)
         if kind == "job":
             return Response({"detail": "People answer a posting as its owner wrote it, so it is taken down rather than reworded. Use delete."},

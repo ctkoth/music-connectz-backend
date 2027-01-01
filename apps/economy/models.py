@@ -521,6 +521,7 @@ def storage_used_bytes(user):
             + (BeatFile.objects.filter(user=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0)
             # A collab this member's plan covers (collabspace.py): kept once, and counted here whoever sent it.
             + (SharedBlob.objects.filter(space__cover=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+            + (user.merch_files.aggregate(t=models.Sum("size_bytes"))["t"] or 0)
             + (user.lesson_parts.aggregate(t=models.Sum("size_bytes"))["t"] or 0))      # recorded lessons (apps/lessonz/files.py)
 
 
@@ -2608,6 +2609,7 @@ class Notification(models.Model):
         ("lesson", "Lesson booked, answered or soon"),
         ("opportunity", "Answers on OpportunitieZ"),
         ("ask", "Somebody is waiting for a first answer"),
+        ("order", "MerchZ orders"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -3789,26 +3791,74 @@ def merch_path(instance, filename):
 
 
 class MerchItem(models.Model):
+    """One thing on sale in MerchZ (`merch.py`). `delivery` is how the buyer gets it; blank is a listing from before January 2027,
+    which never said, and it can't be bought until its seller does."""
     # Legal goods only — apparel, art, audio, digital. No substances/paraphernalia.
     CATEGORIES = ["apparel", "art", "beats", "samples", "accessories", "digital", "routines"]
+    DELIVERY = [("file", "Download"), ("ship", "Shipped")]
     seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="merch_items")
     title = models.CharField(max_length=120)
     description = models.CharField(max_length=500, blank=True, default="")
     category = models.CharField(max_length=32, default="apparel")
     price_cents = models.PositiveIntegerField(default=0)
     image = models.ImageField(upload_to=merch_path, blank=True, null=True)
-    active = models.BooleanField(default=True)
+    delivery = models.CharField(max_length=4, blank=True, default="", choices=DELIVERY)
+    shipping_cents = models.PositiveIntegerField(default=0)
+    ships_to = models.CharField(max_length=80, blank=True, default="")      # "US only", "Anywhere": the seller's words
+    stock = models.PositiveIntegerField(null=True, blank=True)              # None: no limit
+    options = models.JSONField(default=list, blank=True)                    # ["S", "M", "L"]
+    active = models.BooleanField(default=True)                              # on sale
+    taken_down = models.BooleanField(default=False)                         # by the platform's owner; its seller can't undo it
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
 
 
+def merch_file_path(instance, filename):
+    """A name nobody can guess: /media/ serves any path it is given, and these files are what people pay for."""
+    import secrets
+    return f"merchz/{instance.user_id}/{secrets.token_urlsafe(24)}"
+
+
+class MerchFile(models.Model):
+    """A photo of a listing, or a file the buyer gets (`merch_files.py`). Never an `Upload`: those open for whoever has the name."""
+    item = models.ForeignKey(MerchItem, on_delete=models.CASCADE, related_name="files")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="merch_files")
+    photo = models.BooleanField(default=False)
+    name = models.CharField(max_length=160, default="")
+    mime = models.CharField(max_length=40, default="application/octet-stream")
+    file = models.FileField(upload_to=merch_file_path)
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+
 class MerchPurchase(models.Model):
+    """One order. What was bought, from whom and for how much is copied here, so a listing can go and the order stays.
+
+    `state`: done (the seller has the money; every order from before January 2027), to_ship, sent, refunded. Until it is done or
+    refunded the money is held here and is in nobody's wallet (`merch_orders.py`)."""
+    STATES = [("done", "Done"), ("to_ship", "Waiting to be sent"), ("sent", "On its way"), ("refunded", "Refunded")]
+    OPEN = ("to_ship", "sent")
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="merch_purchases")
-    item = models.ForeignKey(MerchItem, on_delete=models.CASCADE, related_name="purchases")
-    price_cents = models.PositiveIntegerField(default=0)
+    seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="merch_sales")
+    item = models.ForeignKey(MerchItem, on_delete=models.SET_NULL, null=True, blank=True, related_name="purchases")
+    title = models.CharField(max_length=120, blank=True, default="")
+    delivery = models.CharField(max_length=4, blank=True, default="")
+    option = models.CharField(max_length=30, blank=True, default="")
+    price_cents = models.PositiveIntegerField(default=0)                    # everything the buyer paid, shipping included
+    shipping_cents = models.PositiveIntegerField(default=0)
     dev_tax_cents = models.PositiveIntegerField(default=0)
+    state = models.CharField(max_length=8, default="done", choices=STATES, db_index=True)
+    address = models.TextField(blank=True, default="")                      # only while the order is open
+    tracking = models.CharField(max_length=160, blank=True, default="")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    problem = models.CharField(max_length=500, blank=True, default="")      # anything here stops the clock
+    rating = models.PositiveSmallIntegerField(null=True, blank=True)        # 1-10, from somebody who has it
     created_at = models.DateTimeField(auto_now_add=True)
     # There was no refund/dispute path at all until this: once a purchase
     # existed there was nowhere for "item misdescribed" or "buyer regrets it"
@@ -3817,7 +3867,7 @@ class MerchPurchase(models.Model):
     # received net of the platform's cut, so the seller is out the tax too.
     # That is the opposite of `pay_between`'s own split on the way in, which
     # is why the refund is its own helper rather than `pay_between` run in
-    # reverse.
+    # reverse. Money still HELD goes back whole and costs the seller nothing.
     refunded = models.BooleanField(default=False)
     refunded_at = models.DateTimeField(null=True, blank=True)
     refund_reason = models.CharField(max_length=200, blank=True, default="")

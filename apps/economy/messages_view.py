@@ -186,7 +186,7 @@ def is_cold(me, other):
 
     Free: any earlier message in either direction (a reply, a follow-up), someone
     who follows `me` (they asked to hear from them), and a live accepted collab, a lesson booked between them,
-    an OpportunitieZ answer (the poster's way; the answerer's once shortlisted).
+    an OpportunitieZ answer (the poster's way; the answerer's once shortlisted), a MerchZ order between them.
     What is left is a stranger, which is the only case spam needs a price for.
     Read BEFORE the message exists — afterwards every conversation has history.
     """
@@ -196,8 +196,9 @@ def is_cold(me, other):
     if Follow.objects.filter(follower=other, following=me).exists():
         return False
     from apps.lessonz.models import lesson_link         # a booked lesson: they have to be able to find each other
+    from .merch_orders import order_link
     from .opportunitiez import answer_link
-    return not (collab_link(me, other) or lesson_link(me, other) or answer_link(me, other))
+    return not (collab_link(me, other) or lesson_link(me, other) or answer_link(me, other) or order_link(me, other))
 
 
 class MessagesView(APIView):

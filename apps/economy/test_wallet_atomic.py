@@ -168,14 +168,15 @@ class MerchBuyRaceTests(TestCase):
     behind it."""
 
     def setUp(self):
-        from .models import MerchItem
+        from .models import MerchFile, MerchItem
         self.buyer = User.objects.create_user("merchbuyer", "mb@x.test", PW)
         self.seller = User.objects.create_user("merchseller", "ms@x.test", PW)
         w = wallet_for(self.buyer)
         w.money_cents = 500
         w.save(update_fields=["money_cents"])
         self.item = MerchItem.objects.create(seller=self.seller, title="Shirt",
-                                             price_cents=500, active=True)
+                                             price_cents=500, active=True, delivery="file")
+        MerchFile.objects.create(item=self.item, user=self.seller, name="shirt.zip", file="merchz/x")
         self.c = APIClient()
         self.c.force_authenticate(self.buyer)
 

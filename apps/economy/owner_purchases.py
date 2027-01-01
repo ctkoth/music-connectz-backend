@@ -55,8 +55,8 @@ def collect(since):
         add(p.user_id, "funds", f"Wallet funds ({p.get_provider_display()})", p.amount_cents, p.completed_at)
     for t in rows(Transaction.objects.filter(kind=Transaction.KIND_PURCHASE), "created_at"):
         add(t.user_id, "credits", t.note or "PromptZ", abs(t.amount_cents) or None, t.created_at)
-    for m in rows(MerchPurchase.objects.select_related("item"), "created_at"):
-        add(m.buyer_id, "merch", f"Merch: {m.item.title}", m.price_cents, m.created_at, m.refunded)
+    for m in rows(MerchPurchase.objects.all(), "created_at"):
+        add(m.buyer_id, "merch", f"Merch: {m.title}", m.price_cents, m.created_at, m.refunded)
     for b in rows(BeatPurchase.objects.select_related("beat"), "purchased_at"):
         add(b.buyer_id, "beat", f"Beat: {b.beat.title if b.beat else b.beat_title} ({b.get_license_type_display()})", b.price_cents, b.purchased_at)
     return items, cut
