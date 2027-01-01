@@ -1,5 +1,10 @@
 # Music ConnectZ — working notes
 
+## What we build, and for whom (Corey's rules, January 2027)
+
+- **Improve what is here before building anything new.** MCZ has enough apps. An idea starts as a better version of an app it already fits; a new app, tab or brand name needs Corey to ask for one.
+- **Services that charge elsewhere are rebuilt here for members, and StatZ always has full use.** Free and Premium may have less of it where it costs money to run; something that costs nothing to run is given whole to everyone (the PoliticZ test, whose rivals sell the result).
+
 ## The cost/gain paradigm (Corey's rule — applies everywhere)
 
 **Every action that moves a resource states its cost and its gain UP FRONT,
