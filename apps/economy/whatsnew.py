@@ -278,6 +278,15 @@ FEATURES = [
         "leemy": "💼 OpportunitieZ, updated. Post: skill, pay, closing date. Answer: a short note and one piece of work. Free both ways. 🐒",
         "polly": "💼 You can ask for help with your song now, and say what you can give for it. Or maybe you're the one who can help? Free "
                  "both ways. ❄️"}},
+    {"key": "messagez_instant", "tab": "messagez", "live": _at(2027, 1, 14), "lines": {
+        "standard": "💬 MessageZ is instant now. Double tap a message to love it, and add anything you've made from any app. Free.",
+        "corey": "💬 Messages land right away now, you see when they're typing, and you can drop in anything you made from any app. Double tap "
+                 "to show love. Free. 🔥",
+        "lilith": "Waiting for an answer is the hard part. Messages arrive at once now, you can see somebody writing back, and a double tap says "
+                  "you felt it. Free. 🌙",
+        "leemy": "💬 MessageZ, updated. Arrives at once. Typing shows. Double tap to react. Attach what you made in any app. Free. 🐒",
+        "polly": "💬 Your messages get there right away now. If somebody says something kind, tap it two quick times and they get a heart. "
+                 "Free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

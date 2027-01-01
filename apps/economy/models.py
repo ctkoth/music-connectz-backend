@@ -10664,3 +10664,12 @@ class OpportunityAnswer(models.Model):
     class Meta:
         ordering = ("created_at", "id")
         constraints = [models.UniqueConstraint(fields=["opportunity", "user"], name="opportunity_answer_once")]
+
+
+class ChatPulse(models.Model):
+    """One number a member that moves when anything in their chats does, and where they are typing (chatpulse.py)."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="chat_pulse")
+    n = models.PositiveBigIntegerField(default=0)
+    typing_in = models.CharField(max_length=32, blank=True, default="", db_index=True)   # "dm:<user id>" or "chat:<id>"
+    typing_at = models.DateTimeField(null=True, blank=True)

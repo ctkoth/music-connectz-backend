@@ -231,7 +231,9 @@ class MessagesView(APIView):
             pinned = []
             if not before:
                 # Mark their messages to me as read, with when (shown to them only if both have receipts on).
-                Message.objects.filter(sender=other, recipient=me, read=False).update(read=True, read_at=timezone.now())
+                if Message.objects.filter(sender=other, recipient=me, read=False).update(read=True, read_at=timezone.now()):
+                    from .chatpulse import bump
+                    bump((other.id, me.id))
                 Notification.objects.filter(user=me, item_id=f"dm:{other.username}", read=False).update(read=True)
                 # Asked for on their own: something pinned last month is not in the newest page.
                 pinned = list(Message.objects.filter(Q(sender=me, recipient=other) | Q(sender=other, recipient=me), pinned_at__isnull=False)
@@ -493,7 +495,7 @@ class MessageReceiptsView(APIView):
 
     def get(self, request):
         return Response({"on": _receipts_on(request.user),
-                         "note": "When this is off, people can't see when you read their messages, and you can't see when "
+                         "note": "When this is off, people can't see when you read their messages or that you're typing, and you can't see when "
                                  "they read yours."})
 
     def post(self, request):

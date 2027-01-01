@@ -5520,6 +5520,15 @@ screens. Nothing already charged was refunded. This replaces every older sentenc
 - A lesson booked over CallZ makes the call itself free while it is on.
 - Not built: packs of lessons, repeating lessons, a first lesson at its own price, more than one student at once.
 
+## Messages arrive at once, without sockets (Jan 1, 2027)
+
+`chatpulse.py` (its docstring has the rules), `ChatPulse`, migration 0360, `test_chatpulse.py`.
+
+- Two workers of four threads can't hold a connection open per reader, so a screen asks whether its one number moved. **Anything new that changes what somebody
+  sees in a chat calls `bump`**; a queryset `.update()` sends no signal, so it has to say so itself.
+- Typing is shown only for somebody whose read receipts are on.
+- `messages/attach/` is what a member made or uploaded; `itemcards.made_by` is the list, now with lessons, notes and postings.
+
 ## OpportunitieZ: postings with the pay said up front (Jan 1, 2027)
 
 It was a list of profile notes whose Message button did nothing. `opportunitiez.py` (its docstring has the rules), `Opportunity` + `OpportunityAnswer`,

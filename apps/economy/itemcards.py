@@ -4,10 +4,12 @@ BoardZ puts one on a thread, and the social bar hands one to "Send to any app", 
 picture or a beat can go wherever a post can. A card is only ever for something with a page of its own that the person asking
 may open; anything else has no card, whatever the reason. One query a kind, however many cards.
 """
-from .models import Battle, BeatZ, Playlist, Post, ScoreShare, SharedItem, blocked_user_ids, can_view_post, is_minor
+from .models import Battle, BeatZ, NoteShare, Opportunity, Playlist, Post, ScoreShare, SharedItem, blocked_user_ids, can_view_post, is_minor
 
-LABEL = {"post": "Post", "score": "Coach score", "battle": "Battle", "playlist": "Playlist", "shared": "Shared piece", "beat": "Beat", "job": "Opportunity"}
-PATH = {"post": "/p/{}", "score": "/s/{}", "battle": "/b/{}", "playlist": "/pl/{}", "shared": "/x/{}", "beat": "/beat?b={}", "job": "/opportunitie?o={}"}
+LABEL = {"post": "Post", "score": "Coach score", "battle": "Battle", "playlist": "Playlist", "shared": "Shared piece", "beat": "Beat", "job": "Opportunity",
+         "lesson": "Recorded lesson", "offer": "Live lesson", "note": "Note"}
+PATH = {"post": "/p/{}", "score": "/s/{}", "battle": "/b/{}", "playlist": "/pl/{}", "shared": "/x/{}", "beat": "/beat?b={}", "job": "/opportunitie?o={}",
+        "lesson": "/l/c{}", "offer": "/l/{}", "note": "/n/{}"}
 ITEM_MAX = 80
 
 
@@ -52,7 +54,22 @@ def _jobs(refs, user):
     return {str(o.id): (o.owner, o.title) for o in shown_to(live().filter(pk__in=_ints(refs)), user).select_related("owner")}
 
 
-_READ = {"post": _posts, "score": _scores, "battle": _battles, "playlist": _playlists, "shared": _shared, "beat": _beats, "job": _jobs}
+def _lessons(refs, user):
+    from apps.lessonz.models import VIS_PUBLIC, LessonPost
+    return {str(p.id): (p.teacher, p.title) for p in LessonPost.objects.filter(pk__in=_ints(refs), is_active=True, visibility=VIS_PUBLIC).select_related("teacher")}
+
+
+def _offers(refs, user):
+    from apps.lessonz.models import LessonOffer
+    return {str(o.id): (o.teacher, o.title) for o in LessonOffer.objects.filter(pk__in=_ints(refs), is_active=True).select_related("teacher")}
+
+
+def _notes(refs, user):
+    return {n.token: (n.owner, n.title) for n in NoteShare.objects.filter(token__in=refs, work__trashed_ms__isnull=True).select_related("owner")}
+
+
+_READ = {"post": _posts, "score": _scores, "battle": _battles, "playlist": _playlists, "shared": _shared, "beat": _beats, "job": _jobs,
+         "lesson": _lessons, "offer": _offers, "note": _notes}
 
 
 def _found(items, user):
@@ -94,3 +111,16 @@ def may_post(item, user):
         return None, None, no
     card = cards([item], user).get(item)
     return (card, maker, None) if card else (None, None, no)
+
+
+def made_by(user, n=12):
+    """Cards for the newest things this member made that somebody else can open, newest of each kind first."""
+    from apps.lessonz.models import LessonOffer, LessonPost
+    rows = [("post", Post.objects.filter(author=user).exclude(visibility="private"), "pk"), ("score", ScoreShare.objects.filter(user=user), "token"),
+            ("beat", BeatZ.objects.filter(producer=user), "pk"), ("playlist", Playlist.objects.filter(owner=user), "pk"),
+            ("battle", Battle.objects.filter(host=user), "pk"), ("lesson", LessonPost.objects.filter(teacher=user), "pk"),
+            ("offer", LessonOffer.objects.filter(teacher=user), "pk"), ("job", Opportunity.objects.filter(owner=user), "pk"),
+            ("shared", SharedItem.objects.filter(owner=user), "token"), ("note", NoteShare.objects.filter(owner=user), "token")]
+    items = [f"{kind}:{ref}" for kind, qs, field in rows for ref in qs.order_by("-pk").values_list(field, flat=True)[:n]]
+    found = cards(items, user)
+    return [found[i] for i in items if i in found]

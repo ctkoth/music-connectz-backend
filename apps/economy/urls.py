@@ -120,6 +120,7 @@ from .earn import EarnView
 from .battlez import (BattlesView, BattleChallengeView, BattleDetailView, BattlePublicView,
                       BattleEnterView, BattleRespondView, BattleSettleView,
                       BattleWagerView, MoneyBattleVoteView)
+from .chatpulse import ChatPulseView
 from .opportunitiez import (
     OpportunitiesPublicView, OpportunitiesView, OpportunitieZMetaView, OpportunitieZView, OpportunityAnswerView, OpportunityPickView,
     OpportunitySaveView, OpportunityView,
@@ -169,7 +170,7 @@ from .playlistz import (PlaylistCollaboratorsView, PlaylistCopyView, PlaylistDet
 from .moderation import ReportView, BlockView
 from .account import AccountExportView, AccountDeleteView
 from .chatz import (ChatAnswerView, ChatMessageView, ChatPeopleView, ChatsView, ChatView, MessageSearchView)
-from .msgparts import MessageFileView
+from .msgparts import MessageAttachView, MessageFileView
 from .messages_view import (MessageDetailView, MessagePinView, MessageReactView, MessageReceiptsView, MessageReportView,
                             MessagesView)
 from .logz import FeaturesView, LogZExportView, LogZView
@@ -622,6 +623,8 @@ urlpatterns = [
     path("push/prefs/", PushPrefsView.as_view(), name="economy-push-prefs"),
     path("push/test/", PushTestView.as_view(), name="economy-push-test"),
     path("messages/", MessagesView.as_view(), name="economy-messages"),
+    path("messages/pulse/", ChatPulseView.as_view(), name="economy-messages-pulse"),
+    path("messages/attach/", MessageAttachView.as_view(), name="economy-messages-attach"),
     path("messages/receipts/", MessageReceiptsView.as_view(), name="economy-messages-receipts"),
     path("messages/search/", MessageSearchView.as_view(), name="economy-messages-search"),
     path("messages/file/<str:token>/", MessageFileView.as_view(), name="economy-message-file"),

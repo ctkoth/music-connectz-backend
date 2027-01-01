@@ -15,7 +15,7 @@ from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -105,6 +105,23 @@ def parts(m, found):
     if m.about:
         about = found["cards"].get(m.about) or {"gone": True, "title": "Something you can't open: it's private or gone."}
     return {"items": items, "about": about}
+
+
+class MessageAttachView(APIView):
+    """GET messages/attach/?q= — what you already made or uploaded, to put on a message: {things: [cards], files: [uploads]}."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .itemcards import made_by
+        words = str(request.query_params.get("q") or "").lower().split()[:6]
+        hit = lambda *t: all(w in " ".join(t).lower() for w in words)  # noqa: E731
+        things = [c for c in made_by(request.user, 60 if words else 12) if hit(c["title"], c["label"])]
+        ups = Upload.objects.filter(user=request.user, missing_since__isnull=True).order_by("-id")
+        for w in words:
+            ups = ups.filter(name__icontains=w)
+        files = [{"type": kind_of(u), "title": u.name[:160], "size": u.size_bytes, "url": stable_media_url(u, request)}
+                 for u in ups[:60] if u.name.rsplit(".", 1)[-1].lower() not in REFUSED]
+        return Response({"things": things[:80], "files": files[:40], "max": MAX_FILES})
 
 
 def wipe(m, ref):
