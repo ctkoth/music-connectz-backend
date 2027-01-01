@@ -424,6 +424,12 @@ SHELVES = [
         ("The New Jim Crow", "Michelle Alexander", "2010"),
         ("How Democracies Die", "Steven Levitsky and Daniel Ziblatt", "2018"),
         ("What Is Populism?", "Jan-Werner Müller", "2016"),
+        ("The Anatomy of Fascism", "Robert O. Paxton", "2004"),
+        ("Fascism: A Very Short Introduction", "Kevin Passmore", "2002"),
+        ("The Rise and Fall of the Third Reich", "William L. Shirer", "1960"),
+        ("The Rise and Fall of Communism", "Archie Brown", "2009"),
+        ("The Gulag Archipelago", "Aleksandr Solzhenitsyn", "1973"),
+        ("On Tyranny", "Timothy Snyder", "2017"),
     ]),
     ("Philosophy", [
         ("The Art of War", "Sun Tzu", "5th century BC"),
@@ -881,9 +887,10 @@ FAITHS = {
     "spiritual_not_religious": ["The Power of Now"],
 }
 OUTLOOKS = {
-    "far_left": ["The Communist Manifesto", "The Origins of Totalitarianism"],
-    "communist": ["The Communist Manifesto"],
-    "far_right": ["The Origins of Totalitarianism", "The Virtue of Nationalism"],
+    "far_left": ["The Communist Manifesto", "The Origins of Totalitarianism", "The Rise and Fall of Communism", "The Gulag Archipelago"],
+    "communist": ["The Communist Manifesto", "The Rise and Fall of Communism", "The Gulag Archipelago"],
+    "far_right": ["The Origins of Totalitarianism", "The Virtue of Nationalism", "The Anatomy of Fascism", "Fascism: A Very Short Introduction",
+                  "The Rise and Fall of the Third Reich", "On Tyranny"],
     "left": ["The Road to Wigan Pier"],
     "socialist": ["The Road to Wigan Pier", "Capital"],
     "center_left": ["Ill Fares the Land", "A Theory of Justice"],

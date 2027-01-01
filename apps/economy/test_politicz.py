@@ -88,17 +88,62 @@ class QuizTests(TestCase):
         for k, line in q.OUTLOOKS.items():
             top = self.post({i: v for i, v in line.items() if v is not None}).json()["outlooks"][0]
             self.assertEqual((top["key"], top["percent"], top["differ"]), (k, 100, []))
-            self.assertEqual(pz.clean_politics(k), k)
+            self.assertEqual(top["can_declare"], pz.clean_politics(k) == k)
         for k, _label, line in q.PARTIES:
             top = self.post({i: (v or 0) for i, v in line.items()}).json()["parties"]
             self.assertIn((k, 100), [(p["key"], p["percent"]) for p in top])
 
-    def test_known_sides_land_on_their_side_and_nobody_is_called_far(self):
+    def test_known_sides_land_on_their_side_and_ordinary_views_are_never_called_extreme(self):
         from apps.economy import politicz_quiz as q
         full = lambda k: q.position({i: v for i, v in q.OUTLOOKS[k].items() if v is not None})
         self.assertEqual((full("progressive"), full("conservative")), ("left", "right"))
         ends = {q.position({i: 2 * s * lean or 0 for i, _, lean in q.STATEMENTS}) for s in (1, -1)}
         self.assertEqual(ends, {"left", "right"})
+        for k in set(q.OUTLOOKS) - set(q.DEFINES):
+            got = q.score({i: v for i, v in q.OUTLOOKS[k].items() if v is not None})
+            named = {o["key"] for o in got["outlooks"]}
+            self.assertNotIn("fascist", named, k)
+            self.assertNotIn(got["position"]["key"], ("far_left", "far_right"), k)
+        for _k, _label, line in q.PARTIES:      # a party's whole line, with every silence read as "in the middle"
+            named = {o["key"] for o in q.score({i: v or 0 for i, v in line.items()})["outlooks"]}
+            self.assertFalse(named & {"fascist", "communist"}, _k)
+
+    def test_an_extreme_is_named_only_with_what_defines_it(self):
+        from apps.economy import politicz_quiz as q
+        for k, far in q.FAR.items():
+            mine = {i: v for i, v in q.OUTLOOKS[k].items() if v is not None}
+            d = q.score(mine)
+            self.assertEqual((d["outlooks"][0]["key"], d["position"]["key"]), (k, far))
+            self.assertTrue(d["outlooks"][0]["about"])
+            for i in q.DEFINES[k]:
+                d = q.score({**mine, i: 0})
+                self.assertNotIn(k, {o["key"] for o in d["outlooks"]})
+
+    def test_the_result_says_the_members_own_platform_in_words(self):
+        from apps.economy import politicz_quiz as q
+        d = q.score({**{i: 0 for i in q.IDS}, "s1": 2, "s5": -1, "e1": 1})
+        by = {t["topic"]: t for t in d["platform"]}
+        self.assertEqual(by["Abortion"]["wants"], [{"text": q.PLANKS["s1"][0], "strong": True}])
+        self.assertEqual(by["Religion and tradition"]["wants"], [{"text": q.PLANKS["s5"][1], "strong": False}])
+        self.assertEqual(by["Religion and tradition"]["undecided"], [q.TEXT["s4"]])
+        self.assertEqual(set(q.ABOUT), set(q.OUTLOOKS))
+        self.assertNotIn("Taxes", [t["topic"] for t in q.platform({"e1": 1})])      # a skipped topic is left out
+
+    def test_a_mixed_bag_names_no_outlook_it_is_not_close_to(self):
+        from apps.economy import politicz_quiz as q
+        order = [i for _, ids in q.TOPICS for i in ids]
+        mixed = {i: 2 - (n * 7) % 5 for n, i in enumerate(order)}
+        for shift in range(5):
+            d = q.score({i: (v + 2 + shift) % 5 - 2 for i, v in mixed.items()})
+            self.assertTrue(all(o["percent"] >= q.CLOSE for o in d["outlooks"]))
+            self.assertFalse({o["key"] for o in d["outlooks"]} & set(q.DEFINES))
+
+    def test_every_statement_is_asked_once_under_its_topic(self):
+        from apps.economy import politicz_quiz as q
+        rows = APIClient().get(self.URL).json()["statements"]
+        self.assertEqual(sorted(r["id"] for r in rows), sorted(q.IDS))
+        seen = [r["topic"] for r in rows]
+        self.assertEqual([t for n, t in enumerate(seen) if n == 0 or seen[n - 1] != t], [t for t, _ in q.TOPICS])
 
     def test_a_middle_or_short_answer_is_said_and_never_guessed(self):
         from apps.economy import politicz_quiz as q

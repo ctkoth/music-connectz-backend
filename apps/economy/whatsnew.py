@@ -296,6 +296,16 @@ FEATURES = [
         "leemy": "🙋 No answer yet on a post, thread or job? A few members who fit get asked. At most once a day each. Free. 🐒",
         "polly": "🙋 If somebody shares something and it's all quiet, a few of us get asked to say something nice and true. Maybe you'll be "
                  "first? Free. ❄️"}},
+    {"key": "politicz_test", "tab": "profilez", "live": _at(2027, 1, 16), "lines": {
+        "standard": "🗳️ New in PoliticZ, on your profile: answer questions on abortion, taxes, religion and more, and see your own platform in "
+                    "plain words. Free, and your answers are not saved.",
+        "corey": "🗳️ Not sure what you are politically? Answer some real questions on your profile and see what you stand for, in plain words. "
+                 "Free, and I don't keep your answers. 🔥",
+        "lilith": "You don't have to know the word for what you believe. PoliticZ on your profile asks, and then tells you gently. Free, and "
+                  "nothing you answer is kept. 🌙",
+        "leemy": "🗳️ PoliticZ test. Questions in, your platform out. On your profile. Free. Answers not saved. 🐒",
+        "polly": "🗳️ There's a quiz on your profile about what you think is fair. It tells you what your answers add up to, and then it forgets "
+                 "them. Free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",
