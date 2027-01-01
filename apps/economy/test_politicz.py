@@ -70,3 +70,49 @@ class ProfileAndSearchTests(TestCase):
         for m in rows:
             if m["username"] == "hidden":
                 self.assertFalse(m.get("politics"))
+
+
+class QuizTests(TestCase):
+    URL = "/api/economy/politicz/test/"
+
+    def post(self, answers):
+        return APIClient().post(self.URL, {"answers": answers}, format="json")
+
+    def test_agreeing_with_everything_leans_neither_way(self):
+        from apps.economy import politicz_quiz as q
+        self.assertEqual(sum(lean for _, _, lean in q.STATEMENTS), 0)
+        self.assertEqual(q.position({i: 2 for i in q.IDS}), "center")
+
+    def test_each_line_answered_exactly_comes_back_as_itself(self):
+        from apps.economy import politicz_quiz as q
+        for k, line in q.OUTLOOKS.items():
+            top = self.post({i: v for i, v in line.items() if v is not None}).json()["outlooks"][0]
+            self.assertEqual((top["key"], top["percent"], top["differ"]), (k, 100, []))
+            self.assertEqual(pz.clean_politics(k), k)
+        for k, _label, line in q.PARTIES:
+            top = self.post({i: (v or 0) for i, v in line.items()}).json()["parties"]
+            self.assertIn((k, 100), [(p["key"], p["percent"]) for p in top])
+
+    def test_known_sides_land_on_their_side_and_nobody_is_called_far(self):
+        from apps.economy import politicz_quiz as q
+        full = lambda k: q.position({i: v for i, v in q.OUTLOOKS[k].items() if v is not None})
+        self.assertEqual((full("progressive"), full("conservative")), ("left", "right"))
+        ends = {q.position({i: 2 * s * lean or 0 for i, _, lean in q.STATEMENTS}) for s in (1, -1)}
+        self.assertEqual(ends, {"left", "right"})
+
+    def test_a_middle_or_short_answer_is_said_and_never_guessed(self):
+        from apps.economy import politicz_quiz as q
+        d = self.post({i: 0 for i in q.IDS}).json()
+        self.assertEqual((d["middle"], d["outlooks"], d["parties"], d["position"]["key"]), (True, [], [], "center"))
+        self.assertEqual(self.post({"e1": 2}).status_code, 400)
+        for junk in (None, [], "x", {i: 9 for i in q.IDS}, {i: True for i in q.IDS}):
+            self.assertEqual(self.post(junk).status_code, 400)
+
+    def test_nothing_is_kept_or_written(self):
+        from apps.economy import politicz_quiz as q
+        me = U.objects.create_user("quiz", password="x"); profile_for(me)
+        c = APIClient(); c.force_authenticate(me)
+        with self.assertNumQueries(0):
+            r = c.post(self.URL, {"answers": dict(q.OUTLOOKS["green"])}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(profile_for(me).politics, "")

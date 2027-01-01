@@ -136,6 +136,16 @@ LABELS = {"personality": "PersonalitieZ", "languages": "LanguageZ", "nationaliti
           "religion": "ReligionZ", "politics": "PoliticZ", "preferences": "PreferenceZ", "substances": "SubstanceZ", "health": "HealthZ"}
 
 
+# The rest of ProfileZ, for the checklist and OnboardZ's steps only. These are never sent as reminders: ASPECTS above are.
+BASICS = (
+    ("photo", "Profile picture", "Add a photo or a logo, so people know it's you."),
+    ("bio", "Bio", "Say what you make and who you want to work with."),
+    ("details", "Headline, genres and gear", "A few lines people search by. Fill in any of them."),
+    ("links", "Links", "Add where else people can hear or see your work."),
+    ("seeking", "What I Need", "Say what help you're looking for, and it shows on your profile."),
+)
+
+
 def checklist(user):
     """Every optional profile aspect with whether it is filled, read from the profile's own columns. A known minor is not shown the adult-only
     ones at all. Nothing here is a score or required: `done` is a fact, and the text says what each is and that it is optional."""
@@ -151,6 +161,9 @@ def checklist(user):
     minor = is_minor(user)
     rows = [{"key": k, "label": LABELS[k], "done": have[k], "text": t.replace("Optional: ", "", 1), "tab": tab}
             for k, t, tab in ASPECTS if not (k in ADULT_ONLY and minor)]
+    basics = {"photo": bool(p.avatar), "bio": bool((p.bio or "").strip()), "links": bool(p.links), "seeking": bool((p.seeking or {}).get("active")),
+              "details": bool(p.headline or p.genres or p.influences or p.gear)}
+    rows = [{"key": k, "label": label, "done": basics[k], "text": t, "tab": "profilez"} for k, label, t in BASICS] + rows
     return {"items": rows, "done": sum(r["done"] for r in rows), "total": len(rows),
             "note": "All optional. Each says who can see it, and none of it is a score."}
 

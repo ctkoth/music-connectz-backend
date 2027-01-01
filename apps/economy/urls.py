@@ -57,6 +57,7 @@ from .requirementz import RequirementZView
 from .personalityz import PersonalityAxesView, PersonalityTestView
 from .religionz import ReligionsView
 from .politicz import PoliticsView
+from .politicz_quiz import PoliticsQuizView
 from .welcome_views import ProfileChecklistView, WelcomeEmailPrefView, WelcomeStopView
 from .languagez import LanguagesView
 from .trialdoorz import TrialDoorsView
@@ -861,6 +862,7 @@ urlpatterns = [
     # member search filter. Same shape as personalityz above.
     path("religionz/", ReligionsView.as_view(), name="economy-religionz"),
     path("politicz/", PoliticsView.as_view(), name="economy-politicz"),
+    path("politicz/test/", PoliticsQuizView.as_view(), name="economy-politicz-test"),
     path("welcome/stop/", WelcomeStopView.as_view(), name="economy-welcome-stop"),
     path("welcome/email/", WelcomeEmailPrefView.as_view(), name="economy-welcome-email"),
     # LanguageZ — the closed list of 50, grouped by region. Same shape.

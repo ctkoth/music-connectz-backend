@@ -34,7 +34,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import narrator, voicez
-from .bookz_catalog import COURSES, COVERS, FAITHS, GENRES, OUTLOOKS, SHELVES
+from .bookz_catalog import (APPS, ATTRACTION, COURSES, COVERS, FAITHS, GENRES, OUTLOOKS, PLACES, SHELVES, SOBER_BOOKS,
+                            SUBSTANCE_BOOKS)
 from .catalog import PUBLIC_TIERS, TIER_LIMITS, ai_cost, limits_for
 from .deadline import Deadline, Expired
 from .gemini import _bill, _key, generate_content
@@ -42,6 +43,7 @@ from .models import (PROMPT_ALLOWANCE, TIER_FREE, BookProgress, BookSummary, Cus
                      daily_prompt_covers, daily_prompt_state, may_be_explicit, membership_for, profile_for, voice_prefs_for)
 from .politicz import POLITICS_GROUPS
 from .religionz import RELIGION_GROUPS
+from .substancez import SUBSTANCES
 
 logger = logging.getLogger(__name__)
 
@@ -347,6 +349,13 @@ def topics():
         *({"group": "Politics", "key": f"politics:{k}", "label": label, "rows": rows(leaves, OUTLOOKS)}
           for k, label, leaves in POLITICS_GROUPS),
         {"group": "College", "key": "college", "label": "College courses", "rows": rows([(c, c) for c in COURSES], COURSES)},
+        {"group": "Profile", "key": "substancez", "label": "SubstanceZ",
+         "rows": [*rows([(k, label) for k, label, _ in SUBSTANCES], SUBSTANCE_BOOKS),
+                  {"label": "Sober by choice", "books": [slug(t) for t in SOBER_BOOKS]}]},
+        {"group": "Profile", "key": "preferencez", "label": "PreferenceZ", "rows": rows([(k, k) for k in ATTRACTION], ATTRACTION)},
+        *({"group": "NationalitieZ", "key": f"place:{slug(k)}", "label": k, "rows": rows([(n, n) for n in names], names)}
+          for k, names in PLACES.items()),
+        {"group": "Apps", "key": "apps", "label": "Books for each app", "rows": rows([(a, a) for a in APPS], APPS)},
     ]
 
 

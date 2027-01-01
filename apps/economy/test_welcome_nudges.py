@@ -233,3 +233,13 @@ class ChecklistTests(TestCase):
         self.assertTrue(by["politics"])
         self.assertFalse(by["religion"])
         self.assertEqual(r.data["total"], len(r.data["items"]))
+
+    def test_every_profile_part_is_listed_and_read_from_the_profile(self):
+        u = U.objects.create_user("chk2", "chk2@x.com", "pw12345!")
+        before = {i["key"]: i["done"] for i in wn.checklist(u)["items"]}
+        self.assertEqual(list(before)[:5], [k for k, _, _ in wn.BASICS])
+        self.assertFalse(any(before.values()))
+        p = profile_for(u); p.bio = "hi"; p.seeking = {"active": True}; p.save()
+        after = {i["key"] for i in wn.checklist(u)["items"] if i["done"]}
+        self.assertEqual(after, {"bio", "seeking"})
+        self.assertFalse({k for k, _, _ in wn.BASICS} & {a[0] for a in wn.ASPECTS})      # never sent as a reminder

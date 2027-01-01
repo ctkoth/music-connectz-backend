@@ -195,6 +195,13 @@ class BookZTests(TestCase):
                 self.assertTrue(r["books"], r["label"])
                 self.assertLessEqual(set(r["books"]), set(B.SHELF), r["label"])
 
+    def test_every_substance_has_a_book_and_no_place_is_empty(self):
+        from apps.economy.bookz_catalog import APPS, ATTRACTION, PLACES, SUBSTANCE_BOOKS
+        from apps.economy.substancez import SUBSTANCE_KEYS
+        self.assertEqual(set(SUBSTANCE_BOOKS), set(SUBSTANCE_KEYS))
+        self.assertEqual(sum(len(n) for n in PLACES.values()), 52)      # NationalitieZ's list (frontend socialData.js)
+        self.assertTrue(all(APPS.values()) and all(ATTRACTION.values()))
+
     def test_faith_politics_and_health_are_reported_and_never_preached_or_prescribed(self):
         p = B.prompt_for(B.SHELF["the-quran"], 5, B.wording_for(self.u))
         self.assertIn("never endorse, mock, rank", p.lower())
