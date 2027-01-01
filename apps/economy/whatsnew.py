@@ -287,6 +287,15 @@ FEATURES = [
         "leemy": "💬 MessageZ, updated. Arrives at once. Typing shows. Double tap to react. Attach what you made in any app. Free. 🐒",
         "polly": "💬 Your messages get there right away now. If somebody says something kind, tap it two quick times and they get a heart. "
                  "Free. ❄️"}},
+    {"key": "first_answer", "tab": "postz", "live": _at(2027, 1, 15), "lines": {
+        "standard": "🙋 New: when somebody's post, thread or job has no answer yet, a few members who fit get asked. Be the first. Free.",
+        "corey": "🙋 Nobody should put their work up and hear nothing. Now the people who fit get asked, and you can be the first to show up. "
+                 "Free. 🔥",
+        "lilith": "Putting your work out and hearing nothing hurts. Now a few people who'd understand it are asked to answer. Sometimes that's "
+                  "you. Free. 🌙",
+        "leemy": "🙋 No answer yet on a post, thread or job? A few members who fit get asked. At most once a day each. Free. 🐒",
+        "polly": "🙋 If somebody shares something and it's all quiet, a few of us get asked to say something nice and true. Maybe you'll be "
+                 "first? Free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

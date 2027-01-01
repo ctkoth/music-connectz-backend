@@ -506,6 +506,7 @@ class FunnelEventView(APIView):
     META_SHAPE = {
         "landing_view": {},
         "landing_cta": {"at": lambda v: v if v in ("hero", "compare", "doors", "studio") else None},
+        "land_engage": {"how": lambda v: v if v in ("tap", "scroll", "key") else None},
         "try_view": {},
         "studio_view": {}, "studio_take": {}, "studio_chain": {}, "studio_join": {},
         "try_engage": {"how": lambda v: v if v in ("tap", "scroll", "key") else None},

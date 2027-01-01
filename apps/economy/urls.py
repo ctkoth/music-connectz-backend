@@ -121,6 +121,7 @@ from .battlez import (BattlesView, BattleChallengeView, BattleDetailView, Battle
                       BattleEnterView, BattleRespondView, BattleSettleView,
                       BattleWagerView, MoneyBattleVoteView)
 from .chatpulse import ChatPulseView
+from .unanswered import AnswersView, WaitingForMeView
 from .opportunitiez import (
     OpportunitiesPublicView, OpportunitiesView, OpportunitieZMetaView, OpportunitieZView, OpportunityAnswerView, OpportunityPickView,
     OpportunitySaveView, OpportunityView,
@@ -336,6 +337,8 @@ urlpatterns = [
     path("wallet/", WalletView.as_view(), name="economy-wallet"),
     path("earn/", EarnView.as_view(), name="economy-earn"),
     # OpportunitieZ — what other members are seeking, for collaborators to find.
+    path("answers/", AnswersView.as_view(), name="economy-answers"),
+    path("answers/next/", WaitingForMeView.as_view(), name="economy-answers-next"),
     path("opportunitiez/", OpportunitieZView.as_view(), name="economy-opportunitiez"),
     path("opportunitiez/meta/", OpportunitieZMetaView.as_view(), name="economy-opportunitiez-meta"),
     path("opportunitiez/public/", OpportunitiesPublicView.as_view(), name="economy-opportunitiez-public"),
