@@ -35,7 +35,8 @@ class Base(TestCase):
 
     def post(self, who=None, ago=0, **more):
         p = E.Post.objects.create(author=who or self.new, title=more.pop("title", "My verse"), **more)
-        E.Post.everything.filter(pk=p.pk).update(created_at=self.now - timedelta(hours=ago))
+        p.created_at = self.now - timedelta(hours=ago)
+        p.save(update_fields=["created_at"])
         return p
 
     def run_at(self, hours=0):
