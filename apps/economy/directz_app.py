@@ -314,7 +314,11 @@ class DirectZWorksView(APIView):
 
     def get(self, request):
         fmt = request.query_params.get("fmt")
-        qs = DirectZWork.objects.select_related("owner").all()[:100]
+        # ?mine=1 is filtered before the cap, so a rating a member paid for never falls off the end of the feed.
+        qs = DirectZWork.objects.select_related("owner")
+        if request.query_params.get("mine"):
+            qs = qs.filter(owner=request.user)
+        qs = qs[:100]
         works = [_work_dict(w, request) for w in qs if not fmt or w.fmt == fmt]
         return Response({
             "works": works,

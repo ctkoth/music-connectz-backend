@@ -280,6 +280,17 @@ class MembersStillOutrankTheModel(Base):
         self.assertEqual(directz_display_rating(work)["rating"], 7)
 
 
+class APaidRatingStaysReadable(Base):
+    def test_mine_is_found_under_a_hundred_newer_works_and_shows_nobody_elses(self):
+        mine = DirectZWork.objects.create(owner=self.user, fmt="reelz", title="Mine", ai_rating=8, craft=GOOD)
+        other = User.objects.create_user("other", "o@e.com", PW)
+        DirectZWork.objects.bulk_create([DirectZWork(owner=other, fmt="reelz", title=f"W{i}") for i in range(101)])
+        self.assertNotIn(mine.id, [w["id"] for w in self.client.get(URL).json()["works"]])
+        works = self.client.get(f"{URL}?mine=1").json()["works"]
+        self.assertEqual([w["id"] for w in works], [mine.id])
+        self.assertEqual(works[0]["craft"]["verdict"], GOOD["verdict"])
+
+
 class TheSizeGateMatchesTheTransport(TestCase):
     def test_the_ceiling_is_the_one_this_transport_can_honour(self):
         # Was "the one the coach already honours", against MAX_MB. That was
