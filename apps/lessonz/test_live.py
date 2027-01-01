@@ -327,3 +327,14 @@ class TeachingRatingTests(TestCase):
         for i, x in enumerate((9, 9, 10)):
             E.SkillRating.objects.create(subject=u, rater=person(f"r{i}"), item_id=f"post:{i}", skill="turntablism", score=x)
         self.assertEqual(get_skill_rating(u, "dj"), 9)
+
+    def test_the_coaches_that_watch_count_too(self):
+        u = person("mover")
+        for x in (7, 8, 9):
+            E.TakeScore.objects.create(user=u, app_key="dancez", overall=x)
+            E.TakeScore.objects.create(user=u, app_key="actz", overall=x)
+            E.DesignScore.objects.create(user=u, overall=x)
+        for skill in ("dance", "choreography", "acting", "graphic design"):
+            self.assertEqual(get_skill_rating(u, skill), 8, skill)
+        self.assertIn("3 designs", standing(u, "design")["why"])
+        self.assertEqual(get_skill_rating(u, "mime"), 0)

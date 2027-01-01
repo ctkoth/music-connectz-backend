@@ -31,11 +31,12 @@ SKILLS = [
     ("songz", "Songwriting", "📝", "songz", ("songwrit", "lyric", "write")),
     ("dj", "DJing", "🎧", "", ("dj", "deejay", "scratch", "turntabl")),
     ("mixing", "Mixing & mastering", "🎚️", "", ("mix", "master")),
-    ("designz", "Design", "🎨", "", ("design", "illustrat", "photoshop")),
+    ("designz", "Design", "🎨", "designz", ("design", "illustrat", "photoshop")),
     ("shotz", "Photo & video", "📷", "", ("photo", "video", "film", "shot", "camera")),
     ("directz", "Directing", "🎬", "", ("direct",)),
-    ("dance", "Dance", "💃", "", ("danc", "choreo")),
-    ("mimez", "Acting & mime", "🎭", "", ("mime", "act")),
+    ("dancez", "Dance", "💃", "dancez", ("danc", "choreo")),
+    ("actz", "Acting", "🎭", "actz", ("act", "theat", "drama")),
+    ("mimez", "Mime", "🤫", "mimez", ("mime", "pantomime")),
 ]
 BY_KEY = {s[0]: s for s in SKILLS}
 
@@ -88,7 +89,7 @@ def _middle(scores):
 
 def standing(user, skill):
     """{rating, why, next}: the rating, where it came from, and what is still missing when there is none."""
-    from apps.economy.models import SkillRating, TakeScore
+    from apps.economy.models import DesignScore, SkillRating, TakeScore
 
     from .models import TeacherSkillRating
     key, found, short = key_of(skill), [], []
@@ -97,13 +98,17 @@ def standing(user, skill):
         found.append((float(row.rating), "Set by Music ConnectZ"))
     coach = BY_KEY[key][3] if key in BY_KEY else ""
     if coach:
-        takes = list(TakeScore.objects.filter(user=user, app_key=coach, overall__isnull=False)
+        word = "design" if coach == "designz" else "take"
+        # The design coach keeps its reads in a table of their own: a picture is not a take.
+        reads = (DesignScore.objects.filter(user=user) if coach == "designz"
+                 else TakeScore.objects.filter(user=user, app_key=coach, overall__isnull=False))
+        takes = list(reads
                      .order_by("-created_at").values_list("overall", flat=True)[:LAST_TAKES])
         if len(takes) >= MIN_TAKES:
-            found.append((float(_middle(takes)), f"The AI coach, over your last {len(takes)} takes"))
+            found.append((float(_middle(takes)), f"The AI coach, over your last {len(takes)} {word}s"))
         else:
             n = MIN_TAKES - len(takes)
-            short.append(f"{n} more take{'' if n == 1 else 's'} scored by the AI coach")
+            short.append(f"{n} more {word}{'' if n == 1 else 's'} scored by the AI coach")
     votes = [s for name, s in SkillRating.objects.filter(subject=user).values_list("skill", "score") if key_of(name) == key]
     if len(votes) >= MIN_RATERS:
         found.append((float(_middle(votes)), f"{len(votes)} ratings from other members"))
