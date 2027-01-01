@@ -174,11 +174,14 @@ class OwnerModerateView(APIView):
         grouped = {}
         for r in Report.objects.filter(resolved=False).select_related("reporter").order_by("-created_at")[:300]:
             g = grouped.setdefault(r.item_id, {"ref": r.item_id, "reports": [], "last": r.created_at})
+            # An AI answer has no author and often no row, so what the reporter was shown IS the item.
+            if r.item_id.startswith("ai:") and r.excerpt and "ai" not in g:
+                g["ai"] = {"ref": r.item_id, "kind": "ai", "gone": False, "author": None, "text": r.excerpt}
             g["reports"].append({"reason": r.reason, "note": r.note, "reporter": r.reporter.username})
         queue = []
         for g in list(grouped.values())[:50]:
             parsed = parse_ref(g["ref"])
-            item = None
+            item = g.get("ai")
             if parsed:
                 o, author = _load(*parsed)
                 item = _view(parsed[0], o, author, g["ref"])

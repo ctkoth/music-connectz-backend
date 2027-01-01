@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from .models import Report, Block, blocked_user_ids
 
 User = get_user_model()
+EXCERPT_MAX = 4000
 VALID_REASONS = {r[0] for r in Report.REASONS}
 
 
@@ -16,7 +17,9 @@ def _is_owner(user):
 
 
 class ReportView(APIView):
-    """POST {item, reason, note} files a report (one per user/item).
+    """POST {item, reason, note, excerpt?} files a report (one per user/item).
+    `excerpt` is kept only for AI output (`ai:<app>:<id>`): the words the reporter was shown, sent by their own
+    screen, which says so before the button. Reporting the same thing again reopens it.
     GET lists open reports — owner only (the moderation queue)."""
 
     permission_classes = [IsAuthenticated]
@@ -28,10 +31,12 @@ class ReportView(APIView):
         reason = str((request.data or {}).get("reason", "other")).lower()
         if reason not in VALID_REASONS:
             reason = "other"
-        Report.objects.update_or_create(
-            reporter=request.user, item_id=item,
-            defaults={"reason": reason, "note": str((request.data or {}).get("note", ""))[:280]},
-        )
+        # Postgres refuses a NUL in text, and the words come from a screen.
+        excerpt = str((request.data or {}).get("excerpt") or "").replace("\x00", "").strip()[:EXCERPT_MAX]
+        fields = {"reason": reason, "note": str((request.data or {}).get("note", ""))[:280]}
+        if item.startswith("ai:"):
+            fields.update(excerpt=excerpt, resolved=False)
+        Report.objects.update_or_create(reporter=request.user, item_id=item, defaults=fields)
         return Response({"reported": True, "item": item, "reports": Report.objects.filter(item_id=item, resolved=False).count()})
 
     def get(self, request):

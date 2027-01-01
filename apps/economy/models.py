@@ -3209,6 +3209,9 @@ class Report(models.Model):
     item_id = models.CharField(max_length=160, db_index=True)
     reason = models.CharField(max_length=16, choices=REASONS, default="other")
     note = models.CharField(max_length=280, blank=True, default="")
+    # What the AI said, as the reporter's screen showed it (`ai:<app>:<id>` reports only). Most AI answers are never
+    # stored, so without this the owner would be told that something was wrong and not what.
+    excerpt = models.TextField(blank=True, default="")
     resolved = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
