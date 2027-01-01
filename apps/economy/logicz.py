@@ -65,8 +65,7 @@ LOGICZ_TABS = [
          _app("RemixeZ", "🔄", "Remixing posts and songs — credited to the original.", True, tab="postz"),
      ]},
     {"key": "battlez", "name": "BattleZ", "emoji": "🪖", "icon": "battlez.png",
-     "desc": "One post against another. Verified 18+ can bet money on themselves; "
-             "everybody else bets SpinaZ.",
+     "desc": "One post against another. Members' ratings decide who wins.",
      "apps": [
          _app("1v1", "1️⃣", "One artist against one artist, whoever else helped.", True),
          # Both built: `BattleEnterView` accepts kind in (1v1, freestyle,

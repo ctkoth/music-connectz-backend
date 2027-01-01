@@ -32,7 +32,6 @@ from .models import (
     Battle,
     BattleEntry,
     BattleWager,
-    MoneyBattleVote,
     award_energy,
     award_spinaz,
     spend_energy,
@@ -124,13 +123,8 @@ def battle_dict(b, request=None, with_entries=True, batched=None):
     }
     if b.mode == Battle.MODE_1V1 and b.opponent_id:
         out["scoreboard"] = scoreboard(b)
-        out["pools"] = pools(b)
-        out["pool_total"] = sum(pools(b).values())
         if me:
-            mine = b.wagers.filter(user=user).first()
             out["my_side"] = side_of(b, user)
-            out["my_wager"] = ({"side": mine.side, "amount": mine.amount,
-                                "paid_out": mine.paid_out} if mine else None)
             out["i_am_contestant"] = bool(out["my_side"])
     if me:
         out["entered"] = (b.id in batched["mine"] if batched
@@ -320,7 +314,7 @@ class BattleEnterView(APIView):
 
         w = wallet_for(request.user)
         if b.mode == Battle.MODE_1V1 and b.opponent_id:
-            b.entry_spinaz = 0      # a 1v1 has no gate fee; the wager is the stake
+            b.entry_spinaz = 0      # a 1v1 has no gate fee
         if b.entry_spinaz and (w.spinaz or 0) < b.entry_spinaz:
             return Response(
                 {"detail": f"Entry costs {b.entry_spinaz} SpinaZ and you have {w.spinaz or 0}.",
@@ -374,7 +368,7 @@ class BattleEnterView(APIView):
             try_award(request.user, "battle_joins_others", stretch=was_challenged)
         if b.entry_spinaz:
             # Entry goes to the host. Stated on the button before it's pressed.
-            # Same reason as the wager below: one statement, so the entry fee
+            # One statement, so the entry fee
             # cannot be paid twice out of a balance that only covers it once.
             if spend_spinaz(request.user, b.entry_spinaz,
                             f"BattleZ entry: {b.title}", app_key="battlez") is None:
@@ -402,7 +396,7 @@ class BattleEnterView(APIView):
         return Response(battle_dict(b, request))
 
 
-# ---- 1v1: the scoreboard, the pool, and the settlement ----
+# ---- 1v1: the scoreboard and the settlement ----
 
 def side_of(battle, user):
     if user and battle.host_id == user.id:
@@ -416,8 +410,7 @@ def scoreboard(battle):
     """Each contestant's median and how many people have judged them.
 
     A side with fewer than BATTLE_MIN_RATINGS judges does not qualify — one
-    friend rating you a 10 is not a win, and paying a pool out on it would make
-    the whole thing worthless.
+    friend rating you a 10 is not a win.
     """
     out = {}
     for key, user in (("host", battle.host), ("opponent", battle.opponent)):
@@ -452,24 +445,40 @@ def scoreboard(battle):
     return out
 
 
-def pools(battle):
-    totals = {BattleWager.SIDE_HOST: 0, BattleWager.SIDE_OPPONENT: 0}
-    for w in battle.wagers.all():
-        totals[w.side] = totals.get(w.side, 0) + w.amount
-    return totals
+def refund_wagers(battle):
+    """Hand back any stake still held on this battle, in full, whoever won.
+
+    Betting is closed (migration 0362 refunded what was open). This is for a stake placed by the old
+    version in the minute between that migration and the new code taking over: it goes back to the
+    person who placed it and never becomes somebody else's winnings. `amount` going to 0 is what
+    makes a second call pay nothing.
+    """
+    for w in battle.wagers.select_for_update().filter(amount__gt=0, paid_out=0):
+        award_spinaz(w.user, w.amount, f"BattleZ refund: {battle.title}", app_key="battlez")
+        w.amount, w.paid_out = 0, w.amount
+        w.save(update_fields=["amount", "paid_out"])
+
+
+def judged_battle(user, item):
+    """(counts, both): did `user` just judge a take in a battle they are not in, and have they judged two or more there?"""
+    bits = str(item or "").split(":")
+    if len(bits) != 4 or bits[0] != "battle" or bits[2] != "entry" or not (bits[1].isdigit() and bits[3].isdigit()):
+        return False, False
+    entry = BattleEntry.objects.select_related("battle").filter(pk=bits[3], battle_id=bits[1]).first()
+    if (not entry or user.id in (entry.battle.host_id, entry.battle.opponent_id)
+            or entry.battle.entries.filter(user=user).exists()):
+        return False, False
+    from .models import ItemRating
+    keys = [e.item_key for e in entry.battle.entries.all()]
+    return True, ItemRating.objects.filter(user=user, item_id__in=keys).count() >= 2
 
 
 @transaction.atomic
 def settle_battle(battle):
-    """Decide the winner and pay the pool. Idempotent — guarded on status.
+    """Decide the winner. Idempotent — guarded on status.
 
-    Winners split the WHOLE pool in proportion to what they staked, so backing
-    the right side pays more the more you risked. No house cut: SpinaZ carries
-    no developer tax anywhere else in this app and a battle is not the place to
-    invent one.
-
-    If nobody qualifies, or it's a draw, every stake goes back. A pool that
-    can't be decided is not the spectators' problem.
+    A win is the room's ratings and nothing else: no pot, no stake, nobody is paid for having
+    guessed right. If nobody qualifies, or the medians match, it is a draw.
     """
     battle = Battle.objects.select_for_update().get(pk=battle.pk)
     if battle.status not in (Battle.STATUS_OPEN,):
@@ -489,45 +498,9 @@ def settle_battle(battle):
         only = qualified[0]
         winner_side = (BattleWager.SIDE_HOST if only is host else BattleWager.SIDE_OPPONENT)
 
-    wagers = list(battle.wagers.select_related("user"))
-    if winner_side is None:
-        # Draw, or nobody qualified — hand every stake back untouched.
-        for w in wagers:
-            award_spinaz(w.user, w.amount, f"BattleZ refund: {battle.title}", app_key="battlez")
-            w.paid_out = w.amount
-            w.save(update_fields=["paid_out"])
-        battle.winner = None
-    else:
-        winners = [w for w in wagers if w.side == winner_side]
-        pot = sum(w.amount for w in wagers)
-        staked = sum(w.amount for w in winners)
-        if winners and staked:
-            from .intelligence_royalty import cut_of, pay_owner_spinaz, record_paid
-            handed = 0
-            # Biggest stake last so the rounding remainder lands there and the
-            # pot comes out exactly — nothing evaporates.
-            for i, w in enumerate(sorted(winners, key=lambda x: x.amount)):
-                share = pot - handed if i == len(winners) - 1 else int(pot * w.amount / staked)
-                handed += 0 if i == len(winners) - 1 else share
-                # Only a contestant who attached an IntelligenceZ piece to this
-                # battle owes K-Oth a share, and only of their own winnings.
-                cut, pct = cut_of(w.user, "battle", battle.pk, share)
-                tag = f" · −{pct:g}% IntelligenceZ royalty" if cut else ""
-                award_spinaz(w.user, share - cut, f"BattleZ win: {battle.title}{tag}", app_key="battlez")
-                if cut:
-                    pay_owner_spinaz(cut, f"IntelligenceZ royalty {pct:g}% from @{w.user.username} — BattleZ: {battle.title}")
-                    record_paid(w.user, "battle", battle.pk, cut, "spinaz")
-                w.paid_out = share - cut
-                w.save(update_fields=["paid_out"])
-        else:
-            # Nobody backed the winner — the losers' stakes go back rather than
-            # being pocketed by the house. We didn't earn them.
-            for w in wagers:
-                award_spinaz(w.user, w.amount, f"BattleZ refund: {battle.title}", app_key="battlez")
-                w.paid_out = w.amount
-                w.save(update_fields=["paid_out"])
-        battle.winner = (battle.host if winner_side == BattleWager.SIDE_HOST
-                         else battle.opponent)
+    if winner_side:
+        battle.winner = battle.host if winner_side == BattleWager.SIDE_HOST else battle.opponent
+    refund_wagers(battle)
 
     battle.held_wager_spinaz = 0
     battle.status = Battle.STATUS_SETTLED
@@ -537,14 +510,14 @@ def settle_battle(battle):
         if user:
             notify(user, "system",
                    (f"'{battle.title}' is settled — 👑 @{battle.winner.username} takes it"
-                    if battle.winner else f"'{battle.title}' ended in a draw — every wager refunded"),
+                    if battle.winner else f"'{battle.title}' ended in a draw"),
                    item_id=battle.item_key)
 
     # PartnerZ counts a battle the ROOM decided. A winner means at least one
     # side cleared BATTLE_MIN_RATINGS judges, which two accounts cannot
     # manufacture between themselves; a draw means nobody rated it, and a
     # battle nobody watched is not work two people finished together.
-    # Swallowed — the pool has already paid out.
+    # Swallowed — the result already stands.
     if battle.winner_id:
         try:
             from .groupz import announce_partners, note_work
@@ -559,7 +532,7 @@ def settle_battle(battle):
 
 def maybe_auto_settle(battle):
     """Settle a live battle whose window has passed. Safe to call on any read —
-    otherwise a pool sits held forever because nobody pressed a button."""
+    otherwise a battle stays open forever because nobody pressed a button."""
     if battle.status == Battle.STATUS_OPEN and battle.ends_at and timezone.now() >= battle.ends_at:
         return settle_battle(battle)
     return battle
@@ -706,77 +679,20 @@ class BattleRespondView(APIView):
         return Response(battle_dict(b, request))
 
 
+BETTING_CLOSED = "Betting on battles is closed. Judge the takes instead: the ratings decide who wins."
+
+
 class BattleWagerView(APIView):
-    """POST /api/economy/battlez/<pk>/wager/ {side, amount} — spectators only."""
+    """POST /api/economy/battlez/<pk>/wager/ — closed. The address stays so an app that has not updated gets the reason."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-        b = Battle.objects.select_related("host", "opponent").filter(pk=pk).first()
-        if not b:
-            return Response({"detail": "battle not found"}, status=status.HTTP_404_NOT_FOUND)
-        b = maybe_auto_settle(b)
-        if b.status != Battle.STATUS_OPEN:
-            return Response({"detail": f"You can't wager on a {b.status} battle."},
-                            status=status.HTTP_409_CONFLICT)
-        if side_of(b, request.user):
-            # A contestant betting on themselves is not a spectator, and betting
-            # against themselves is a reason to lose on purpose.
-            return Response({"detail": "You're in this battle — you can't wager on it."},
-                            status=status.HTTP_403_FORBIDDEN)
-        if b.wagers.filter(user=request.user).exists():
-            return Response({"detail": "You've already got a wager on this one."},
-                            status=status.HTTP_409_CONFLICT)
-
-        d = request.data or {}
-        side = str(d.get("side", "")).lower()
-        if side not in (BattleWager.SIDE_HOST, BattleWager.SIDE_OPPONENT):
-            return Response({"detail": "Pick a side."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            amount = int(d.get("amount") or 0)
-        except (TypeError, ValueError):
-            amount = 0
-        if amount <= 0:
-            return Response({"detail": "Stake some SpinaZ."}, status=status.HTTP_400_BAD_REQUEST)
-
-        w = wallet_for(request.user)
-        if (w.spinaz or 0) < amount:
-            return Response(
-                {"detail": f"That's {amount} SpinaZ and you have {w.spinaz or 0}.",
-                 "spinaz": w.spinaz or 0},
-                status=status.HTTP_402_PAYMENT_REQUIRED,
-            )
-
-        with transaction.atomic():
-            # Held by the battle, not spent — a battle that never settles has to
-            # be able to give every stake back.
-            # Conditional: the balance check above is a separate statement, and
-            # a member is not obliged to wait between the two. `spend_spinaz`
-            # does the check and the move in one, so a second wager racing the
-            # first is REFUSED rather than overdrawing — `award_spinaz(-n)` had
-            # no floor at all, and spending 500 from a balance of 10 left -490.
-            if spend_spinaz(request.user, amount,
-                            f"BattleZ wager: {b.title}", app_key="battlez") is None:
-                return Response(
-                    {"detail": f"That's {amount} SpinaZ and you don't have it any more.",
-                     "spinaz": (wallet_for(request.user).spinaz or 0)},
-                    status=status.HTTP_402_PAYMENT_REQUIRED)
-            BattleWager.objects.create(battle=b, user=request.user, side=side, amount=amount)
-            Battle.objects.filter(pk=b.pk).update(
-                held_wager_spinaz=models.F("held_wager_spinaz") + amount)
-        # ZodiacZ — the Tiger commits. Read off the stake that was actually
-        # held, not what was asked for. Imported here rather than relying on
-        # the one in BattleEnterView.post — a local import is local to its
-        # method, and a NameError on a wager is a member's stake refused.
-        from .signbonus import try_award
-        try_award(request.user, "wager", stretch=amount >= 100)
-
-        b.refresh_from_db()
-        return Response(battle_dict(b, request), status=status.HTTP_201_CREATED)
+        return Response({"detail": BETTING_CLOSED}, status=status.HTTP_410_GONE)
 
 
 class BattleSettleView(APIView):
-    """POST /api/economy/battlez/<pk>/settle/ — close it and pay the pool.
+    """POST /api/economy/battlez/<pk>/settle/ — close it and name the winner.
 
     Either contestant may settle once the window has passed. Before that only
     the clock can, so nobody ends it the moment they happen to be ahead.
@@ -806,26 +722,11 @@ class BattleSettleView(APIView):
 
 
 class MoneyBattleVoteView(APIView):
-    """GET the tally; POST toggles my vote.
-
-    Real-money wagering is regulated gambling in most jurisdictions, so this
-    counts demand rather than switching anything on. Shipping it on a show of
-    hands would be reckless; pretending nobody asked would be dishonest.
-    """
+    """Closed with betting. The votes stay stored; an app that has not updated gets the reason."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response({
-            "votes": MoneyBattleVote.objects.count(),
-            "my_vote": MoneyBattleVote.objects.filter(user=request.user).exists(),
-            "note": "SpinaZ battles are live. Real-money battles need legal clearance first.",
-        })
+        return Response({"detail": BETTING_CLOSED}, status=status.HTTP_410_GONE)
 
-    def post(self, request):
-        existing = MoneyBattleVote.objects.filter(user=request.user).first()
-        if existing:
-            existing.delete()
-        else:
-            MoneyBattleVote.objects.create(user=request.user)
-        return self.get(request)
+    post = get

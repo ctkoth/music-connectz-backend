@@ -12,7 +12,7 @@ A member starts a Stripe Identity VerificationSession (government ID + selfie);
 Stripe runs the check and fires `identity.verification_session.verified`. The
 webhook (payments.StripeWebhookView) then fetches the verified date-of-birth
 and, only if it proves the member is 18 or older, sets
-`Profile.verified_18plus`. This is the real gate for money betting (BattleZ) and
+`Profile.verified_18plus`. This is the real gate for LabelZ contracts, InfernoZ and
 adult content — a self-reported birthday is never trusted for it.
 
 **Fetches**, not reads. The event body carries the session's status and nothing

@@ -5,7 +5,7 @@ share is frozen then (`IntelligenceUse.royalty_pct`), stated before they
 confirm, and taken from THEIR earnings when that thing pays out:
 
   * a CollabZ release — from their payout, in the deal's currency;
-  * a BattleZ settlement — from their winnings, in 🍥;
+  * a BattleZ settlement — nothing today: betting is closed, so a battle pays nobody;
   * a DistributeZ royalty credit — from the credit, into the owner's royalties.
 
 Nothing is ever taken from somebody who did not attach the piece, and nothing

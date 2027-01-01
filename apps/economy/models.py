@@ -1326,7 +1326,7 @@ class Profile(models.Model):
     # the hourly energy rate alongside Music ConnectZ followers.
     external_followers = models.PositiveIntegerField(default=0)
     # 18+ age verification (Stripe Identity). Set by the identity webhook once a
-    # government ID confirms the member is 18 or older — gates money betting +
+    # government ID confirms the member is 18 or older — gates LabelZ contracts, InfernoZ +
     # adult content. Never trust a self-reported birthday for this.
     # Opt-in: the AI coach's scores for an instrument count beside listener ratings in the
     # matching skill rating (royaltyfactor.blended_skill_rating). Off by default — it can lower
@@ -4895,8 +4895,7 @@ class Battle(models.Model):
     winner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                null=True, blank=True, related_name="battles_won")
     settled_at = models.DateTimeField(null=True, blank=True)
-    # SpinaZ held from spectators until the result is in. Held, not spent — a
-    # battle that never settles must give every wager back.
+    # Unused since betting closed (0362); always 0.
     held_wager_spinaz = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -4915,12 +4914,10 @@ class Battle(models.Model):
 
 
 class BattleWager(models.Model):
-    """A spectator's SpinaZ on one side.
+    """History only: betting on battles is closed and nothing creates these any more.
 
-    The stake leaves their wallet the moment it's placed and is HELD by the
-    battle — the same escrow shape CollabZ uses, for the same reason: a promise
-    to pay later is not a wager, and a pool that only exists on paper can't be
-    paid out.
+    Migration 0362 gave every open stake back (`amount` 0, `paid_out` the sum returned). The rows stay
+    because they are members' records of what moved.
     """
     SIDE_HOST, SIDE_OPPONENT = "host", "opponent"
     SIDE_CHOICES = [(SIDE_HOST, "Host"), (SIDE_OPPONENT, "Opponent")]
@@ -4941,12 +4938,7 @@ class BattleWager(models.Model):
 
 
 class MoneyBattleVote(models.Model):
-    """"Should real-money battles exist?" — one vote per member.
-
-    Real-money wagering is regulated gambling in most places, so this stays a
-    signal rather than a switch. Counting who wants it is honest; shipping it
-    on a show of hands would not be.
-    """
+    """History only: the vote on real-money battles, closed when betting was."""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                                 related_name="money_battle_vote")
     created_at = models.DateTimeField(auto_now_add=True)

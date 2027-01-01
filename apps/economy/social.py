@@ -842,7 +842,15 @@ def _score_owner(ref):
 
 
 def _battle_owner(ref):
-    from .models import Battle
+    from .models import Battle, BattleEntry
+    # A take in a battle is "battle:<id>:entry:<id>", and it belongs to whoever entered it, not to the host. Reading the
+    # whole thing as a battle number answered 404 to every rating of a take, so no battle could be decided.
+    battle, _, entry = str(ref).partition(":entry:")
+    if entry:
+        if not (battle.isdigit() and entry.isdigit()):
+            return False, None
+        e = BattleEntry.objects.select_related("user").filter(pk=entry, battle_id=battle).first()
+        return (e is not None), (e.user if e else None)
     try:
         b = Battle.objects.select_related("host").filter(pk=int(ref)).first()
     except ValueError:
@@ -899,6 +907,8 @@ def share_for(item):
         return None
     if kind == "skill":
         kind, ref = "post", ref.split(":", 1)[0]
+    if kind == "battle":
+        ref = ref.split(":", 1)[0]              # a take is shared as the battle it is in
     who = "Anyone with the link can open it."
     if kind == "post":
         try:
@@ -1349,6 +1359,11 @@ class SocialView(APIView):
                         except Exception:
                             pass
                     reward_for_rating(request.user, item, visibility=visibility, collab_multiplier=collab_mult)
+                    from .battlez import judged_battle
+                    judged, both = judged_battle(request.user, item)
+                    if judged:
+                        from .signbonus import try_award
+                        try_award(request.user, "battle_judge", stretch=both)
                     self._rate_skills(item, request.user, score)
                     self._notify_target(item, "rate", f"@{request.user.username} rated your post {score}/10 ⭐", request.user)
                     # Check for badge progress: rater gets Rater's Guild and Streak

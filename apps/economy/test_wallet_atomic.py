@@ -107,32 +107,6 @@ class ABalanceHasAFloorTests(TestCase):
         self.assertEqual(bal(self.u), 100)
 
 
-class TheBattlePathsRefuseRatherThanOverdrawTests(TestCase):
-
-    def setUp(self):
-        from .models import Battle
-        self.host = User.objects.create_user("host", "h@x.test", PW)
-        self.better = User.objects.create_user("better", "b@x.test", PW)
-        w = wallet_for(self.better)
-        w.spinaz = 50
-        w.save(update_fields=["spinaz"])
-        self.b = Battle.objects.create(host=self.host, title="b", entry_spinaz=0)
-        self.c = APIClient()
-        self.c.force_authenticate(self.better)
-
-    def test_a_wager_beyond_the_balance_is_402_not_a_negative_wallet(self):
-        r = self.c.post(f"/api/economy/battlez/{self.b.pk}/wager/",
-                        {"side": "host", "amount": 500}, format="json")
-        self.assertEqual(r.status_code, 402)
-        self.assertEqual(bal(self.better), 50)
-
-    def test_an_affordable_wager_is_held(self):
-        r = self.c.post(f"/api/economy/battlez/{self.b.pk}/wager/",
-                        {"side": "host", "amount": 30}, format="json")
-        self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual(bal(self.better), 20)
-
-
 class PayBetweenMoneyIsAtomicTests(TestCase):
     """`pay_between` moves real money, and used to be a plain read-modify-
     write with the balance check left entirely to the caller: "caller must

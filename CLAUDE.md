@@ -879,8 +879,11 @@ Four decisions, each with what it traded away:
 - **Paused and muted give the SAME sentence.** A mute that announces itself is a block with extra steps.
 - **Auto-accept only ever follows a passed filter, and never fires while paused.** Accepting is a commitment, so it is off by
   default. `open_battle` is the one place the clock starts, shared by the manual accept and the auto-accept.
-- **A challenger puts up no SpinaZ stake.** Wagers here are spectators' (`BattleWager`); the challenger's cost is
-  `BATTLE_CALLOUT_ENERGY`, refunded on decline. An earlier sketch had a challenger wager and was wrong. The battle window is
+- **Nobody stakes anything on a battle** (Corey, January 2027). Spectators could back a side in 🍥 and split the pot; 🍥 pays for
+  a membership, so the Microsoft Store can read that as real-world gambling, and nothing checked the bettor's age. The stake
+  and money-vote addresses answer 410 with the reason, `0362` gave every open stake back, and `refund_wagers` returns any
+  straggler at settlement. The Tiger's bonus now pays for judging. Entry fees (to the host, never a winner) are unchanged.
+  The challenger's cost is `BATTLE_CALLOUT_ENERGY`, refunded on decline. The battle window is
   `BATTLE_WINDOW_HOURS` (48), not 24.
 
 **Same instrumental, different tracks.** `Battle.instrumental_url` / `instrumental_title` carry one beat; each contestant
@@ -1141,7 +1144,7 @@ database. Two proven failures, neither theorised:
   left **50** — one of the two spends simply vanished. Gunicorn runs two
   workers of four threads, so eight request threads can be inside this at
   once, and everything is in here: rating rewards, referrals, AdZ, OfferZ, the
-  twenty-four zodiac bonuses, battle entries and wagers, collab escrow.
+  twenty-four zodiac bonuses, battle entries, collab escrow.
 - **No floor.** `award_spinaz(user, -500)` on a balance of 10 left **-490**.
 
 `_bump_wallet` does it with `F()` now, so the database does the arithmetic and

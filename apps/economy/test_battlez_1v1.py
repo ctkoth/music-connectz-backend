@@ -1,13 +1,6 @@
-"""1v1 BattleZ with SpinaZ wagers.
+"""1v1 BattleZ: you call somebody out, they accept, you both put a take up, and the room's ratings decide.
 
-You call somebody out, they accept, you both put a take up, the room judges
-each of you, and spectators back a side. The pool is HELD the moment it's
-staked — a promise to pay later is not a wager, and a pool that only exists on
-paper can't be paid out.
-
-Real-money battles stay a vote rather than a switch. Wagering cash is regulated
-gambling in most places; counting who wants it is honest, shipping it on a show
-of hands would not be.
+Betting is closed: no stake can be placed, nobody is paid for a result, and a stake left over from before goes back in full.
 """
 from unittest.mock import patch
 from datetime import timedelta
@@ -24,9 +17,9 @@ from apps.economy.models import (
     BattleEntry,
     BattleWager,
     ItemRating,
-    MoneyBattleVote,
     Notification,
     OverallRating,
+    Transaction,
     award_spinaz,
     wallet_for,
 )
@@ -157,7 +150,7 @@ class SubmitTests(TestCase):
         self.assertIn("only the two contestants", resp.data["detail"].lower())
 
 
-class WagerTests(TestCase):
+class BettingIsClosedTests(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.me = User.objects.create_user("me", "me@e.com", PW)
@@ -169,43 +162,116 @@ class WagerTests(TestCase):
                                        ends_at=timezone.now() + timedelta(hours=2))
         self.client.force_authenticate(self.fan)
 
-    def wager(self, side="host", amount=100):
-        return self.client.post(f"/api/economy/battlez/{self.b.pk}/wager/",
-                                {"side": side, "amount": amount}, format="json")
-
-    def test_a_stake_leaves_the_wallet_and_is_held_by_the_battle(self):
-        resp = self.wager()
-        self.assertEqual(resp.status_code, 201, resp.content)
-        self.assertEqual(wallet_for(self.fan).spinaz, 400)
-        self.b.refresh_from_db()
-        self.assertEqual(self.b.held_wager_spinaz, 100)
-        self.assertEqual(resp.data["pools"]["host"], 100)
-
-    def test_a_contestant_cannot_wager_on_their_own_battle(self):
-        # Betting on yourself isn't spectating; betting against yourself is a
-        # reason to lose on purpose.
-        for who in (self.me, self.them):
-            self.client.force_authenticate(who)
-            self.assertEqual(self.wager().status_code, 403)
-
-    def test_one_wager_each_so_nobody_stacks_both_sides(self):
-        self.wager()
-        self.assertEqual(self.wager(side="opponent").status_code, 409)
-
-    def test_you_cannot_stake_what_you_do_not_have(self):
-        resp = self.wager(amount=9999)
-        self.assertEqual(resp.status_code, 402, resp.content)
-        self.assertEqual(resp.data["spinaz"], 500)
+    def test_no_stake_is_taken_and_the_reason_is_given(self):
+        r = self.client.post(f"/api/economy/battlez/{self.b.pk}/wager/",
+                             {"side": "host", "amount": 100}, format="json")
+        self.assertEqual(r.status_code, 410)
+        self.assertIn("closed", r.data["detail"])
         self.assertEqual(wallet_for(self.fan).spinaz, 500)
+        self.assertFalse(BattleWager.objects.exists())
 
-    def test_a_side_is_required(self):
-        self.assertEqual(self.wager(side="maybe").status_code, 400)
-        self.assertEqual(self.wager(amount=0).status_code, 400)
+    def test_the_real_money_vote_is_closed_too(self):
+        for call in (self.client.get, self.client.post):
+            self.assertEqual(call("/api/economy/battlez/moneyvote/").status_code, 410)
 
-    def test_a_pending_battle_takes_no_wagers(self):
-        self.b.status = Battle.STATUS_PENDING
-        self.b.save(update_fields=["status"])
-        self.assertEqual(self.wager().status_code, 409)
+    def test_a_battle_no_longer_carries_a_pot(self):
+        d = self.client.get(f"/api/economy/battlez/{self.b.pk}/").data
+        for key in ("pools", "pool_total", "my_wager"):
+            self.assertNotIn(key, d)
+        self.assertIn("scoreboard", d)
+
+
+class RefundMigrationTests(TestCase):
+    """0362, run as the deploy runs it."""
+
+    def setUp(self):
+        self.host = User.objects.create_user("host", "h@e.com", PW)
+        self.opp = User.objects.create_user("opp", "o@e.com", PW)
+
+    def run_it(self):
+        import importlib
+        from django.apps import apps
+        importlib.import_module("apps.economy.migrations.0362_close_battle_betting").refund_open_stakes(apps, None)
+
+    def stake(self, name, status, amount, paid_out=0):
+        u = User.objects.create_user(name, f"{name}@e.com", PW)
+        wallet_for(u)
+        b = Battle.objects.create(host=self.host, opponent=self.opp, title=f"battle {name}", mode=Battle.MODE_1V1,
+                                  status=status, held_wager_spinaz=0 if status == "settled" else amount)
+        BattleWager.objects.create(battle=b, user=u, side="host", amount=amount, paid_out=paid_out)
+        return u, b
+
+    def test_every_open_stake_goes_back_once_and_settled_ones_stand(self):
+        a, battle = self.stake("a", "open", 120)
+        c, _ = self.stake("c", "closed", 75)             # the host closed it: nothing would ever have paid this out
+        lost, _ = self.stake("lost", "settled", 50)
+        won, _ = self.stake("won", "settled", 50, paid_out=100)
+        before = {u.pk: wallet_for(u).spinaz for u in (a, c, lost, won)}
+        self.run_it()
+        self.run_it()
+        gained = lambda u: wallet_for(u).spinaz - before[u.pk]  # noqa: E731
+        self.assertEqual([gained(u) for u in (a, c, lost, won)], [120, 75, 0, 0])
+        w = BattleWager.objects.get(user=a)
+        self.assertEqual((w.amount, w.paid_out), (0, 120))
+        battle.refresh_from_db()
+        self.assertEqual(battle.held_wager_spinaz, 0)
+        self.assertEqual(Transaction.objects.filter(user=a, resource="spinaz", amount=120).count(), 1)
+        self.assertIn("120", Notification.objects.get(user=a).text)
+        self.assertFalse(Notification.objects.filter(user__in=[lost, won]).exists())
+
+    def test_settling_afterwards_pays_nobody_again(self):
+        from apps.economy.battlez import settle_battle
+        a, battle = self.stake("a", "open", 120)
+        before = wallet_for(a).spinaz
+        self.run_it()
+        settle_battle(battle)
+        self.assertEqual(wallet_for(a).spinaz - before, 120)
+
+
+class JudgingABattleTests(TestCase):
+    """The Tiger's bonus: it used to pay for staking, now it pays for judging."""
+
+    def setUp(self):
+        self.me = User.objects.create_user("me", "me@e.com", PW)
+        self.them = User.objects.create_user("them", "t@e.com", PW)
+        self.b = Battle.objects.create(host=self.me, opponent=self.them, title="b", mode=Battle.MODE_1V1)
+        self.entries = [BattleEntry.objects.create(battle=self.b, user=u, title="t") for u in (self.me, self.them)]
+
+    def rate(self, user, entry):
+        c = APIClient(); c.force_authenticate(user)
+        with patch("apps.economy.signbonus.try_award") as award:
+            r = c.post("/api/economy/social/rate/", {"item": entry.item_key, "action": "rate", "score": 8}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        return [x.kwargs["stretch"] for x in award.call_args_list if x.args[1] == "battle_judge"]
+
+    def test_one_take_is_the_base_and_two_is_the_stretch(self):
+        fan = User.objects.create_user("fan", "f@e.com", PW)
+        self.assertEqual([self.rate(fan, e) for e in self.entries], [[False], [True]])
+
+    def test_a_contestant_cannot_judge_at_all(self):
+        c = APIClient(); c.force_authenticate(self.me)
+        for e in self.entries:
+            r = c.post("/api/economy/social/rate/", {"item": e.item_key, "action": "rate", "score": 8}, format="json")
+            self.assertEqual(r.status_code, 403, r.content)
+
+    def test_ratings_sent_the_way_the_app_sends_them_decide_the_battle(self):
+        # Every rating of a take answered 404 ("isn't here any more") while the tests above wrote ratings straight to
+        # the table, so nothing noticed that no battle could be won.
+        from apps.economy.battlez import settle_battle
+        for i in range(BATTLE_MIN_RATINGS):
+            c = APIClient(); c.force_authenticate(User.objects.create_user(f"r{i}", f"r{i}@e.com", PW))
+            for e, score in zip(self.entries, (9, 4)):
+                r = c.post("/api/economy/social/rate/", {"item": e.item_key, "action": "rate", "score": score}, format="json")
+                self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(settle_battle(self.b).winner, self.me)
+
+    def test_a_take_that_is_not_there_is_still_404_and_a_take_shares_its_battle(self):
+        from apps.economy.social import share_for
+        c = APIClient(); c.force_authenticate(User.objects.create_user("fan", "f@e.com", PW))
+        for ref in (f"battle:{self.b.pk}:entry:999999", "battle:999999:entry:%d" % self.entries[0].pk, "battle:x:entry:y"):
+            r = c.post("/api/economy/social/rate/", {"item": ref, "action": "rate", "score": 8}, format="json")
+            self.assertEqual(r.status_code, 404, ref)
+        self.assertEqual(share_for(self.entries[0].item_key)["path"], f"/b/{self.b.pk}")
 
 
 class SettleTests(TestCase):
@@ -242,25 +308,12 @@ class SettleTests(TestCase):
         judge(self.opp_entry, 4, 5, 3)
         self.assertEqual(self.settle().winner, self.me)
 
-    def test_winners_split_the_whole_pool_in_proportion_to_their_stake(self):
+    def test_a_left_over_stake_goes_back_whoever_won(self):
         judge(self.host_entry, 9, 9, 9)
         judge(self.opp_entry, 2, 2, 2)
-        a = self.backer("a", "host", 300)
-        b = self.backer("b", "host", 100)
-        self.backer("c", "opponent", 200)          # loses it
-        self.settle()
-        # Pot 600, backers of the winner staked 400 → 3:1.
-        self.assertEqual(wallet_for(a).spinaz + wallet_for(b).spinaz, 600)
-        self.assertEqual(wallet_for(a).spinaz, 450)
-        self.assertEqual(wallet_for(b).spinaz, 150)
-
-    def test_the_pot_comes_out_exact_to_the_spinaz(self):
-        judge(self.host_entry, 9, 9, 9)
-        judge(self.opp_entry, 1, 1, 1)
-        winners = [self.backer(n, "host", amt) for n, amt in (("a", 33), ("b", 33), ("c", 34))]
-        self.backer("d", "opponent", 1)
-        self.settle()
-        self.assertEqual(sum(wallet_for(u).spinaz for u in winners), 101)
+        a, c = self.backer("a", "host", 300), self.backer("c", "opponent", 200)
+        self.assertEqual(self.settle().winner, self.me)
+        self.assertEqual((wallet_for(a).spinaz, wallet_for(c).spinaz), (300, 200))
 
     def test_a_draw_gives_every_stake_back(self):
         judge(self.host_entry, 7, 7, 7)
@@ -281,14 +334,6 @@ class SettleTests(TestCase):
     def test_one_judged_side_takes_it(self):
         judge(self.host_entry, 6, 6, 6)
         self.assertEqual(self.settle().winner, self.me)
-
-    def test_nobody_backed_the_winner_so_the_losers_get_their_stakes_back(self):
-        # We didn't earn them.
-        judge(self.host_entry, 9, 9, 9)
-        judge(self.opp_entry, 2, 2, 2)
-        c = self.backer("c", "opponent", 400)
-        self.settle()
-        self.assertEqual(wallet_for(c).spinaz, 400)
 
     def test_the_held_pool_is_zero_afterwards(self):
         judge(self.host_entry, 9, 9, 9)
@@ -348,22 +393,3 @@ class SettleTests(TestCase):
         self.assertTrue(board["host"]["qualified"])
         self.assertFalse(board["opponent"]["qualified"])
         self.assertEqual(board["host"]["count"], 3)
-
-
-class MoneyVoteTests(TestCase):
-    def setUp(self):
-        self.client = APIClient()
-        self.client.force_authenticate(User.objects.create_user("k", "k@e.com", PW))
-
-    def test_the_tally_starts_empty_and_says_what_it_is(self):
-        resp = self.client.get("/api/economy/battlez/moneyvote/")
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.data["votes"], 0)
-        self.assertFalse(resp.data["my_vote"])
-        self.assertIn("legal clearance", resp.data["note"])
-
-    def test_voting_toggles(self):
-        self.assertTrue(self.client.post("/api/economy/battlez/moneyvote/", {}, format="json").data["my_vote"])
-        self.assertEqual(MoneyBattleVote.objects.count(), 1)
-        self.assertFalse(self.client.post("/api/economy/battlez/moneyvote/", {}, format="json").data["my_vote"])
-        self.assertEqual(MoneyBattleVote.objects.count(), 0)

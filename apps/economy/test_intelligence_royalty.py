@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.economy.models import (Battle, BattleWager, CollabDeal, IntelligenceUse, Release,
+from apps.economy.models import (Battle, CollabDeal, IntelligenceUse, Release,
                                  SentenceWork, Transaction, wallet_for)
 
 User = get_user_model()
@@ -81,18 +81,15 @@ class RoyaltyPayoutTests(TestCase):
                                        target_kind="collab", target_id=1, royalty_pct=10)
         self.assertEqual(cut_of(self.owner, "collab", 1, 1000), (0, 0))
 
-    def test_a_battle_win_pays_koth_in_spinaz_from_the_winner_only(self):
+    def test_a_battle_win_pays_nobody_now_betting_is_closed(self):
         from apps.economy import battlez
         battle = Battle.objects.create(host=self.a, opponent=self.b, title="16 bars", status=Battle.STATUS_OPEN)
         self.attach("battle", battle.id)
-        BattleWager.objects.create(battle=battle, user=self.a, side=BattleWager.SIDE_HOST, amount=100)
-        BattleWager.objects.create(battle=battle, user=self.b, side=BattleWager.SIDE_OPPONENT, amount=100)
         board = {"host": {"qualified": True, "median": 9}, "opponent": {"qualified": True, "median": 5}}
         before_a, before_o = wallet_for(self.a).spinaz, wallet_for(self.owner).spinaz
         with patch.object(battlez, "scoreboard", return_value=board):
-            battlez.settle_battle(battle)
-        self.assertEqual(wallet_for(self.a).spinaz - before_a, 180)
-        self.assertEqual(wallet_for(self.owner).spinaz - before_o, 20)
+            self.assertEqual(battlez.settle_battle(battle).winner, self.a)
+        self.assertEqual((wallet_for(self.a).spinaz, wallet_for(self.owner).spinaz), (before_a, before_o))
 
     def test_a_release_credit_keeps_koths_share(self):
         release = Release.objects.create(user=self.a, title="Single")

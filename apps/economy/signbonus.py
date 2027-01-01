@@ -207,11 +207,11 @@ ANIMALS = {
     "Tiger": {
         "tab": "battlez",
         "name": "Skin In The Game",
-        "action": "wager",
-        "does": "Stake 🍥 on somebody else's battle",
-        "stretch": "Stake 100 🍥 or more",
-        "why": "The tiger commits. Watching a battle costs nothing and means "
-               "nothing; a wager is having an opinion you can be wrong about.",
+        "action": "battle_judge",
+        "does": "Rate a take in a battle you're not in",
+        "stretch": "Rate two takes in the same battle",
+        "why": "The tiger commits. Watching a battle decides nothing; a "
+               "rating puts your name to who was better.",
     },
     "Rabbit": {
         "tab": "journalz",
