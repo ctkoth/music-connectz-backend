@@ -1389,6 +1389,7 @@ class SingZCoachView(APIView):
             "style_label": profile.get("style_label"),
             "styles": [{"key": k, "label": l} for k, l in profile.get("styles", [])],
             "difficulties": DIFFICULTIES,
+            "level_auto": __import__("apps.economy.takescorez", fromlist=["x"]).auto_level(request.user, self.app_key),
             # This week's shared prompt, the same for everyone (challengez.py).
             "challenge": __import__("apps.economy.challengez", fromlist=["x"]).challenge_for(self.app_key),
             # Their own last settings, so the pickers open on them.
@@ -1586,8 +1587,13 @@ class SingZCoachView(APIView):
         # somewhere that is not counting.
         # A reference listen is not the member performing, so the recovery
         # gate (which is about their voice and body today) has no say in it.
+        difficulty = data.get("difficulty")
+        auto_level = None
+        if difficulty == takescorez.AUTO_LEVEL and not reference:
+            auto_level = takescorez.auto_level(request.user, self.app_key)
+            difficulty = auto_level["level"]
         blocked = None if reference else takescorez.recovery_block(
-            request.user, self.app_key, data.get("difficulty"))
+            request.user, self.app_key, difficulty)
         if blocked:
             return Response({"detail": blocked["why"], "recovery": blocked},
                             status=status.HTTP_409_CONFLICT)
@@ -1613,7 +1619,7 @@ class SingZCoachView(APIView):
             payload, err = score_take(
                 self.app_key, f, content_type,
                 genre=genre, target=target,
-                difficulty=data.get("difficulty"), style=data.get("style"),
+                difficulty=difficulty, style=data.get("style"),
                 lyrics=str(data.get("rate_lyrics", "")).lower() in ("1", "true", "yes", "on"),
                 mix=str(data.get("rate_mix", "")).lower() in ("1", "true", "yes", "on"),
                 extras=[k for k in WIT_SCORE if str(data.get(f"rate_{k}", "")).lower() in ("1", "true", "yes", "on")],
@@ -1728,7 +1734,7 @@ class SingZCoachView(APIView):
         _row = takescorez.record(
             request.user, self.app_key, payload,
             # "auto" is not a range they aimed at, so it never becomes their usual one. What was heard is `range_class`.
-            difficulty=data.get("difficulty"), genre=genre, target="" if target == AUTO_RANGE else target,
+            difficulty=difficulty, genre=genre, target="" if target == AUTO_RANGE else target,
             style=data.get("style"), upload=getattr(f, "instance", None) or _kept,
             source=("post" if post is not None else
                     (stored or {}).get("kind") or "upload"),
@@ -1747,6 +1753,10 @@ class SingZCoachView(APIView):
                "take_score_id": getattr(_row, "pk", None),
                "listener_reasons": listener_reasons(post),
                "kept": bool(_kept), "kept_note": _kept_note}
+        if auto_level:
+            # What this take was held to, and what the next one will be.
+            out["difficulty"] = difficulty
+            out["level_auto"] = takescorez.auto_level(request.user, self.app_key)
         if target == AUTO_RANGE:
             # What Auto-detect landed on, for the picker. Blank when the take was too short to tell.
             out["range_heard"] = getattr(_row, "range_class", "") or ""
@@ -1758,7 +1768,7 @@ class SingZCoachView(APIView):
         # A shareable card for this take, minted from the coach's own answer.
         from .models import mint_score_share
         from .challengez import challenge_tag
-        _tag = challenge_tag(self.app_key, genre, data.get("difficulty"))
+        _tag = challenge_tag(self.app_key, genre, difficulty)
         if lineup:
             if _row is not None:
                 from .songcredits import tag_artists

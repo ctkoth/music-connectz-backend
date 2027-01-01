@@ -2039,6 +2039,41 @@ def boss_unlocked(user, app_key):
     ).count() >= BOSS_NEEDS_TAKES
 
 
+# "Auto-detect" in the difficulty picker. Read from PAST scores, never from the take being scored: a level chosen to suit the
+# take would hand a weak one an easier scale and a flattering number. So it is settled, and shown, before anything is sent.
+AUTO_LEVEL = "auto"
+AUTO_LEVEL_TAKES = 3        # this many in a row at a level before it moves
+AUTO_LEVEL_UP = 8           # every one of them at least this: ready for the next
+AUTO_LEVEL_DOWN = 3         # or the middle one at most this: the basics come first
+
+
+def auto_level(user, app_key):
+    """{"key", "level", "why"}: the difficulty Auto-detect gives this member's next take on this coach."""
+    from .instruments import DIFFICULTIES
+
+    def said(level, why):
+        return {"key": AUTO_LEVEL, "level": level, "why": why}
+    recent = list(TakeScore.objects.filter(user=user, app_key=app_key, difficulty__in=DIFFICULTIES, overall__isnull=False)
+                  .order_by("-created_at").values_list("difficulty", "overall")[:AUTO_LEVEL_TAKES])
+    if not recent:
+        return said("builder", "No scored takes here yet, so you start in the middle. It moves with your scores.")
+    at = recent[0][0]
+    run = [score for level, score in recent if level == at] if all(level == at for level, _ in recent) else []
+    level, why = at, f"The level of your last take. Three in a row at {AUTO_LEVEL_UP} or higher levels you up."
+    if len(run) == AUTO_LEVEL_TAKES:
+        mid, i = sorted(run)[AUTO_LEVEL_TAKES // 2], DIFFICULTIES.index(at)
+        if min(run) >= AUTO_LEVEL_UP and i + 1 < len(DIFFICULTIES):
+            if DIFFICULTIES[i + 1] != "stageboss" or boss_unlocked(user, app_key):
+                level, why = DIFFICULTIES[i + 1], f"Level up! Your last three takes scored {AUTO_LEVEL_UP} or higher."
+        elif mid <= AUTO_LEVEL_DOWN and i:
+            level, why = DIFFICULTIES[i - 1], "Your last three takes were a struggle, so this one goes a level easier."
+    if level in HARD:
+        s = strain(user, app_key)
+        if s["level"] == "strain":
+            return said("builder", s["why"])
+    return said(level, why)
+
+
 def game_profile(user, app_key):
     """The blueprint's per-app profile, in the shape the panel already asks for.
 
