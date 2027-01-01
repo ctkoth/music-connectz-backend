@@ -249,6 +249,9 @@ INSTRUMENT_PACKS = {
     "trumpetz": ["daily_trumpetz", "breathe_first", "with_the_click"],
     "producez": ["daily_producez", "weekly_challenge"],
     "songz": ["daily_songz", "weekly_challenge"],
+    "dancez": ["daily_dancez", "weekly_challenge"],
+    "actz": ["daily_actz", "weekly_challenge"],
+    "mimez": ["daily_mimez", "weekly_challenge"],
 }
 
 # Starters about "my instrument" rather than a particular one: they open on the coach the member

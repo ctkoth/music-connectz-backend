@@ -185,7 +185,8 @@ def is_cold(me, other):
     """True when `me` writing to `other` opens a conversation with nobody's say-so.
 
     Free: any earlier message in either direction (a reply, a follow-up), someone
-    who follows `me` (they asked to hear from them), and a live accepted collab.
+    who follows `me` (they asked to hear from them), and a live accepted collab, a lesson booked between them,
+    an OpportunitieZ answer (the poster's way; the answerer's once shortlisted).
     What is left is a stranger, which is the only case spam needs a price for.
     Read BEFORE the message exists — afterwards every conversation has history.
     """
@@ -194,7 +195,9 @@ def is_cold(me, other):
         return False
     if Follow.objects.filter(follower=other, following=me).exists():
         return False
-    return not collab_link(me, other)
+    from apps.lessonz.models import lesson_link         # a booked lesson: they have to be able to find each other
+    from .opportunitiez import answer_link
+    return not (collab_link(me, other) or lesson_link(me, other) or answer_link(me, other))
 
 
 class MessagesView(APIView):
@@ -228,7 +231,9 @@ class MessagesView(APIView):
             pinned = []
             if not before:
                 # Mark their messages to me as read, with when (shown to them only if both have receipts on).
-                Message.objects.filter(sender=other, recipient=me, read=False).update(read=True, read_at=timezone.now())
+                if Message.objects.filter(sender=other, recipient=me, read=False).update(read=True, read_at=timezone.now()):
+                    from .chatpulse import bump
+                    bump((other.id, me.id))
                 Notification.objects.filter(user=me, item_id=f"dm:{other.username}", read=False).update(read=True)
                 # Asked for on their own: something pinned last month is not in the newest page.
                 pinned = list(Message.objects.filter(Q(sender=me, recipient=other) | Q(sender=other, recipient=me), pinned_at__isnull=False)
@@ -490,7 +495,7 @@ class MessageReceiptsView(APIView):
 
     def get(self, request):
         return Response({"on": _receipts_on(request.user),
-                         "note": "When this is off, people can't see when you read their messages, and you can't see when "
+                         "note": "When this is off, people can't see when you read their messages or that you're typing, and you can't see when "
                                  "they read yours."})
 
     def post(self, request):

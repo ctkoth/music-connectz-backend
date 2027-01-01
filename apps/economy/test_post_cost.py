@@ -1,14 +1,13 @@
-"""Posting costs the skills you put on it — and says so first.
+"""A feed post is free; the skill price is what a battle or collab entry costs.
 
-The composer has always shown a skill picker and sent no cost with it, so every
-post in this app has been free while the screen implied a price. And the cost
-came from the REQUEST, which means the client's zero was the real price.
+Corey, Dec 2026: the ⚡ charge on a post limited nothing (the post went through either way) and was one more thing
+for a newcomer to puzzle over. The daily post count is what bounds posting.
 """
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from apps.economy.models import Post, membership_for, profile_for, wallet_for
+from apps.economy.models import Post, Transaction, membership_for, profile_for, wallet_for
 
 User = get_user_model()
 PW = "hunter2hunter2"
@@ -44,15 +43,13 @@ class ThePriceIsQuotedFirstTests(CostBase):
         lines = {l["skill"]: l["cents"] for l in r.data["lines"]}
         self.assertEqual(lines, {"Beat Producer": 40, "Ghost Writer": 0})
 
-    def test_an_unpriced_skill_costs_only_the_floor_and_says_so(self):
-        from apps.economy.catalog import POST_ENERGY_FLOOR
+    def test_an_unpriced_skill_costs_nothing_and_says_so(self):
         r = self.client.get(f"{COST}?skills=Ghost Writer")
-        self.assertEqual(r.data["cost"]["amount"], POST_ENERGY_FLOOR)
-        self.assertIn("haven't priced", r.data["note"])
+        self.assertEqual(r.data["cost"]["amount"], 0)
+        self.assertIn("free", r.data["note"])
 
-    def test_no_skills_costs_the_floor(self):
-        from apps.economy.catalog import POST_ENERGY_FLOOR
-        self.assertEqual(self.client.get(COST).data["cost"]["amount"], POST_ENERGY_FLOOR)
+    def test_no_skills_costs_nothing(self):
+        self.assertEqual(self.client.get(COST).data["cost"]["amount"], 0)
 
     def test_it_says_what_will_actually_come_off(self):
         w = wallet_for(self.user); w.energy = 30; w.save(update_fields=["energy"])
@@ -67,53 +64,33 @@ class ThePriceIsQuotedFirstTests(CostBase):
                          ["Beat Producer", "Mix / Master Engineer"])
 
 
-class TheChargeMatchesTheQuoteTests(CostBase):
-    def test_posting_charges_the_quoted_amount(self):
-        quoted = self.client.get(f"{COST}?skills=Beat Producer").data["cost"]["amount"]
-        r = self.client.post(POSTZ, {"title": "Take", "skills_used": ["Beat Producer"]},
-                             format="json")
+class AFeedPostIsFreeTests(CostBase):
+    def _post(self, **body):
+        r = self.client.post(POSTZ, {"title": "Take", **body}, format="json")
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual(r.data["energy_charged"], quoted)
-        self.assertEqual(wallet_for(self.user).energy, 460)
+        self.assertEqual(r.data["energy_charged"], 0)
+        return r
 
-    def test_a_post_with_no_skills_costs_only_the_floor(self):
-        from apps.economy.catalog import POST_ENERGY_FLOOR
-        self.client.post(POSTZ, {"title": "Take"}, format="json")
-        self.assertEqual(wallet_for(self.user).energy, 500 - POST_ENERGY_FLOOR)
+    def test_priced_skills_cost_nothing_to_post(self):
+        self._post(skills_used=["Beat Producer", "Mix / Master Engineer"])
+        self.assertEqual(wallet_for(self.user).energy, 500)
+        self.assertFalse(Transaction.objects.filter(user=self.user, resource="energy").exists())
 
-    def test_the_cost_comes_from_my_rates_not_from_the_request(self):
-        # A client-supplied price is a price the client can set to zero, which
-        # is exactly what the composer was doing.
-        r = self.client.post(POSTZ, {"title": "Take", "skills_used": ["Beat Producer"],
-                                     "skill_cost_cents": 0}, format="json")
-        self.assertEqual(r.data["energy_charged"], 40)
+    def test_a_post_with_no_skills_costs_nothing(self):
+        self._post()
+        self.assertEqual(wallet_for(self.user).energy, 500)
 
-    def test_a_request_cannot_inflate_the_price_either(self):
-        r = self.client.post(POSTZ, {"title": "Take", "skills_used": ["Beat Producer"],
-                                     "skill_cost_cents": 99999}, format="json")
-        self.assertEqual(r.data["energy_charged"], 40)
+    def test_a_member_with_no_energy_can_post(self):
+        w = wallet_for(self.user); w.energy = 0; w.save(update_fields=["energy"])
+        self._post(skills_used=["Beat Producer"])
 
-    def test_someone_elses_rates_are_not_mine(self):
-        other = User.objects.create_user(username="rich", password=PW)
-        p = profile_for(other)
-        p.personas = [{"key": "x", "name": "x", "skills": [
-            {"name": "Beat Producer", "rate_cents": 5000}]}]
-        p.save(update_fields=["personas"])
-        r = self.client.post(POSTZ, {"title": "Take", "skills_used": ["Beat Producer"]},
-                             format="json")
-        self.assertEqual(r.data["energy_charged"], 40)
+    def test_publishing_a_private_post_is_free(self):
+        pid = self._post(skills_used=["Beat Producer"], visibility="private").data["id"]
+        Post.objects.filter(pk=pid).update(skill_cost_cents=0)
+        r = self.client.post(POSTZ, {"edit_id": pid, "visibility": "public"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(wallet_for(self.user).energy, 500)
 
-    def test_the_post_records_what_it_cost(self):
-        r = self.client.post(POSTZ, {"title": "Take", "skills_used": ["Beat Producer"]},
-                             format="json")
+    def test_the_post_still_records_the_price_of_its_skills_from_my_rates(self):
+        r = self._post(skills_used=["Beat Producer"], skill_cost_cents=99999)
         self.assertEqual(Post.objects.get(pk=r.data["id"]).skill_cost_cents, 40)
-
-    def test_a_broke_member_can_still_post(self):
-        # Energy never goes negative and the post is made either way — the
-        # charge is what's there, not a refusal.
-        w = wallet_for(self.user); w.energy = 10; w.save(update_fields=["energy"])
-        r = self.client.post(POSTZ, {"title": "Take", "skills_used": ["Beat Producer"]},
-                             format="json")
-        self.assertEqual(r.status_code, 201)
-        self.assertEqual(r.data["energy_charged"], 10)
-        self.assertEqual(wallet_for(self.user).energy, 0)

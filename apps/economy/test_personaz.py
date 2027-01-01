@@ -44,6 +44,36 @@ class TheShapeItselfTests(TestCase):
     def test_a_printed_dict_becomes_the_dict_again(self):
         self.assertEqual(clean_persona(MANGLED)["name"], "Independent Artist")
 
+    def test_one_wrapped_in_a_dict_is_taken_back_out(self):
+        # What a client saved after meeting the string: a real dict whose name and key are the code.
+        for raw in ({"key": MANGLED, "name": MANGLED, "skills": []}, {"name": MANGLED}, {"key": MANGLED[:60]}):
+            self.assertEqual(clean_persona(raw), {"key": "Independent Artist", "name": "Independent Artist", "skills": []})
+
+    def test_one_cut_off_at_the_limit_keeps_its_name(self):
+        cut = str({"name": "Mix / Master Engineer", "emoji": "🎛️", "skills": []})[:60]
+        self.assertEqual(clean_persona({"key": cut, "name": cut})["name"], "Mix / Master Engineer")
+
+    def test_unwrapping_loses_nothing_beside_or_inside(self):
+        out = clean_persona({"key": MANGLED, "name": MANGLED_WITH_SKILLS, "bio": "hi", "skills": [{"name": "trap", "rate_cents": 100}]})
+        self.assertEqual(out["key"], "indieartist")
+        self.assertEqual([s["name"] for s in out["skills"]], ["trap", "Violin"])
+        self.assertEqual(out["bio"], "hi")
+
+    def test_a_name_that_only_starts_with_a_brace_is_left_alone(self):
+        self.assertEqual(clean_persona({"key": "k", "name": "{brace"})["name"], "{brace")
+
+    def test_a_persona_keeps_its_own_start(self):
+        out = clean_persona({"key": "ghostwriter", "name": "Ghost Writer", "start": "2006-01-01", "precision": "year", "skills": []})
+        self.assertEqual((out["start"], out["precision"]), ("2006-01-01", "year"))
+        self.assertNotIn("precision", clean_persona({"key": "k", "start": "2006-03-04", "precision": "year"}))
+        self.assertNotIn("start", clean_persona({"key": "k", "start": "a while ago"}))
+
+    def test_a_personas_start_counts_as_experience_when_no_skill_is_dated(self):
+        import datetime
+        p = profile_for(User.objects.create_user("since", "since@example.com", PW))
+        p.personas = [{"key": "ghostwriter", "name": "G", "start": f"{datetime.date.today().year - 20}-01-01", "skills": [{"name": "bars"}]}]
+        self.assertEqual(profile_max_experience(p), 20)
+
     def test_the_skills_come_back_with_it(self):
         # The part that actually costs somebody money: skill rates feed post
         # pricing, and stints feed the experience metric.

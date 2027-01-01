@@ -219,6 +219,12 @@ LOGICZ_TABS = [
      "desc": "Send your best finished song and hear how ready it is to win over listeners: opening, replay, "
              "identity, clip moment and release ready, scored — what works, what to fix, and what if.",
      "apps": [_app("Coach", "🤖", "What makes a listener stay, and what to change before release.", True)]},
+    {"key": "dancez", "name": "DanceZ", "emoji": "💃", "icon": "dancez.png",
+     "desc": "Send a dance video and get it scored: on beat, clean moves, control, musicality and presence — the dancing, never the body.",
+     "apps": [_app("Coach", "🤖", "What to practise next, and why.", True)]},
+    {"key": "actz", "name": "ActZ", "emoji": "🎭", "icon": "actz.png",
+     "desc": "Send a scene and get it scored: believable, voice, face and body, timing and character. The acting, never your looks.",
+     "apps": [_app("Coach", "🤖", "What to practise next, and why.", True)]},
     {"key": "drumz", "name": "DrumZ", "emoji": "🥁", "icon": "drumz.png",
      "desc": "Timing, groove, dynamics, consistency and fills, scored — plus a "
              "beat-sequencer practice pad.",
@@ -232,7 +238,8 @@ LOGICZ_TABS = [
     {"key": "directz", "name": "DirectZ", "emoji": "🎬", "icon": "directz.png",
      "desc": "Video work, filed and rated.", "apps": []},
     {"key": "mimez", "name": "MimeZ", "emoji": "🤡", "icon": "mimez.png",
-     "desc": "Perform without saying anything.", "apps": []},
+     "desc": "Perform without saying anything, and get it scored: clear story, clean moves, face and body, control and timing.",
+     "apps": [_app("Coach", "🤖", "What to practise next, and why.", True)]},
     {"key": "lessonz", "name": "LessonZ", "emoji": "🎓", "icon": "lessonz.png",
      "desc": "Guided paths, technique breakdowns, mini-courses.", "apps": []},
     {"key": "profilez", "name": "ProfileZ", "emoji": "👤", "icon": "personaz.png",

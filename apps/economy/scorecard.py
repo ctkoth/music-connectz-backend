@@ -228,6 +228,56 @@ ADVICE = {
                "steps": ["Play your song straight after a released song in the same style, at the same volume.",
                          "Write down the first difference you notice, fix only that, and compare again."],
                "why": "The recording still sounds unfinished. One difference at a time closes the gap without over-mixing."},
+    # the dancer: every drill is small, on the spot and safe to do alone
+    "on_beat": {"title": "Step and count", "minutes": 5,
+                "steps": ["Play the song and step side to side on the beat, counting 1 to 8 out loud.",
+                          "Keep the count going and add the first eight counts of your dance."],
+                "why": "Steps land before or after the music. Counting out loud ties each step to a beat you can hear."},
+    "moves": {"title": "Freeze frames", "minutes": 6,
+              "steps": ["Do eight counts slowly and hold the end of every move for two seconds.",
+                        "Film it at half speed, find the move that never finishes, and repeat only that one."],
+              "why": "Moves get cut short or blur together. Holding the end of each one shows you where it should finish."},
+    "control": {"title": "Move and stop", "minutes": 5,
+                "steps": ["Move for four counts, then stop completely for four. Nothing drifts, not even your hands.",
+                          "Do it again moving only one part: head, then shoulders, then hips."],
+                "why": "Stops and balance slip. Practising the stillness is what makes the movement look sharp."},
+    "musicality": {"title": "One sound at a time", "minutes": 6,
+                   "steps": ["Play 30 seconds and move only when you hear the drums, then again with only the voice.",
+                             "Put both in one run, and do nothing on the quietest moment."],
+                   "why": "The dancing runs the same way over every part of the song. Picking one sound teaches you to answer it."},
+    "presence": {"title": "Pick a spot", "minutes": 5,
+                 "steps": ["Choose one spot just above the camera and dance the whole section to it.",
+                           "Film it twice, small and then as big as is comfortable, and keep the one you'd watch again."],
+                 "why": "The energy drops or your eyes wander. One fixed spot gives the whole section somewhere to go."},
+    # the actor and the mime
+    "believable": {"title": "Say it to someone", "minutes": 6,
+                   "steps": ["Decide who you're talking to and what you want from them, in one sentence each.",
+                             "Play the scene to a photo or a chair as if they could say no."],
+                   "why": "The lines sound recited. Wanting something from somebody gives every line a reason."},
+    "voice": {"title": "Whisper, then talk", "minutes": 5,
+              "steps": ["Whisper the scene so every consonant is clear.",
+                        "Say it at normal volume with the same consonants, and pause once where the thought changes."],
+              "why": "Words get lost or all sound alike. Whispering sharpens them, and a pause gives them weight."},
+    "expression": {"title": "Sound off", "minutes": 6,
+                   "steps": ["Film 20 seconds and watch it with the sound off. Write down the feeling you see.",
+                             "If it isn't the one you meant, change only your eyes and film it again."],
+                   "why": "Your face and body aren't saying it yet. Watching in silence shows what really comes across."},
+    "pacing": {"title": "One beat longer", "minutes": 5,
+               "steps": ["Pick the biggest moment and hold still for one full breath before it.",
+                         "Film it again and cut one pause that does nothing."],
+               "why": "Moments rush past or drag. One held breath in the right place lets them land."},
+    "character": {"title": "Three facts", "minutes": 8,
+                  "steps": ["Write what they want, what they're hiding, and how they stand when nobody is looking.",
+                            "Walk in as them, play the scene, and stay them for five seconds after the end."],
+                  "why": "The person slips in and out. Three clear facts keep them the same from start to finish."},
+    "clear_story": {"title": "Tell a stranger", "minutes": 6,
+                    "steps": ["Write the story as three short lines: a start, a problem, an end.",
+                              "Show it to somebody who knows nothing, ask what happened, and fix the part they missed."],
+                    "why": "It isn't clear yet what is happening. Three lines, one action each, make it easy to follow."},
+    "shapes": {"title": "The box", "minutes": 5,
+               "steps": ["Mime a box on a table: touch the top, both sides, then lift it. Its size never changes.",
+                         "Film it from the front and find the moment your hands drift."],
+               "why": "Objects change size or walls move. One box, handled slowly, trains your hands to remember."},
     # the two reads that count beside a take
     "hookz": {"title": "Hook test", "minutes": 8,
               "steps": ["Play the hook alone and ask: would I hum it tomorrow?",
@@ -256,6 +306,9 @@ def _soft(label):
     """A name for the middle of a sentence: "Breath" is "breath", "HookZ" stays "HookZ"."""
     name = plain_label(label)
     return name.lower() if name.istitle() or name.islower() else name
+
+
+soft_name = _soft   # the same name for the middle of a sentence, for a door's label elsewhere
 
 
 def tier_of(exact):
@@ -297,18 +350,101 @@ def labels_for(app_key):
             "hookz": HOOK_LABEL, "feelz": FEELZ_LABEL}
 
 
-def _door(key, app_key):
+def _tool(tab, target, label, note):
+    return {"key": "tool", "label": label, "tab": tab, "target": target, "carry": {}, "cost": None, "note": note}
+
+
+# Where each scored part is trained. Every target is a real control in the app (a data-tour anchor the frontend's
+# partTools.test.mjs pins), so no button lands on nothing. The SkillZ drill panel is not one of them: no coach has
+# drills seeded, so a door to it opened an empty panel. A part with no tool of its own goes back to its coach's
+# recorder, with the exercise in ADVICE as the drill.
+_TRAINER = "Free — MetZ's tempo trainer adds speed a little at a time."
+_CLICK = "Free — play to MetZ's click."
+_PAD = "Free — write the exercise in the rhyme pad. Rhymes and syllables are marked on your device."
+_MIX = "Free — work on it in Mix ConnectZ, on your device."
+_MAP = "Free — open your file in SongZ's Song map and hear the parts on their own."
+PART_TOOLS = {
+    "pitch": _tool("tunerz", "tunerz-singscale", "Pitch drill",
+                   "Free — sing a scale on TunerZ and see which notes you held. Practice, not a rating."),
+    "range": _tool("tunerz", "tunerz-singscale", "Range drill",
+                   "Free — TunerZ's range expander goes a note at a time and stops at the first that won't hold."),
+    "intonation": _tool("tunerz", "tunerz-tuner", "Tuning drill",
+                        "Free — hold long notes on the tuner until the needle sits still."),
+    "tone": _tool("tunerz", "tunerz-tuner", "Tone drill", "Free — hold long, steady notes on the tuner."),
+    "agility": _tool("metz", "metz-trainer", "Speed drill", _TRAINER),
+    "technique": _tool("metz", "metz-trainer", "Technique drill", _TRAINER),
+    "cleanliness": _tool("metz", "metz-trainer", "Clean-notes drill", _TRAINER),
+    "articulation": _tool("metz", "metz-trainer", "Tonguing drill", _TRAINER),
+    "clarity": _tool("metz", "metz-trainer", "Clarity drill", _TRAINER),
+    "timing": _tool("metz", "metz-bpm", "Timing drill", _CLICK),
+    "consistency": _tool("metz", "metz-bpm", "Steadiness drill", _CLICK),
+    "bowing": _tool("metz", "metz-bpm", "Bowing drill", _CLICK),
+    "vibrato": _tool("metz", "metz-bpm", "Vibrato drill", _CLICK),
+    "on_beat": _tool("metz", "metz-bpm", "Beat drill", _CLICK),
+    "groove": _tool("metz", "metz-beats", "Groove drill", "Free — loop a beat on MetZ and lock to it."),
+    "fills": _tool("metz", "metz-beats", "Fill drill", "Free — loop a beat on MetZ and drop a fill at bar four."),
+    "voicing": _tool("chordz", "chordz-diagram", "Voicing drill", "Free — compare a chord's shapes on ChordZ."),
+    "harmony": _tool("chordz", "chordz-progressions", "Chord drill",
+                     "Free — try chords in a progression on ChordZ."),
+    "rhyme": _tool("sentenceconnectz", "sentencez-rhymes", "Rhyme drill", _PAD),
+    **{k: _tool("sentenceconnectz", "sentencez-rhymes", "Writing drill", _PAD)
+       for k in ("punchlines", "story", "imagery", "freshness", "wit", "depth", "wordplay", "metaphor",
+                 "lyric_clarity", "identity")},
+    **{k: _tool("mixconnectz", "mixz-start", "Fix it in Mix ConnectZ", _MIX)
+       for k in ("mix", "clarity_mix", "low_end", "loudness", "finish")},
+    # Mastering adds no room, so depth is the DAW's reverb (the same door Inspiration uses; it opens the app).
+    "space": _tool("arsenal", "", "Add space in Arsenal",
+                   "Free, on your device. Add the Reverb insert to the track in the Mix window."),
+    "arrangement": _tool("songz", "songz-songmap", "Map the song", _MAP),
+    "opening": _tool("songz", "songz-songmap", "Song map", _MAP),
+    "replay": _tool("songz", "songz-songmap", "Song map", _MAP),
+    "clip": _tool("songz", "songz-songmap", "Clip cutter", _MAP),
+    "hookz": _tool("songz", "songz-songmap", "Hook test", _MAP),
+}
+# The same part means something different on one coach.
+APP_TOOLS = {
+    ("singz", "tone"): _tool("tunerz", "tunerz-singscale", "Tone drill", "Free — warm your voice on a scale on TunerZ."),
+    ("rapz", "flow"): _tool("rapz", "rapz-ridethebeat", "Flow drill",
+                            "Free — rap over a beat and see where every syllable landed."),
+    ("rapz", "timing"): _tool("rapz", "rapz-ridethebeat", "Timing drill",
+                              "Free — rap over a beat and see where every syllable landed."),
+}
+
+
+def part_door(key, app_key):
+    """The tool that trains one scored part of one coach. Never None: the recorder is the last resort."""
+    key = "hookz" if key == "hook" else key          # the history calls it "hook"
     if key == "breath":
         return BREATH_DOOR
-    return {"key": "drills", "label": "Drill it", "tab": app_key, "target": f"{app_key}-drills",
-            "carry": {}, "cost": None, "note": "Free — the drills for this."}
+    door = APP_TOOLS.get((app_key, key)) or PART_TOOLS.get(key)
+    if door:
+        return dict(door)            # a copy, so a caller that edits its door cannot change everybody's
+    return _tool(app_key, f"{app_key}-take", "Practise, then record again",
+                 "Do the exercise, then send another take. Practising is free; a new take's price is on its button.")
 
 
 def _advice_for(part, app_key):
     a = ADVICE.get(part["key"], {})
     return {"key": part["key"], "label": part["label"], "value": part["value"],
             "title": a.get("title", ""), "minutes": a.get("minutes", 0), "steps": list(a.get("steps", [])),
-            "why": a.get("why", ""), "memory": a.get("memory", ""), "door": _door(part["key"], app_key)}
+            "why": a.get("why", ""), "memory": a.get("memory", ""), "door": part_door(part["key"], app_key)}
+
+
+def record_door(app_key):
+    """A coach's own recorder, for a weakness that is cured by sending more takes."""
+    return _tool(app_key, f"{app_key}-take", "Record a take",
+                 "Recording is free. A take's price is beside the button before you send it.")
+
+
+def _guide_for(part, app_key):
+    """One scored part's next step. Every part gets its drill, strong ones too (to stay sharp); a weak one (under
+    STRONG_AT) also gets the exercise itself, so the member is told what to do and not only where to go."""
+    weak = part["value"] < STRONG_AT
+    a = ADVICE.get(part["key"]) if weak else None
+    return {"key": part["key"], "label": part["label"], "value": part["value"], "weak": weak,
+            "door": part_door(part["key"], app_key),
+            "how": ({"title": a["title"], "minutes": a["minutes"], "steps": list(a["steps"]), "why": a["why"]}
+                    if a else None)}
 
 
 def own_parts(scores, app_key):
@@ -426,6 +562,9 @@ def build(scores, *, exact, app_key, strengths=(), fixes=(), advice=True, what_i
         "best": ({"key": best_first[0]["key"], "label": best_first[0]["label"], "value": best_first[0]["value"]}
                  if best_first and not strong else None),
         "work": work,
+        # Every scored part's drill (and, for a weak one, how to do it), for the rows and sentences that name a part.
+        # A reference listen is nobody's to work on, so it has none.
+        "guide": [_guide_for(p, app_key) for p in parts] if advice else [],
         "polish": polish,
         "praise": [str(s)[:300] for s in (strengths or [])][:2],
         "fixes": [str(f)[:300] for f in (fixes or [])][:2] if advice else [],

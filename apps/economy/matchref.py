@@ -67,6 +67,7 @@ from .deadline import COACH_BUDGET_SECONDS, Deadline, Expired
 from .gemini import _bill, _key, generate_content
 from .instruments import LYRIC_SCORE, profile_for_app, scores_for
 from .models import can_afford_ai, daily_prompt_state, mark_upload_missing, spend_energy, wallet_for
+from .scorecard import part_door
 from . import vocalcoach as vc
 
 logger = logging.getLogger(__name__)
@@ -328,6 +329,10 @@ _WINDS_WRITING = {
 }
 for _k in ("flutez", "saxz", "clarinetz", "trumpetz"):
     WRITING_BY_APP[_k] = _WINDS_WRITING
+# Inspiration compares two RECORDINGS (EQ, mix, writing). None of that is a dance or a scene, so the coaches that watch do not offer it.
+for _k in ("dancez", "actz", "mimez"):
+    WRITING_BY_APP[_k] = {}
+NO_DANCE = "Inspiration compares two recordings, so it isn't on a coach that watches video. Nothing was charged."
 assert all(k in WRITING_BY_APP for k in __import__("apps.economy.instruments", fromlist=["INSTRUMENTS"]).INSTRUMENTS), \
     "a coach has no writing factors — add it to WRITING_BY_APP"
 
@@ -731,7 +736,9 @@ def clean_reply(parsed, app_key):
         "summary": str(parsed.get("summary", "")).strip()[:500],
         "eq": _clean_eq(parsed.get("eq")),
         "how_to": vc.clean_practice(parsed.get("how_to")),
-        "drills": clean_drills(parsed.get("drills"), keys, cmp["worse"]),
+        # Each drill opens the tool that trains what it targets, the same door the score card uses.
+        "drills": [{**d, "door": part_door(d["targets"], app_key)}
+                   for d in clean_drills(parsed.get("drills"), keys, cmp["worse"])],
         "keep": str(parsed.get("keep", "")).strip()[:300],
         "lyric_direction": str(parsed.get("lyric_direction", "")).strip()[:600],
         "lyric_scores": (lyr := clean_lyric_scores(parsed.get("lyric_scores")) if profile_for_app(app_key).get("lyrics") else []),
@@ -1010,7 +1017,7 @@ class MatchReferenceView(APIView):
         cost = ai_cost("standard")
         _, _, daily_left = daily_prompt_state(request.user)
         return Response({
-            "app_key": self.app_key, "label": profile["label"], "feature": LABEL,
+            "app_key": self.app_key, "label": profile["label"], "feature": LABEL, "available": not profile.get("visual"),
             "cost_cents": cost, "free_today": daily_left > 0,
             "charged_on_failure": False, "saved": False,
             "scores": scores_for(self.app_key),
@@ -1030,6 +1037,8 @@ class MatchReferenceView(APIView):
         })
 
     def post(self, request):
+        if profile_for_app(self.app_key).get("visual"):
+            return Response({"detail": NO_DANCE}, status=status.HTTP_400_BAD_REQUEST)
         limited = vc.coach_rate_limit_check(request.user)
         if limited:
             return limited

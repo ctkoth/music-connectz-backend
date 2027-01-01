@@ -1,195 +1,249 @@
-"""Lesson POSTS — recorded lessons anyone within owner-set visibility can pay
-to unlock.
+"""Recorded lessons: parts in order, a price or free, and a student who pays once and keeps it.
 
-Safety model (matches the platform's ScoutZ rule — no adult-to-minor contact
-channels):
-- CREATING posts (teaching) is ADULT-GATED + requires rating >= 6.
-- VIEWING and UNLOCKING posts requires only authentication — students may be
-  minors, because a post is one-to-many recorded content with no contact
-  channel, live session, or location exchange.
-- Payment is one-directional: the student pays the teacher. Never reversed.
+Making one takes the ID check and a teaching rating. Watching one takes only an account, under-18s included: it is recorded, and
+there is nobody on the other end of it.
+
+- **A lesson is a draft until it has a part**, and goes up when the teacher publishes it.
+- **Unlocking really pays** (`pay_between`, in the same transaction as the unlock), at the price the student was shown or not at
+  all. It used to write a row, take nothing, and tell both sides it had. Lessons unlocked that way stay unlocked.
+- **Taking a lesson down stops new students, never the ones who paid.** They keep it in My lessons.
 """
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .files import part_dict
 from .models import (
-    MIN_TEACH_RATING, VISIBILITY_CHOICES, LessonPost, LessonPostPurchase,
-    get_skill_rating,
+    MIN_TEACH_RATING, VISIBILITY_CHOICES, VIS_PUBLIC, LessonPartDone, LessonPost, LessonPostPurchase, get_skill_rating,
 )
-from .serializers import LessonPostCreateSerializer, LessonPostSerializer
-from .views import _Gate  # platform adult gate (defensive import lives there)
+from .reviews import summary
+from .skills import key_of, label_of, names_for, standing
+from .views import _Gate, _int
+
+
+def opened_by(post, user):
+    return bool(user and user.is_authenticated and (post.teacher_id == user.id
+                or LessonPostPurchase.objects.filter(post=post, student=user).exists()))
+
+
+def cover_url(post, request):
+    """The picture on it: one of the teacher's own uploads, by the address that lasts."""
+    from apps.economy.media import stable_media_url
+    from apps.economy.models import Upload
+    u = Upload.objects.filter(pk=_int(post.preview_ref), user_id=post.teacher_id).first() if _int(post.preview_ref) else None
+    return stable_media_url(u, request) if u else None
+
+
+def posts_out(posts, request, full=False):
+    me, ids = request.user, [p.id for p in posts]
+    known = me.is_authenticated
+    bought = set(LessonPostPurchase.objects.filter(post_id__in=ids, student=me).values_list("post_id", flat=True)) if known else set()
+    said = summary([f"post:{i}" for i in ids])
+    done = set(LessonPartDone.objects.filter(part__post_id__in=ids, student=me).values_list("part_id", flat=True)) if known else set()
+    sold = {}
+    if any(p.teacher_id == me.id for p in posts):
+        for i in LessonPostPurchase.objects.filter(post_id__in=ids).values_list("post_id", flat=True):
+            sold[i] = sold.get(i, 0) + 1
+    out = []
+    for p in posts:
+        mine, parts = p.teacher_id == me.id, list(p.parts.all())
+        opened = mine or p.id in bought
+        out.append({
+            "id": p.id, "teacher_username": p.teacher.username, "skill": key_of(p.skill), "title": p.title,
+            "description": p.description, "price": str(p.price), "price_cents": int(p.price * 100), "currency": p.currency,
+            "visibility": p.visibility, "rating_snapshot": p.rating_snapshot, "is_active": p.is_active, "created_at": p.created_at,
+            "cover": cover_url(p, request) if p.preview_ref else None, "preview_ref": p.preview_ref, "mine": mine, "unlocked": opened,
+            "reviews": said.get(f"post:{p.id}"), "seconds": sum(x.seconds for x in parts), "parts_n": len(parts),
+            "free_n": sum(x.free for x in parts), "done_n": sum(x.id in done for x in parts), "students": sold.get(p.id, 0) if mine else None,
+            "parts": [part_dict(x, request, opened, done) for x in parts] if full else None,
+        })
+    return out
+
+
+def post_dict(post, request):
+    return posts_out([LessonPost.objects.select_related("teacher").prefetch_related("parts").get(pk=post.pk)], request, full=True)[0]
+
+
+def _price(raw):
+    """(Decimal, None), or (None, what is wrong with it). 0 is a free lesson."""
+    try:
+        price = Decimal(str(raw)).quantize(Decimal("0.01"))
+    except Exception:
+        return None, "The price has to be a number."
+    if not price.is_finite() or price < 0 or price > 5000:
+        return None, "The price goes from $0 (free) to $5,000."
+    if 0 < price < Decimal("0.50"):
+        return None, "Make it free, or at least 50 cents."
+    return price, None
 
 
 class PostListCreateView(APIView):
-    """GET: browse posts you're allowed to see (visibility-filtered).
-    POST: publish a recorded lesson (ADULTS ONLY + rating >= 6)."""
+    """GET posts/?skill=&q=&sort=&mine=1&bought=1 · POST {skill, title, ...}: a new one, as a draft."""
 
     def get_permissions(self):
-        # Browsing is open to all authenticated users (minors included).
-        # Publishing goes through the adult gate.
         return [IsAuthenticated()] if self.request.method == "GET" else [_Gate()]
 
     def get(self, request):
+        from apps.economy.models import blocked_user_ids
         qp = request.query_params
-        # ?mine=1 needs to include UNPUBLISHED posts too — previously the
-        # is_active=True filter ran BEFORE the mine filter, so a teacher who
-        # unpublished their own post lost all visibility of it, including
-        # the one place (their own "mine" list) they'd need in order to
-        # publish it again. `visible_to()` already lets the teacher see
-        # their own regardless of is_active; the queryset just never gave
-        # it the chance to.
-        mine = qp.get("mine") in ("1", "true")
-        qs = LessonPost.objects.select_related("teacher")
-        if mine:
+        qs = LessonPost.objects.select_related("teacher").prefetch_related("parts")
+        if qp.get("mine") in ("1", "true"):
             qs = qs.filter(teacher=request.user)
+        elif qp.get("bought") in ("1", "true"):
+            qs = qs.filter(purchases__student=request.user).order_by("-purchases__created_at")
         else:
-            qs = qs.filter(is_active=True)
+            qs = qs.filter(is_active=True, teacher__is_active=True).exclude(teacher_id__in=blocked_user_ids(request.user))
         if qp.get("skill"):
-            qs = qs.filter(skill__iexact=qp["skill"].strip())
-        rows = [p for p in qs[:300] if p.visible_to(request.user)]
-        ser = LessonPostSerializer(rows, many=True, context={"request": request})
-        return Response(ser.data)
+            qs = qs.filter(skill__in=names_for(qp["skill"]))
+        for w in str(qp.get("q") or "").split()[:6]:
+            w = w.lstrip("@")
+            qs = qs.filter(Q(title__icontains=w) | Q(description__icontains=w) | Q(teacher__username__icontains=w) | Q(skill__in=names_for(w)))
+        rows = [p for p in qs[:300] if qp.get("bought") or p.visible_to(request.user)]
+        if not qp.get("mine"):
+            # One made before lessons had files has nothing in it to open.
+            rows = [p for p in rows if p.parts.all()]
+        out = posts_out(rows, request)
+        if qp.get("sort") == "rated":
+            out.sort(key=lambda o: (-(o["reviews"] or {}).get("score", 0), -(o["reviews"] or {}).get("n", 0)))
+        elif qp.get("sort") == "price":
+            out.sort(key=lambda o: o["price_cents"])
+        return Response(out)
 
     def post(self, request):
-        data = request.data or {}
-        skill = (data.get("skill") or "").strip().lower()
+        d, skill = request.data or {}, key_of((request.data or {}).get("skill"))
         rating = get_skill_rating(request.user, skill) if skill else 0
         if rating < MIN_TEACH_RATING:
-            return Response(
-                {"detail": f"You need a rating of {MIN_TEACH_RATING}+ in '{skill}' "
-                           f"to post lessons (yours: {rating})."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        ser = LessonPostCreateSerializer(data=data)
-        ser.is_valid(raise_exception=True)
-        post = ser.save(teacher=request.user, skill=skill, rating_snapshot=rating)
-        out = LessonPostSerializer(post, context={"request": request})
-        return Response(out.data, status=status.HTTP_201_CREATED)
+            return Response({"detail": f"You need a rating of {MIN_TEACH_RATING}+ in '{skill}' to post lessons (yours: {rating}). "
+                                       + (standing(request.user, skill)["next"] if skill else "Pick a skill.")},
+                            status=status.HTTP_403_FORBIDDEN)
+        title = " ".join(str(d.get("title") or "").split())
+        if not title or len(title) > 140:
+            return Response({"detail": "Give it a title, up to 140 characters."}, status=400)
+        price, no = _price(d.get("price", "0"))
+        if no:
+            return Response({"detail": no}, status=400)
+        vis = d.get("visibility") if d.get("visibility") in dict(VISIBILITY_CHOICES) else VIS_PUBLIC
+        post = LessonPost.objects.create(teacher=request.user, skill=skill, title=title, description=str(d.get("description") or "")[:5000],
+                                         price=price, visibility=vis, rating_snapshot=rating, is_active=False)
+        return Response(post_dict(post, request), status=status.HTTP_201_CREATED)
 
 
 class PostUnlockView(APIView):
-    """POST /posts/<id>/unlock/ — pay the teacher's price, unlock the media.
-
-    Minors allowed: recorded content, no contact channel. One-way payment.
-    """
+    """POST posts/<id>/unlock/ {price_cents}: pay once, keep it. Under-18s may: it is recorded, with nobody on the other end."""
 
     permission_classes = [IsAuthenticated]
 
     @transaction.atomic
     def post(self, request, pk):
-        try:
-            post = LessonPost.objects.select_related("teacher").get(pk=pk, is_active=True)
-        except LessonPost.DoesNotExist:
-            return Response({"detail": "Post not found."}, status=404)
-        if not post.visible_to(request.user):
-            return Response({"detail": "This lesson isn't available to you."}, status=403)
+        from apps.economy.models import blocked_user_ids, notify, pay_between, wallet_for
+        post = LessonPost.objects.select_related("teacher").filter(pk=pk).first()
+        if not post or not post.is_active or post.teacher_id in blocked_user_ids(request.user):
+            return Response({"detail": "That lesson isn't here any more."}, status=404)
         if post.teacher_id == request.user.id:
             return Response({"detail": "You own this lesson."}, status=400)
+        if not post.visible_to(request.user):
+            return Response({"detail": "This lesson isn't available to you."}, status=403)
+        if not post.parts.exists():
+            return Response({"detail": "There's nothing in this lesson yet."}, status=409)
+        cents, shown = int(post.price * 100), request.data.get("price_cents")
+        # The row is made first and is unique, so two presses at once pay once.
+        purchase, made = LessonPostPurchase.objects.get_or_create(post=post, student=request.user,
+                                                                  defaults={"amount": post.price, "currency": post.currency, "settled": True})
+        if not made:
+            return Response(post_dict(post, request))
+        if cents and shown != cents:
+            transaction.set_rollback(True)
+            return Response({"detail": f"This lesson is ${cents / 100:.2f}. Nothing was taken: open it again to see the price.",
+                             "price_cents": cents}, status=409)
+        if pay_between(request.user, post.teacher, cents, note=f"LessonZ: {post.title}") is None:
+            have = wallet_for(request.user).money_cents
+            transaction.set_rollback(True)
+            return Response({"detail": f"This lesson is ${cents / 100:.2f} and your wallet has ${have / 100:.2f}. Nothing was taken.",
+                             "short_cents": cents - have}, status=402)
+        notify(post.teacher, "pay" if cents else "lesson", f"@{request.user.username} unlocked {post.title[:80]}"
+               + (f" for ${cents / 100:.2f}." if cents else "."), actor=request.user, item_id="lessonz:teach")
+        return Response(post_dict(post, request), status=201)
 
-        purchase, created = LessonPostPurchase.objects.get_or_create(
-            post=post, student=request.user,
-            defaults={"amount": post.price, "currency": post.currency},
-        )
-        if created:
-            try:  # pragma: no cover - platform wallet hook
-                from apps.common.wallet import charge as _charge
 
-                ref = _charge(payer=request.user, payee=post.teacher,
-                              amount=post.price, currency=post.currency,
-                              memo=f"LessonZ post #{post.id}")
-                purchase.settled = True
-                purchase.external_ref = str(ref or "")
-                purchase.save(update_fields=["settled", "external_ref"])
-            except Exception:
-                pass
+class PostPublicView(APIView):
+    """GET posts/<id>/public/: a recorded lesson as a stranger sees it from a shared link. Its free parts play; nothing else is given."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
 
-        out = LessonPostSerializer(post, context={"request": request})
-        return Response(out.data, status=200 if not created else 201)
+    def get(self, request, pk):
+        p = LessonPost.objects.select_related("teacher").prefetch_related("parts").filter(pk=pk, is_active=True, visibility=VIS_PUBLIC).first()
+        if not p or not p.parts.all():
+            return Response({"detail": "That lesson isn't available."}, status=404)
+        d = posts_out([p], request, full=True)[0]
+        return Response({k: d[k] for k in ("id", "teacher_username", "skill", "title", "description", "price", "price_cents", "cover", "reviews",
+                                           "seconds", "parts_n", "free_n", "parts")} | {"skill_label": label_of(d["skill"])})
 
 
 class PostDetailView(APIView):
-    """PATCH: fix a typo'd title/price/description/visibility instead of
-    taking the post down and reposting. `media_ref`/`preview_ref` can be
-    swapped too (a re-upload). `skill` is locked for the same reason as
-    LessonOffer's: the rating snapshot was checked for this skill.
+    """GET posts/<id>/ with its parts · PATCH {title, description, price, visibility, preview_ref, is_active} · DELETE takes it down.
 
-    DELETE: unpublish, never a hard delete. `LessonPostPurchase.post` is
-    CASCADE — hard-deleting a post a student already paid to unlock would
-    wipe their purchase record along with it.
+    The skill is locked, because the rating was checked for it. It is never deleted: students paid for it.
     """
 
-    permission_classes = [_Gate]
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == "GET" else [_Gate()]
+
+    def get(self, request, pk):
+        from apps.economy.models import blocked_user_ids
+        p = LessonPost.objects.filter(pk=pk).first()
+        if not p or not (opened_by(p, request.user) or (p.visible_to(request.user) and p.teacher_id not in blocked_user_ids(request.user))):
+            return Response({"detail": "That lesson isn't here any more."}, status=404)
+        return Response(post_dict(p, request))
 
     def _mine(self, request, pk):
-        try:
-            return LessonPost.objects.get(pk=pk, teacher=request.user)
-        except LessonPost.DoesNotExist:
-            return None
+        return LessonPost.objects.filter(pk=pk, teacher=request.user).first()
 
     def patch(self, request, pk):
-        post = self._mine(request, pk)
+        post, d, fields = self._mine(request, pk), request.data or {}, []
         if not post:
             return Response({"detail": "Not yours, or not here."}, status=status.HTTP_404_NOT_FOUND)
-
-        d = request.data or {}
-        if "skill" in d and str(d["skill"]).strip().lower() != post.skill:
-            return Response(
-                {"detail": "Can't change what skill this teaches — your rating was checked "
-                            "for this one."},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        fields = []
+        if "skill" in d and key_of(d["skill"]) != key_of(post.skill):
+            return Response({"detail": "Can't change what skill this teaches — your rating was checked for this one."},
+                            status=status.HTTP_409_CONFLICT)
         if "title" in d:
-            title = str(d["title"]).strip()
-            if not title:
-                return Response({"detail": "Title is required."}, status=status.HTTP_400_BAD_REQUEST)
-            if len(title) > 140:
-                return Response({"detail": "Title must be 140 characters or less."},
-                                status=status.HTTP_400_BAD_REQUEST)
+            title = " ".join(str(d["title"] or "").split())
+            if not title or len(title) > 140:
+                return Response({"detail": "Give it a title, up to 140 characters."}, status=status.HTTP_400_BAD_REQUEST)
             post.title = title
             fields.append("title")
         if "description" in d:
-            post.description = str(d["description"] or "")
+            post.description = str(d["description"] or "")[:5000]
             fields.append("description")
-        if "media_ref" in d:
-            media_ref = str(d["media_ref"] or "").strip()
-            if not media_ref:
-                return Response({"detail": "Media ref (upload id) is required."},
-                                status=status.HTTP_400_BAD_REQUEST)
-            post.media_ref = media_ref
-            fields.append("media_ref")
         if "preview_ref" in d:
-            post.preview_ref = str(d["preview_ref"] or "")
+            from apps.economy.models import Upload
+            ref = _int(d["preview_ref"])
+            if d["preview_ref"] and not Upload.objects.filter(pk=ref, user=request.user, content_type__startswith="image/").exists():
+                return Response({"detail": "Pick one of your own pictures for the cover."}, status=400)
+            post.preview_ref = str(ref or "")
             fields.append("preview_ref")
         if "price" in d:
-            try:
-                price = Decimal(str(d["price"]))
-            except Exception:
-                return Response({"detail": "price must be a number."}, status=status.HTTP_400_BAD_REQUEST)
-            if price <= Decimal("0"):
-                return Response({"detail": "Price must be greater than $0."}, status=status.HTTP_400_BAD_REQUEST)
+            price, no = _price(d["price"])
+            if no:
+                return Response({"detail": no}, status=status.HTTP_400_BAD_REQUEST)
             post.price = price
             fields.append("price")
-        if "currency" in d:
-            post.currency = str(d["currency"] or "USD")[:8]
-            fields.append("currency")
         if "visibility" in d and d["visibility"] in dict(VISIBILITY_CHOICES):
             post.visibility = d["visibility"]
             fields.append("visibility")
         if "is_active" in d:
+            if d["is_active"] and not post.parts.exists():
+                return Response({"detail": "Add a video, a recording or a page first. There's nothing in it yet."}, status=409)
             post.is_active = bool(d["is_active"])
             fields.append("is_active")
-
         if not fields:
             return Response({"detail": "Nothing to change."}, status=status.HTTP_400_BAD_REQUEST)
         post.save(update_fields=fields)
-        return Response(LessonPostSerializer(post, context={"request": request}).data)
+        return Response(post_dict(post, request))
 
     def delete(self, request, pk):
         post = self._mine(request, pk)
@@ -199,4 +253,4 @@ class PostDetailView(APIView):
             return Response({"detail": "Already unpublished."}, status=status.HTTP_400_BAD_REQUEST)
         post.is_active = False
         post.save(update_fields=["is_active"])
-        return Response(LessonPostSerializer(post, context={"request": request}).data)
+        return Response(post_dict(post, request))

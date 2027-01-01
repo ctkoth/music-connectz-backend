@@ -481,25 +481,17 @@ def used_today(user, day):
 
 
 def share_quote(user, skills=None):
-    """What publishing costs, in the shape every other cost in this app uses.
-
-    Taken from `post_cost_cents` rather than restated, because publishing IS
-    posting: a journal entry that charged its own made-up price would be a
-    second definition of what a post costs, and the two would drift within a
-    release.
-    """
+    """What publishing costs, in the shape every other cost in this app uses: nothing, as for any feed post."""
     from .models import wallet_for
-    from .postz import post_cost_cents
-    total, lines = post_cost_cents(user, skills or [])
     w = wallet_for(user)
     return {
         "resource": "energy",
-        "amount": total,
-        "lines": lines,
+        "amount": 0,
+        "lines": [],
         "energy": w.energy,
-        "charged": min(total, max(0, w.energy)),
-        "affordable": w.energy >= total,
-        "free_today": total == 0,
+        "charged": 0,
+        "affordable": True,
+        "free_today": True,
         "charged_on_failure": False,
     }
 

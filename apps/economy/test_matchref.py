@@ -490,6 +490,7 @@ class BetterWorseDrillsAndLyricsTests(TestCase):
         out = matchref.clean_reply({**REPLY, "scores": scores, "drills": drills}, "rapz")
         self.assertEqual([d["name"] for d in out["drills"]], ["Big", "Small"])
         self.assertEqual(out["drills"][0]["minutes"], 30)
+        self.assertEqual(out["drills"][0]["door"], matchref.part_door(k[1], "rapz"))   # a way to start it
 
     def test_the_prompt_asks_for_drills_and_a_reason_per_dimension(self):
         p = matchref._prompt("rapz", "trap")
@@ -773,7 +774,9 @@ class WritingFactorsForEveryCoachTests(TestCase):
 
     def test_every_coach_has_a_writing_table_in_its_own_terms(self):
         from apps.economy.instruments import INSTRUMENTS
-        for key in INSTRUMENTS:
+        for key, p in INSTRUMENTS.items():
+            if p.get("visual"):         # Inspiration compares recordings, so the dance coach refuses it (test_dancez)
+                continue
             self.assertTrue(matchref.WRITING_BY_APP.get(key), key)
             self.assertIn('"writing_scores"', matchref._prompt(key, "rock"))
         self.assertIn("sound", matchref.WRITING_BY_APP["drumz"])          # a drummer is not asked about chords

@@ -137,11 +137,10 @@ class PriceUpFrontTests(WorkzBase):
             {"name": "Beat Producer", "rate_cents": 40}]}]
         p.save(update_fields=["personas"])
         w = self.make(skills_used=["Beat Producer"])
-        self.assertEqual(w["share_cost"], {"resource": "energy", "amount": 40})
+        self.assertEqual(w["share_cost"], {"resource": "energy", "amount": 0})
 
     def test_sharing_charges_exactly_what_it_advertised(self):
-        # The quote and the charge come from one function, so they cannot
-        # disagree — the price is priced from the member's own skill rates.
+        # Priced skills or not, sharing is a feed post, and a feed post is free.
         p = profile_for(self.user)
         p.personas = [{"key": "producer", "name": "Beat Producer", "skills": [
             {"name": "Beat Producer", "rate_cents": 40}]}]
@@ -150,20 +149,11 @@ class PriceUpFrontTests(WorkzBase):
         wallet.energy = 100
         wallet.save(update_fields=["energy"])
         w = self.make(skills_used=["Beat Producer"])
-        self.assertEqual(w["share_cost"]["amount"], 40)
+        self.assertEqual(w["share_cost"]["amount"], 0)
         resp = self.client.post(f"{WORKZ}{w['id']}/share/", {}, format="json")
         self.assertEqual(resp.status_code, 201, resp.data)
         self.assertEqual(resp.data["energy_charged"], w["share_cost"]["amount"])
-        self.assertEqual(wallet_for(self.user).energy, 60)
-
-    def test_an_unpriced_work_costs_only_the_post_floor_to_share(self):
-        from apps.economy.catalog import POST_ENERGY_FLOOR
-        from apps.economy.models import profile_for
-        p = profile_for(self.user)        # learned, but no rate set
-        p.personas = [{"key": "producer", "name": "Beat Producer", "skills": [{"name": "Beat Producer"}]}]
-        p.save()
-        w = self.make(skills_used=["Beat Producer"])
-        self.assertEqual(w["share_cost"]["amount"], POST_ENERGY_FLOOR)
+        self.assertEqual(wallet_for(self.user).energy, 100)
 
 
 class ShareTests(WorkzBase):

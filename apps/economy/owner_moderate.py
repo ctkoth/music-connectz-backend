@@ -40,7 +40,7 @@ TEXT_MAX = 5000
 PROFILE_TEXT_FIELDS = ("display_name", "bio", "headline", "location", "pronouns", "label", "links", "genres",
                        "influences", "gear", "cover_url")
 NOUN = {"comment": "comment", "message": "message", "chat": "message", "post": "post", "profile": "profile", "board": "board post",
-        "note": "shared note", "beat": "beat listing"}
+        "note": "shared note", "beat": "beat listing", "job": "OpportunitieZ posting"}
 
 
 def _owner_only(request):
@@ -104,6 +104,11 @@ def _load(kind, rest):
             from .models import BeatZ
             o = BeatZ.objects.select_related("producer").filter(pk=int(rest)).first()
             return o, getattr(o, "producer", None)
+        if kind == "job":
+            # Taken down, never deleted: the people who answered keep their place on their own list.
+            from .models import Opportunity
+            o = Opportunity.objects.select_related("owner").filter(pk=int(rest)).first()
+            return o, getattr(o, "owner", None)
     except (TypeError, ValueError):
         return None, None
     if kind == "profile":
@@ -136,6 +141,8 @@ def _view(kind, o, author, ref):
         out.update(text=o.text, title=o.title, created_at=o.created_at.isoformat(), edited=False)
     elif kind == "beat":
         out.update(text=o.description, title=o.title, created_at=o.created_at.isoformat(), edited=False)
+    elif kind == "job":
+        out.update(text=o.about, title=o.title, created_at=o.created_at.isoformat(), edited=False)
     elif kind == "profile":
         p = profile_for(o)
         out.update(fields={f: getattr(p, f, "") for f in PROFILE_TEXT_FIELDS}, text=getattr(p, "bio", ""))
@@ -239,6 +246,10 @@ class OwnerModerateView(APIView):
                 o.listed = False
                 o.save(update_fields=["listed", "updated_at"])
                 return {"listed": False}
+            if kind == "job":
+                o.taken_down = True
+                o.save(update_fields=["taken_down", "updated_at"])
+                return {"up": False}
             if kind == "board":
                 # Its author's replies are not the only words here: a reply others answered keeps its place, emptied.
                 from .boardz import remove
@@ -249,6 +260,9 @@ class OwnerModerateView(APIView):
         # edit
         if kind == "beat":
             return Response({"detail": "A listing is the producer's own offer, so it is taken off sale rather than reworded. Use delete."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if kind == "job":
+            return Response({"detail": "People answer a posting as its owner wrote it, so it is taken down rather than reworded. Use delete."},
                             status=status.HTTP_400_BAD_REQUEST)
         if kind == "note":
             return Response({"detail": "A shared note is the member's own writing, so it is taken down rather than edited. Use delete: only the public link goes, the note stays theirs."},

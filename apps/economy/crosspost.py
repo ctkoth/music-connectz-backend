@@ -544,14 +544,14 @@ def upload_behind(url, users):
             .order_by("-id").first())
 
 
-def post_take(post, media):
+def post_take(post, media, prefer=""):
     """(upload, kind, reason) — the file the coach should listen to.
 
     Exactly one of `upload` and `reason` is set. `reason` is written to be read
     by a member: "there's no recording on this post" is an answer, "not found"
-    is a shrug.
+    is a shrug. `prefer` is the slot a coach needs first: the dance coach reads the video.
     """
-    kind = _take_kind(media)
+    kind = prefer if prefer and media.get(prefer) else _take_kind(media)
     if not kind:
         return None, "", ("There's no recording on this post — the coach scores "
                           "audio or video, so attach a take and try again.")
@@ -641,10 +641,9 @@ def log_destinations(row, *, app_key="", target=""):
         "label": "Post it",
         "target": "post-compose",
         "action": "seed",
-        "what": "Starts a post with this line in it. Posting still costs what "
-                "posting costs — the price is on the post button, not here.",
+        "what": "Starts a post with this line in it. Posting it is free.",
         "needs": [],
-        "cost": {"free": True, "what": "composing is free; the post states its own price"},
+        "cost": {"free": True, "what": "composing and posting are free"},
         "carry": {"text": line},
     })
     out.append({

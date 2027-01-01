@@ -36,7 +36,7 @@ except Exception:  # pragma: no cover - never let this take the deploy down
 # tree, so five fully-scoreable instruments 404'd behind a tab the frontend
 # never had reason to build. One line.
 INSTRUMENT_APP_KEYS = ["singz", "rapz", "guitarz", "bassz", "keyz", "drumz", "violinz",
-                       "flutez", "saxz", "clarinetz", "trumpetz", "producez", "songz"]
+                       "flutez", "saxz", "clarinetz", "trumpetz", "producez", "songz", "dancez", "actz", "mimez"]
 
 # Boss Take — the blueprint's scored final take, coached by the StatZ AI coach.
 # Mounted for EVERY instrument app beside the SkillZ tree, because a take is a
@@ -65,6 +65,11 @@ try:
     from apps.economy.takescorez import AgreeView, ShareRecapView, ShareTakeView, ShareWinView, TakePromoView, TakePostView, TakeMineView, TakeDownloadView, TakesExportView, GameProfileView, GoalView, ProgressView
 except Exception:  # pragma: no cover - never take the deploy down
     AgreeView = ShareRecapView = ShareTakeView = ShareWinView = TakePromoView = TakePostView = TakeMineView = TakeDownloadView = TakesExportView = GameProfileView = GoalView = ProgressView = None
+
+try:
+    from apps.economy.takekeep import TakeKeepView
+except Exception:  # pragma: no cover - never take the deploy down
+    TakeKeepView = None
 
 try:
     from apps.economy.songoffer import SongOfferView
@@ -253,6 +258,9 @@ urlpatterns = [
     path(f"api/{key}/take/<int:pk>/mine/", TakeMineView.as_view(app_key=key), name=f"{key}-take-mine")
     for key in INSTRUMENT_APP_KEYS
 ] if TakeMineView else []) + ([
+    path(f"api/{key}/take/<int:pk>/keep/", TakeKeepView.as_view(app_key=key), name=f"{key}-take-keep")
+    for key in INSTRUMENT_APP_KEYS
+] if TakeKeepView else []) + ([
     path(f"api/{key}/read/post/", ReadPostView.as_view(app_key=key), name=f"{key}-read-post")
     for key in INSTRUMENT_APP_KEYS
 ] if ReadPostView else []) + ([

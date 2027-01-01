@@ -520,7 +520,8 @@ def storage_used_bytes(user):
              .aggregate(t=models.Sum("size_bytes"))["t"] or 0)
             + (BeatFile.objects.filter(user=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0)
             # A collab this member's plan covers (collabspace.py): kept once, and counted here whoever sent it.
-            + (SharedBlob.objects.filter(space__cover=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0))
+            + (SharedBlob.objects.filter(space__cover=user).aggregate(t=models.Sum("size_bytes"))["t"] or 0)
+            + (user.lesson_parts.aggregate(t=models.Sum("size_bytes"))["t"] or 0))      # recorded lessons (apps/lessonz/files.py)
 
 
 def mark_upload_missing(upload):
@@ -2602,6 +2603,8 @@ class Notification(models.Model):
         ("task_reminder", "Task reminder"), ("lilith_done", "Lilith ticked a task"),
         ("welcome", "New-member reminder"), ("newpost", "New post"), ("event_reminder", "Calendar event reminder"),
         ("whatsnew", "Something new to use"), ("board_reply", "Reply on a board"),
+        ("lesson", "Lesson booked, answered or soon"),
+        ("opportunity", "Answers on OpportunitieZ"),
     ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="notifications_sent")
@@ -5359,14 +5362,14 @@ BADGES = {
     "gifted": {
         "name": "Gifted", "emoji": "🎁", "title": "Gifted", "gifted": False,
         "icon": "badge_gifted.png", "temporary": True,
-        "desc": "Your work scores 8+. Posting costs you less.",
+        "desc": "Your work scores 8+. Your entries cost you less.",
         "how": "Hold a median rating of 8+ across at least 5 rated posts. It "
                "lapses if the median falls.",
         # Rewards the WORK, which is the thing this economy is supposed to
         # price. It reads through post_cost_cents, so the discount is on the
         # button before the post is made.
         "effects": {"post_discount_pct": 25},
-        "effect_note": "25% off the Energy every post costs you.",
+        "effect_note": "25% off the Energy a battle, venue or collab entry costs you.",
         "check": lambda u: (_rated_posts(u) >= 5
                             and (_post_rating_median(u) or 0) >= 8),
     },
@@ -6242,8 +6245,7 @@ class OccOutput(models.Model):
     items = models.JSONField(default=list, blank=True)
     genre = models.CharField(max_length=40, blank=True, default="")
     skills_used = models.JSONField(default=list, blank=True)
-    # Posting charges energy equal to the combined skill price, so the output
-    # carries it and the share button can state the cost BEFORE it's pressed.
+    # The combined price of its skills, recorded on the output. Sharing it is free.
     skill_cost_cents = models.PositiveIntegerField(default=0)
 
     shared_post = models.ForeignKey("Post", on_delete=models.SET_NULL, null=True, blank=True,
@@ -9813,10 +9815,25 @@ class WriteScore(models.Model):
     overall = models.FloatField(null=True, blank=True)
     scores = models.JSONField(default=dict, blank=True)
     read = models.JSONField(default=dict, blank=True)
+    skills_used = models.JSONField(default=list, blank=True)    # the declared skills this read is credited to (skillcredit.py)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ("-created_at",)
+
+
+class DesignScore(models.Model):
+    """One design the design coach scored (designcoach.py). The numbers and the coach's words are kept; the picture is not."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="design_scores")
+    title = models.CharField(max_length=120, blank=True, default="")
+    overall = models.FloatField()
+    scores = models.JSONField(default=dict, blank=True)
+    read = models.JSONField(default=dict, blank=True)
+    skills_used = models.JSONField(default=list, blank=True)    # the declared skills this read is credited to (skillcredit.py)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
 
 
 # ---- CharacterZ ----
@@ -10605,3 +10622,54 @@ class BreathReminder(models.Model):
     on = models.BooleanField(default=False)
     hour = models.PositiveSmallIntegerField(default=18)
     told_for = models.DateField(null=True, blank=True)
+
+
+class Opportunity(models.Model):
+    """OpportunitieZ: one job, gig or ask, with its pay said up front (opportunitiez.py)."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="opportunities")
+    title = models.CharField(max_length=120)
+    about = models.TextField(blank=True, default="")
+    skill = models.CharField(max_length=20, db_index=True)
+    way = models.CharField(max_length=6, default="online")           # online | person | either
+    place = models.CharField(max_length=80, blank=True, default="")
+    pay = models.CharField(max_length=5)                             # money | split | trade | free
+    pay_cents = models.PositiveIntegerField(default=0)
+    pay_unit = models.CharField(max_length=4, blank=True, default="")
+    split_pct = models.PositiveSmallIntegerField(default=0)
+    spots = models.PositiveSmallIntegerField(default=1)
+    deadline = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=6, default="open", db_index=True)   # open | filled | closed
+    taken_down = models.BooleanField(default=False)                  # by the platform's owner; can't be put back
+    up_since = models.DateTimeField()                                # when it was last put up
+    savers = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="saved_opportunities")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-up_since", "-id")
+
+
+class OpportunityAnswer(models.Model):
+    """Somebody putting themselves forward for an Opportunity: a few words and, if they like, one of their own posts."""
+
+    opportunity = models.ForeignKey(Opportunity, on_delete=models.CASCADE, related_name="answers")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="opportunity_answers")
+    note = models.CharField(max_length=1000)
+    item = models.CharField(max_length=80, blank=True, default="")
+    status = models.CharField(max_length=6, default="sent")          # sent | short | chosen | no | back
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [models.UniqueConstraint(fields=["opportunity", "user"], name="opportunity_answer_once")]
+
+
+class ChatPulse(models.Model):
+    """One number a member that moves when anything in their chats does, and where they are typing (chatpulse.py)."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="chat_pulse")
+    n = models.PositiveBigIntegerField(default=0)
+    typing_in = models.CharField(max_length=32, blank=True, default="", db_index=True)   # "dm:<user id>" or "chat:<id>"
+    typing_at = models.DateTimeField(null=True, blank=True)

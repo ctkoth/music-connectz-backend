@@ -314,7 +314,7 @@ class RateUnitTests(TestCase):
         self._set([{"name": "Mixing", "rate_cents": 5000},
                    {"name": "Cover", "rate_cents": 700, "rate_unit": "work"}])
         self.assertEqual(skill_prices(self.user), {"Mixing": 5000, "Cover": 700})   # nobody's cost moved
-        _, lines = post_cost_cents(self.user, ["Mixing", "Cover"], floor=0)
+        _, lines = post_cost_cents(self.user, ["Mixing", "Cover"])
         units = {l["skill"]: l["unit"] for l in lines}
         self.assertEqual(units, {"Mixing": "hour", "Cover": "work"})
 

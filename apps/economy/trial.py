@@ -30,7 +30,7 @@ from rest_framework.views import APIView
 from .clientip import client_ip
 from .deadline import COACH_BUDGET_SECONDS
 from .gemini import _key
-from .instruments import DIFFICULTIES, profile_for_app
+from .instruments import AUTO_RANGE, DIFFICULTIES, profile_for_app
 from .instruments import (LYRIC_SCORE, MIX_SCORE, rates_lyrics, rates_mix,
                           scores_for)
 from .models import (
@@ -47,7 +47,7 @@ from .models import (
 )
 from . import songparts
 from .scorehelp import DESCRIBE
-from .vocalcoach import score_take
+from .vocalcoach import needs_video, score_take
 
 
 def client_anon_id(request):
@@ -254,6 +254,7 @@ class TrialCoachView(APIView):
             "lineup": songparts.offer(self.app_key, "free"),
             "range_label": profile["range_label"],
             "ranges": [{"key": k, "label": l} for k, l in profile["ranges"]],
+            "range_auto": AUTO_RANGE if profile["ranges"] else "",
             "difficulties": DIFFICULTIES,
             # Published here too, or the trial recorder cannot render the
             # toggle and the door offers less than the product again — which
@@ -263,6 +264,7 @@ class TrialCoachView(APIView):
             # The mix toggle, published the same way and for the same reason:
             # the screen must not keep its own copy of which dimensions exist.
             "rates_mix": rates_mix(self.app_key),
+            "visual": bool(profile.get("visual")), "needs_video": needs_video(self.app_key),
             "mix_scores": MIX_SCORE if rates_mix(self.app_key) else {},
             "caveat": profile["caveat"],
             # What each score measures, beside the number: a stranger's first score must say

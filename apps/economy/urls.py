@@ -43,6 +43,7 @@ from .publicz import PublicBrowseView, PublicPostView, PublicProfileView
 from .gallery import GalleryView
 from .genredetect import GenreDetectView
 from .aienergy import AiEnergyView
+from .skillcredit import WriteSkillsView
 from .writecoach import WriteCoachView, WriteScoreView
 from .ghostboard import GhostBoardView, GhostRankView
 from .characterz import CharacterDetailView, CharactersView
@@ -119,7 +120,11 @@ from .earn import EarnView
 from .battlez import (BattlesView, BattleChallengeView, BattleDetailView, BattlePublicView,
                       BattleEnterView, BattleRespondView, BattleSettleView,
                       BattleWagerView, MoneyBattleVoteView)
-from .opportunitiez import OpportunitieZView
+from .chatpulse import ChatPulseView
+from .opportunitiez import (
+    OpportunitiesPublicView, OpportunitiesView, OpportunitieZMetaView, OpportunitieZView, OpportunityAnswerView, OpportunityPickView,
+    OpportunitySaveView, OpportunityView,
+)
 from .bookz import BookFindView, BookProgressView, BookPublicView, BookSummaryView, BookZView
 from .narrator import HouseVoiceView, NarrationFileView, NarrationInView
 from .breathz import BreathZView
@@ -138,6 +143,7 @@ from .metricz import HoroscopeView, MetricZView, SubstanceScaleView
 from .videoz import VideoDetailView, VideoView
 from .videodevelop import VideoDevelopView
 from .imagez_cutout import ImageZCutoutView
+from .designcoach import DesignCoachView
 from .imagez_rate import ImageZRateView
 from .sharez import ShareZDetailView, ShareZView
 from .tonez import ToneZDetailView, ToneZView
@@ -164,7 +170,7 @@ from .playlistz import (PlaylistCollaboratorsView, PlaylistCopyView, PlaylistDet
 from .moderation import ReportView, BlockView
 from .account import AccountExportView, AccountDeleteView
 from .chatz import (ChatAnswerView, ChatMessageView, ChatPeopleView, ChatsView, ChatView, MessageSearchView)
-from .msgparts import MessageFileView
+from .msgparts import MessageAttachView, MessageFileView
 from .messages_view import (MessageDetailView, MessagePinView, MessageReactView, MessageReceiptsView, MessageReportView,
                             MessagesView)
 from .logz import FeaturesView, LogZExportView, LogZView
@@ -331,6 +337,13 @@ urlpatterns = [
     path("earn/", EarnView.as_view(), name="economy-earn"),
     # OpportunitieZ — what other members are seeking, for collaborators to find.
     path("opportunitiez/", OpportunitieZView.as_view(), name="economy-opportunitiez"),
+    path("opportunitiez/meta/", OpportunitieZMetaView.as_view(), name="economy-opportunitiez-meta"),
+    path("opportunitiez/public/", OpportunitiesPublicView.as_view(), name="economy-opportunitiez-public"),
+    path("opportunitiez/open/", OpportunitiesView.as_view(), name="economy-opportunitiez-open"),
+    path("opportunitiez/open/<int:pk>/", OpportunityView.as_view(), name="economy-opportunitiez-one"),
+    path("opportunitiez/open/<int:pk>/answer/", OpportunityAnswerView.as_view(), name="economy-opportunitiez-answer"),
+    path("opportunitiez/open/<int:pk>/save/", OpportunitySaveView.as_view(), name="economy-opportunitiez-save"),
+    path("opportunitiez/open/<int:pk>/people/<int:answer_id>/", OpportunityPickView.as_view(), name="economy-opportunitiez-pick"),
     # BattleZ — a challenge, gated by the same five ranges as everything else.
     path("battlez/weekly/", WeeklyBattleView.as_view(), name="economy-battlez-weekly"),
     path("battlez/", BattlesView.as_view(), name="economy-battlez"),
@@ -385,6 +398,7 @@ urlpatterns = [
     path("videoz/<int:pk>/", VideoDetailView.as_view(), name="economy-videoz-detail"),
     path("videoz/develop/", VideoDevelopView.as_view(), name="economy-videoz-develop"),
     path("imagez/cutout/", ImageZCutoutView.as_view(), name="economy-imagez-cutout"),
+    path("designcoach/", DesignCoachView.as_view(), name="economy-designcoach"),
     path("imagez/rate/", ImageZRateView.as_view(), name="economy-imagez-rate"),
     path("ladders/", LaddersView.as_view(), name="economy-ladders"),
     path("planmonth/", PlanMonthView.as_view(), name="economy-plan-month"),
@@ -609,6 +623,8 @@ urlpatterns = [
     path("push/prefs/", PushPrefsView.as_view(), name="economy-push-prefs"),
     path("push/test/", PushTestView.as_view(), name="economy-push-test"),
     path("messages/", MessagesView.as_view(), name="economy-messages"),
+    path("messages/pulse/", ChatPulseView.as_view(), name="economy-messages-pulse"),
+    path("messages/attach/", MessageAttachView.as_view(), name="economy-messages-attach"),
     path("messages/receipts/", MessageReceiptsView.as_view(), name="economy-messages-receipts"),
     path("messages/search/", MessageSearchView.as_view(), name="economy-messages-search"),
     path("messages/file/<str:token>/", MessageFileView.as_view(), name="economy-message-file"),
@@ -728,6 +744,7 @@ urlpatterns = [
     path("ai/energy/", AiEnergyView.as_view(), name="economy-ai-energy"),
     path("ghostboard/", GhostBoardView.as_view(), name="economy-ghostboard"),
     path("writecoach/<int:pk>/rank/", GhostRankView.as_view(), name="economy-writecoach-rank"),
+    path("writecoach/<int:pk>/skills/", WriteSkillsView.as_view(), name="economy-writecoach-skills"),
     path("writecoach/<int:pk>/", WriteScoreView.as_view(), name="economy-writecoach-read"),
     path("writecoach/", WriteCoachView.as_view(), name="economy-writecoach"),
     path("characterz/", CharactersView.as_view(), name="economy-characterz"),

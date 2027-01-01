@@ -32,6 +32,7 @@ makes the read-side repair stop being needed.
 """
 import ast
 import json
+import re
 from urllib.parse import urlparse
 
 from .interestz_table import BRANDS, TRAITS
@@ -150,6 +151,34 @@ def clean_skill_genres(raw):
     return out
 
 
+# The name out of a printed dict that was cut off at the 60-character limit, so it no longer parses.
+_CUT_NAME = re.compile(r"""^\s*\{.*?["']name["']\s*:\s*(["'])(.*?)\1""", re.S)
+
+
+def _unprint(raw):
+    """`raw` with a printed persona taken back out of its own `name` or `key`.
+
+    The fourth shape: a client that met the printed string wrapped it as `{key: s, name: s}` and saved
+    that, so the row IS a dict and the recovery above never looked inside it. Whatever sat beside the
+    damage (skills, bio, prices) is kept, and skills inside it are added to those.
+    """
+    for field in ("name", "key"):
+        text = raw.get(field)
+        if not (isinstance(text, str) and text.lstrip().startswith("{")):
+            continue
+        inner = _recover(text)
+        if inner is None:
+            cut = _CUT_NAME.match(text)
+            inner = {"name": cut.group(2)} if cut else None
+        name = str((inner or {}).get("name") or (inner or {}).get("key") or "")
+        if not name or name.lstrip().startswith("{"):
+            continue
+        extra = inner.get("skills") if isinstance(inner.get("skills"), list) else []
+        own = raw.get("skills") if isinstance(raw.get("skills"), list) else []
+        return {**raw, "key": str(inner.get("key") or name), "name": name, "skills": own + extra}
+    return raw
+
+
 def clean_persona(raw):
     """Normalize one PersonaZ entry, keeping its skills and their start dates.
 
@@ -168,6 +197,7 @@ def clean_persona(raw):
             return clean_persona(recovered)
         return {"key": str(raw)[:60], "name": str(raw)[:60], "skills": []}
 
+    raw = _unprint(raw)
     lifter = _is_lifter(raw)
     skills = []
     for s in (raw.get("skills") or [])[:100]:
@@ -237,6 +267,14 @@ def clean_persona(raw):
 
     key = str(raw.get("key") or raw.get("name") or "")[:60]
     out = {"key": key, "name": str(raw.get("name") or key)[:60], "skills": skills}
+
+    # Since when they have been this persona, said by the member. Beside the skills' own dates, never instead of them: a skill
+    # keeps the date it was given. "year" follows the rule stints have, so only a 1 January can carry it.
+    since = str(raw.get("start") or "")[:10]
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", since):
+        out["start"] = since
+        if str(raw.get("precision") or "") == "year" and since.endswith("-01-01"):
+            out["precision"] = "year"
 
     # Genres for the persona as a whole, beside the per-skill ones.
     genres = _persona_genres(raw.get("genres"), lifter)
@@ -408,7 +446,11 @@ _ROLES = {
 # Role → the AI coach for that instrument, so a rapper is pointed at RapZ. One list; Lilith reads it.
 ROLE_COACH = {"Rapper": "rapz", "Singer": "singz", "Guitarist": "guitarz", "Ukulele player": "guitarz",
               "Bassist": "bassz", "Pianist": "keyz", "Keyboardist": "keyz", "Drummer": "drumz",
-              "Percussionist": "drumz", "Violinist": "violinz", "Beat Maker": "producez"}
+              "Percussionist": "drumz", "Violinist": "violinz", "Beat Maker": "producez",
+              **{r: "dancez" for r in ("Hip-Hop Dancer", "Ballet Dancer", "Contemporary Dancer", "Jazz Dancer", "Latin Dancer",
+                                       "Popper", "Locker", "Tap Dancer", "Freestyle Dancer", "Choreographer")},
+              **{r: "actz" for r in ("Stage Actor", "Screen Actor", "Improviser", "Monologist")},
+              "Lip-Syncer": "mimez", "Pantomimist": "mimez"}
 
 
 def _skill_token(name):

@@ -16,6 +16,10 @@ never drift from the dimensions the model is actually asked to score.
 DIFFICULTIES = ["starter", "builder", "performer", "stageboss"]
 
 # The blueprint's eight vocal range classes.
+# "Auto-detect" in the range picker: the coach hears the range from the take itself, in the same listen that scores it.
+AUTO_RANGE = "auto"
+AUTO_RANGE_SAID = "not picked - hear which one this take sits in and judge it against that"
+
 VOCAL_RANGES = [
     ("bass", "Bass 🧔‍♂️"), ("baritone", "Baritone 🎙️"), ("tenor", "Tenor 🎤"),
     ("countertenor", "Countertenor 🕊️"), ("contralto", "Contralto 🎻"),
@@ -65,6 +69,35 @@ _SONG = {"opening": "Opening ⏩", "replay": "Replay 🔁", "identity": "Identit
 # is the free practice beside it.
 _WINDS = {"intonation": "Intonation 🎯", "tone": "Tone 🌈", "breath": "Breath 🫁",
           "articulation": "Articulation 🗣️", "timing": "Timing ⏱️"}
+
+# DanceZ: the only coach that has to SEE the take. Each of these is something one video shows and a dancer can change
+# with practice, and none is about the body doing it.
+_DANCE = {"on_beat": "On Beat 🥁", "moves": "Clean Moves 🎯", "control": "Control ⚖️",
+          "musicality": "Musicality 🎶", "presence": "Presence ✨"}
+# Keys are `personaSkills.dancer` in the frontend, so the style picked, the style seen and the SkillZ are one list.
+DANCE_STYLES = [
+    ("hip_hop", "Hip Hop 🎤"), ("ballet", "Ballet 🩰"), ("contemporary", "Contemporary 🎭"), ("jazz", "Jazz 🎷"),
+    ("latin", "Latin 💃"), ("street_jazz", "Street Jazz 🔥"), ("popping", "Popping 🎪"), ("locking", "Locking 🔐"),
+    ("freestyle", "Freestyle 🕺"), ("tap", "Tap 🎩"),
+]
+
+# ActZ and MimeZ: performances that have to be SEEN, like a dance. An actor's voice counts; a mime has none to use.
+_ACT = {"believable": "Believable ❤️", "voice": "Voice 🗣️", "expression": "Face & Body 🎭",
+        "pacing": "Timing ⏱️", "character": "Character 👤"}
+_MIME = {"clear_story": "Clear Story 📖", "shapes": "Clean Moves 🎯", "expression": "Face & Body 🎭",
+         "control": "Control ⚖️", "pacing": "Timing ⏱️"}
+# Keys are `personaSkills.actor` and `personaSkills.mime` in the frontend.
+ACT_STYLES = [
+    ("scene_work", "Scene Work 🎬"), ("monologues", "Monologues 🗣️"), ("improv", "Improv 😂"),
+    ("stage_acting", "Stage Acting 🎪"), ("screen_acting", "Screen Acting 🎥"),
+    ("character_development", "Character Development 🎭"), ("emotional_range", "Emotional Range 💫"),
+]
+MIME_STYLES = [
+    ("lipsync", "LipSync 👄"), ("pantomime", "Pantomime 🎭"), ("character_movement", "Character Movement 🎪"),
+    ("selfie", "Selfie 🤳"),
+]
+# What a scene is, in place of a music genre. The client's list is `SCENE_GENRES` in genres.js.
+SCENE_GENRES = ["Drama", "Comedy", "Action", "Thriller", "Sci-Fi", "Fantasy", "Horror", "Romance", "Indie Film"]
 
 # What a single take genuinely cannot show, said out loud rather than scored.
 #
@@ -169,6 +202,36 @@ INSTRUMENTS = {
         "scores": _SONG, "range_label": None, "ranges": [], "style_label": None, "styles": [],
         "caveat": _SONG_CAVEAT,
     },
+    # DanceZ: scored from VIDEO. `visual: True` is read by score_take (a sound-only take is refused before anything is
+    # spent, and the clip is watched at more frames a second), by prompt_for, by rates_mix and extras (nothing is played
+    # or recorded here to mix), and by songparts (nobody can be seen in a song's file).
+    "dancez": {
+        "label": "DanceZ", "performer": "dancer", "coach": "dance coach",
+        "visual": True, "family": "dance", "seen": "dance", "act": "dancing", "sees": "has to see you move",
+        "scores": _DANCE, "range_label": None, "ranges": [],
+        "style_label": "Dance style", "styles": DANCE_STYLES,
+        "caveat": ("On beat, clean moves, control, musicality and presence are what one video can show. It scores the dancing, "
+                   "never your body, your looks or what you wear. If the music can't be heard, on beat and musicality are left "
+                   "blank instead of guessed. " + _HISTORY_CAVEAT),
+    },
+    "actz": {
+        "label": "ActZ", "performer": "actor", "coach": "acting coach",
+        "visual": True, "family": "acting", "seen": "acting", "act": "acting", "sees": "has to see your face", "scene": True,
+        "scores": _ACT, "range_label": None, "ranges": [],
+        "style_label": "What you're doing", "styles": ACT_STYLES,
+        "caveat": ("Believable, voice, face and body, timing and character are what one scene can show. It scores the acting, "
+                   "never your looks, your age, your accent or the writing. If your voice can't be heard, voice is left blank "
+                   "instead of guessed. " + _HISTORY_CAVEAT),
+    },
+    "mimez": {
+        "label": "MimeZ", "performer": "mime", "coach": "mime coach",
+        "visual": True, "family": "mime", "seen": "mime", "act": "mime", "sees": "has to see you perform", "scene": True,
+        "scores": _MIME, "range_label": None, "ranges": [],
+        "style_label": "Kind of mime", "styles": MIME_STYLES,
+        "caveat": ("Clear story, clean moves, face and body, control and timing are what one video can show. It scores the "
+                   "performance, never your body or your looks, and nothing you say out loud counts. A part it can't see is left "
+                   "blank instead of guessed. " + _HISTORY_CAVEAT),
+    },
     **{key: {
         "label": label, "performer": performer, "coach": f"{noun} coach",
         "scores": _WINDS, "range_label": None, "ranges": [], "style_label": None, "styles": [],
@@ -271,12 +334,14 @@ def clean_extras(extras, app_key):
     if not extras:
         return ()
     want = set(extras)
-    offered = WIT_SCORE if rates_wit(app_key) else {k: WIT_SCORE[k] for k in ANYWHERE_EXTRAS}
+    offered = extras_offered(app_key)
     return tuple(k for k in offered if k in want)
 
 
 def extras_offered(app_key):
     """{key: label} the member can opt into on this coach — the screen reads this, never a list."""
+    if profile_for_app(app_key).get("visual"):
+        return {}                       # both are about a sound, and the dancer did not make the sound
     return dict(WIT_SCORE) if rates_wit(app_key) else {k: WIT_SCORE[k] for k in ANYWHERE_EXTRAS}
 
 
@@ -347,7 +412,7 @@ def rates_mix(app_key):
     same shape for both toggles.
     """
     p = profile_for_app(app_key)
-    return not (p.get("production") or p.get("whole_song"))
+    return not (p.get("production") or p.get("whole_song") or p.get("visual"))
 
 
 def profile_for_app(app_key):
@@ -375,6 +440,65 @@ def scores_for(app_key, *, lyrics=False, mix=False, extras=()):
             **{k: WIT_SCORE[k] for k in clean_extras(extras, app_key)}}
 
 
+# What a coach that WATCHES is told, one entry a family, and the rules all of them share. The body is never what is judged.
+_SEEN = {
+    "dance": """Score the DANCING, from what you SEE. Wherever this prompt says take, performance, playing \
+or hear, read it as the dancing in this video.
+- "on_beat": do the hits, steps and weight changes land with the music? If no music or count can \
+be heard, null: never guess the beat from the moves.
+- "moves": is each move finished, with clear shapes and lines and tidy feet, or cut short and blurred?
+- "control": balance, stops that really stop, isolations, and landings.
+- "musicality": does the dancing answer what the music does - accents, build, silence - or run the \
+same way over all of it? Null when no music can be heard.
+- "presence": focus, attack and commitment, and whether it holds you.
+
+THE MUSIC IS NOT THEIRS. FEELZ is the feeling the dancing carries, not the song's. Every drill must be safe to do alone \
+at home: no lifts, flips or drops, nothing on a cold body, and never push through pain.
+""",
+    "acting": """Score the ACTING, from what you SEE and HEAR. Wherever this prompt says take, performance, playing \
+or music, read it as the acting in this video.
+- "believable": do they seem to mean it, moment to moment - thinking, listening, reacting - or recite it?
+- "voice": can every word be heard, and do pace, pauses, volume and tone carry the meaning? Null when no voice can be heard.
+- "expression": do the face, eyes and body say the same thing as the words, at a size that fits the shot or the stage?
+- "pacing": do lines, pauses, reactions and laughs land when they should, or rush and drag?
+- "character": is this one clear person who wants something, held from start to finish?
+
+IT IS A SCENE. What the character says or does is written, not how the actor feels or who they are: never treat it as \
+real, and never judge the subject. THE WRITING IS NOT THEIRS unless it is improv, so score the playing of it, not the script. \
+An accent, a stammer or a speech difference is not a fault. FEELZ is the feeling the scene leaves. Every drill must be safe \
+to do alone: never ask them to relive something painful, strain the voice, or do a stunt.
+""",
+    "mime": """Score the MIME, from what you SEE. Wherever this prompt says take, performance, playing \
+or hear, read it as the silent performance in this video.
+- "clear_story": could somebody who was told nothing say what is happening and what it means?
+- "shapes": are the moves finished and exact - a wall that stays put, an object that keeps its size and weight, words \
+that match the lips in a lip-sync - or vague and changing?
+- "expression": do the face, eyes and body show one clear feeling at a time?
+- "control": balance, stillness, clean stops, and isolations.
+- "pacing": do the beats, pauses and surprises land when they should? In a lip-sync, is it in time with the track?
+
+NOTHING SAID OUT LOUD COUNTS. Mime tells it without words, so talking earns nothing and is not a fault in the sound. In a \
+lip-sync THE VOICE AND THE SONG ARE NOT THEIRS: never score them. FEELZ is the feeling the performance leaves. Every drill \
+must be safe to do alone at home: no falls or stunts.
+""",
+}
+_SEEN_RULES = """
+JUDGE THE {ACT}, NEVER THE BODY. Say nothing about their body, weight, shape, age, looks, \
+clothes or sex appeal, and never let any of it move a number. Somebody performing seated, with a \
+mobility aid or with a different range of movement is scored on what they do with the movement they \
+have. The person may be a minor: keep every word about the craft. The room, the lighting and the \
+camera are not the {act} either; if the framing hides something you need, say so and score what \
+you could not see null.
+
+If more than one person performs, score the {act} as a group and say that you did. If there is no {act} here, \
+it is "unscorable".
+
+Set "song_score", "song_why", "hook_score" and "hook_why" to null and send "mix_tips" empty.
+
+You watch a few pictures a second, so a very fast move can fall between them: if you are not sure what \
+happened, leave it out."""
+
+
 def prompt_for(app_key, genre, target, difficulty, style=None, lyrics=False, mix=False,
                listeners=None, extras=(), artists=()):
     """The coaching prompt, in this instrument's own terms."""
@@ -384,16 +508,19 @@ def prompt_for(app_key, genre, target, difficulty, style=None, lyrics=False, mix
     extras = clean_extras(extras, app_key)
     keys = list(scores_for(app_key, lyrics=lyrics, mix=mix, extras=extras))
     shape = ", ".join(f'"{k}": <1-10>' for k in keys)
-    target_line = f"\n- {p['range_label']}: {target}" if p["range_label"] else ""
+    auto_range = target == AUTO_RANGE
+    target_line = (f"\n- {p['range_label']}: {AUTO_RANGE_SAID if auto_range else target}"
+                   if p["range_label"] else "")
     style_line = (f"\n- {p['style_label']}: {style}"
                   if p.get("style_label") and style else "")
     # What the member is aiming AT, in the app's own vocabulary. A coach that
     # only says what is wrong leaves somebody to guess what right sounds like.
-    aim = ("the register they picked" if p["range_label"] else "the part they are playing")
+    aim = ("the range you hear them in" if auto_range and p["range_label"]
+           else "the register they picked" if p["range_label"] else "the part they are playing")
     style_ask = (f"""
 - "style_fit": how this take sits against {p['style_label'].lower()} \
 "{style}" specifically — what that style demands, and whether this take does it. \
-Judge it against THAT style, not against rap in general."""
+Judge it against THAT style, not against {p.get("family", "rap")} in general."""
                  if p.get("style_label") and style else f"""
 - "style_fit": how this take sits against {genre} specifically — what that \
 genre asks for, and whether this take delivers it.""")
@@ -560,9 +687,12 @@ Cents_off: negative = flat, positive = sharp. If pitch is 70+, return []."""
 
     produces = bool(p.get("production"))
     whole_song = bool(p.get("whole_song"))
+    visual = bool(p.get("visual"))
+    genre_word = "Kind of scene" if p.get("scene") else "Genre"
     what_heard = ("one finished song from a member who wants to know how ready it is to reach listeners"
                   if whole_song else "one finished beat or instrumental from a member training in " + p["label"]
-                  if produces else f"one recorded take from a member training in {p['label']}")
+                  if produces else f"one {p['seen']} video from a member training in " + p["label"]
+                  if visual else f"one recorded take from a member training in {p['label']}")
     perf_rule = (
         """Score the SONG AS A RELEASE: how ready it is to win over the listeners it is made \
 for. Wherever this prompt says take or performance, read it as this song. Listen like \
@@ -591,6 +721,8 @@ and why.
 Name the strengths as reasons a listener stays. Make each fix one change to THIS song \
 that could be made before release: a cut, a move, a rewrite, a re-record or a mix move."""
         if whole_song else
+        _SEEN[p["family"]] + _SEEN_RULES.format(act=p["act"], ACT=p["act"].upper())
+        if visual else
         """Score the PRODUCTION as a record. For a producer the recording IS the work: \
 the groove, the sound choices, the arrangement, the harmony and the mix are all theirs, \
 so judge them. What may NOT pull a score down is the member's gear, the format of the \
@@ -613,7 +745,7 @@ score that dimension harshly for it.""" + mix_caveat)
     return f"""You are the Music ConnectZ {p['coach']}. You are listening to {what_heard}.
 
 Their context:
-- Genre: {genre}{target_line}{style_line}
+- {genre_word}: {genre}{target_line}{style_line}
 - Difficulty: {difficulty}{listener_line}
 
 Score the take and coach it. Write the way a good engineer talks to an artist \
@@ -802,8 +934,13 @@ def reference_prompt_for(app_key, genre, style=None):
     shape = ", ".join(f'"{k}": <1-10>' for k in keys)
     style_line = (f"\n- {p['style_label']}: {style}"
                   if p.get("style_label") and style else "")
+    seen = ("""
+This is a """ + p["seen"].upper() + """ VIDEO. Read "hear" and "listen" as see and watch, and describe the """ + p["act"] + """: never the \
+""" + p["performer"] + """'s body, looks, age or clothes. Set "song_score" and "song_why" to null; what the video cannot show \
+is null (no music heard: "on_beat" and "musicality"; no voice heard: "voice").
+""" if p.get("visual") else "")
     return f"""You are the Music ConnectZ {p['coach']}, doing a REFERENCE LISTEN.
-
+{seen}
 This is ANOTHER ARTIST'S RECORDING that a member chose to listen through, in \
 {p['label']} terms. It is NOT the listener's own performance. Nobody is being \
 graded and nothing here is a score of the member. Do not address the \

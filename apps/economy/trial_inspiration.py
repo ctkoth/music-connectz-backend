@@ -51,7 +51,7 @@ def inspiration_offer(app_key):
     """What the trial's GET publishes about this, so the control renders only what is true and
     states what it spends before it is pressed. Keys are added to that answer, never changed."""
     return {
-        "offered": bool(_key()),
+        "offered": bool(_key()) and not profile_for_app(app_key).get("visual"),
         "feature": matchref.LABEL,
         "uses_free_take": True,
         "note": NOTE,
@@ -79,6 +79,8 @@ class TrialInspirationView(APIView):
     app_key = "singz"
 
     def post(self, request):
+        if profile_for_app(self.app_key).get("visual"):
+            return Response({"detail": matchref.NO_DANCE}, status=status.HTTP_400_BAD_REQUEST)
         ip, anon_id, blocked = trial_gate(request)
         if blocked:
             return blocked

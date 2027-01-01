@@ -24,7 +24,7 @@ from apps.skillz.models import TrainingProfile
 User = get_user_model()
 URL = "/api/economy/skillz/"
 PW = "pw12345!"
-ORDER = ["singz", "rapz", "guitarz", "bassz", "keyz", "violinz", "flutez", "saxz", "clarinetz", "trumpetz", "drumz", "producez", "songz"]
+ORDER = ["singz", "rapz", "guitarz", "bassz", "keyz", "violinz", "flutez", "saxz", "clarinetz", "trumpetz", "drumz", "producez", "songz", "dancez", "actz", "mimez"]
 
 
 class HubBase(TestCase):
@@ -172,7 +172,7 @@ class RecentTests(HubBase):
         self.assertTrue(all(r["app"] == "rapz" for r in rows))
 
     def test_a_take_from_an_app_that_is_not_a_coach_is_not_on_the_shelf(self):
-        TakeScore.objects.create(user=self.me, app_key="mimez", overall=5)
+        TakeScore.objects.create(user=self.me, app_key="lessonz", overall=5)
         self.assertEqual(self.get()["recent"], [])
 
 

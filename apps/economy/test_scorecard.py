@@ -105,7 +105,22 @@ class BuildTests(TestCase):
         card = build({"breath": 3, "clarity": 5}, exact=4.0, app_key="rapz")
         by_key = {w["key"]: w for w in card["work"]}
         self.assertEqual(by_key["breath"]["door"], BREATH_DOOR)
-        self.assertEqual(by_key["clarity"]["door"]["target"], "rapz-drills")
+        self.assertEqual(by_key["clarity"]["door"]["target"], "metz-trainer")      # no empty drill panel
+
+    def test_every_scored_part_has_its_drill_and_a_weak_one_says_how(self):
+        # A strong part gets the drill too, to stay sharp; a weak one also gets the exercise itself.
+        card = build({"breath": 3, "clarity": 9}, exact=5.0, app_key="rapz")
+        by_key = {g["key"]: g for g in card["guide"]}
+        self.assertTrue(by_key["breath"]["weak"])
+        self.assertEqual(by_key["breath"]["door"], BREATH_DOOR)
+        self.assertEqual(by_key["breath"]["how"]["title"], ADVICE["breath"]["title"])
+        self.assertTrue(by_key["breath"]["how"]["steps"])
+        self.assertFalse(by_key["clarity"]["weak"])
+        self.assertEqual(by_key["clarity"]["door"]["target"], "metz-trainer")
+        self.assertIsNone(by_key["clarity"]["how"])
+
+    def test_a_reference_listen_has_no_guide(self):
+        self.assertEqual(build({"breath": 3}, exact=3.0, app_key="rapz", advice=False)["guide"], [])
 
     def test_a_reference_listen_gets_praise_and_no_advice(self):
         card = build({"flow": 4, "delivery": 9}, exact=6.5, app_key="rapz",
@@ -131,6 +146,32 @@ class BuildTests(TestCase):
         self.assertEqual(card["overall"]["tier"]["key"], "thorough")
         self.assertEqual(card["overall"]["next"]["key"], "decent")
         self.assertEqual(card["overall"]["score"], 7)
+
+
+# Every control a drill door may land on. The frontend keeps the same list (src/partTools.test.mjs) and checks
+# each one is a real data-tour anchor there; `{app}-take` is each coach's recorder, and "" is an app with no single
+# control to land on (Arsenal's reverb).
+DRILL_ANCHORS = {"breathz-pacer", "tunerz-singscale", "tunerz-tuner", "metz-bpm", "metz-beats", "metz-trainer",
+                 "chordz-diagram", "chordz-progressions", "sentencez-rhymes", "mixz-start", "songz-songmap",
+                 "rapz-ridethebeat", ""}
+
+
+class DrillDoorTests(TestCase):
+    def test_every_part_of_every_coach_opens_a_real_drill_and_never_the_empty_drill_panel(self):
+        for app_key in INSTRUMENTS:
+            for key in sorted(_universe()):
+                door = scorecard.part_door(key, app_key)
+                self.assertTrue(door["label"] and door["tab"] and door["note"], (app_key, key))
+                self.assertNotIn("-drills", door["target"], (app_key, key))
+                self.assertIn(door["target"], DRILL_ANCHORS | {f"{app_key}-take"}, (app_key, key))
+                self.assertIsNone(door["cost"], (app_key, key))
+
+    def test_the_voice_and_the_rhythm_open_their_own_tools(self):
+        self.assertEqual(scorecard.part_door("pitch", "singz")["target"], "tunerz-singscale")
+        self.assertEqual(scorecard.part_door("flow", "rapz")["target"], "rapz-ridethebeat")
+        self.assertEqual(scorecard.part_door("timing", "drumz")["target"], "metz-bpm")
+        self.assertEqual(scorecard.part_door("rhyme", "rapz")["target"], "sentencez-rhymes")
+        self.assertEqual(scorecard.part_door("delivery", "rapz")["target"], "rapz-take")
 
 
 class AdviceTests(TestCase):

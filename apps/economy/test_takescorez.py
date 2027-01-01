@@ -631,6 +631,32 @@ class CoachingBoardTests(TestCase):
                                      genre="Trap", weakest=min(scores, key=scores.get))
         TakeScore.objects.filter(pk=t.pk).update(created_at=timezone.now() - timedelta(days=days_ago))
 
+    def test_every_flaw_and_strength_carries_a_drill_that_opens_something_real(self):
+        for d in (12, 11, 10):
+            self._take(d, flow=8, breath=3, timing=9, clarity=8, delivery=8)
+        for d in (3, 2, 1):
+            self._take(d, flow=8, breath=3, timing=4, clarity=8, delivery=8)
+        data = self.c.get("/api/rapz/progress/").data
+        self.assertEqual(data["weakest"]["door"]["target"], "breathz-pacer")
+        self.assertEqual(data["strain"]["door"]["target"], "breathz-pacer")
+        board = data["coaching"]
+        strengths = {s["key"]: s["help"][0]["target"] for s in board["strengths"]}
+        self.assertEqual(strengths["flow"], "rapz-ridethebeat")             # a strength gets its drill too
+        alert = {a["key"]: a["help"][0]["target"] for a in board["alerts"]}
+        self.assertEqual(alert["timing"], "rapz-ridethebeat")              # and so does a slide
+
+    def test_a_thin_practice_habit_carries_the_recorder(self):
+        self._take(1, flow=8)
+        consistency = self.c.get("/api/rapz/progress/").data["history_scores"]["consistency"]
+        self.assertEqual(consistency["door"]["target"], "rapz-take")
+
+    def test_range_strain_gets_no_drill_that_would_push_the_voice(self):
+        for d in (1, 1, 1):
+            TakeScore.objects.create(user=self.u, app_key="singz", overall=5, scores={"range": 2, "breath": 8})
+        strain = self.c.get("/api/singz/progress/").data["strain"]
+        self.assertEqual(strain["level"], "strain")
+        self.assertNotIn("door", strain)
+
     def test_a_real_improvement_is_congratulated_with_both_numbers_and_a_decline_is_flagged(self):
         for d in (12, 11, 10):
             self._take(d, flow=4, timing=8, punchlines=4)

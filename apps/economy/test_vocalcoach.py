@@ -893,6 +893,7 @@ class GoalsAndCurrentQualitiesTests(TestCase):
                    "verdict": "🎧 solid", "now": "🎤 you're here",
                    "goal": "🎯 aim here", "range_profile": "🧔 Bass, D2–B4",
                    "style_fit": "⚔️ drill wants menace",
+                   "skill_heard": {"key": "trap", "confidence": 3, "why": "Rolling hats"},
                    "song_score": 8, "song_why": "🎶 the hook actually lands",
                    "strengths": ["a"],
                    "fixes": ["b"], "next_drill": "c"}
@@ -900,11 +901,14 @@ class GoalsAndCurrentQualitiesTests(TestCase):
                               "json": lambda self: {"candidates": [{"content": {"parts": [
                                   {"text": _json.dumps(payload)}]}}]}})()
         with _patch("apps.economy.vocalcoach._key", return_value="k"), \
-             _patch("apps.economy.gemini.requests.post", return_value=fake):
+             _patch("apps.economy.gemini.requests.post", return_value=fake) as sent:
             out, err = score_take("rapz", SimpleUploadedFile("t.mp3", b"x"),
                                   "audio/mpeg", genre="Trap", target="bass",
                                   difficulty="builder", style="Drill ⚔️")
         self.assertIsNone(err)
+        # What it HEARD is said even when it is not the style they picked, and it was asked for in this same call.
+        self.assertEqual(out["skill_heard"], {"key": "trap", "label": "Trap 🏚️", "group": "Rapping", "why": "Rolling hats"})
+        self.assertIn("skill_heard", str(sent.call_args))
         self.assertEqual(out["now"], "🎤 you're here")
         self.assertEqual(out["goal"], "🎯 aim here")
         self.assertEqual(out["range_profile"], "🧔 Bass, D2–B4")
@@ -1234,6 +1238,9 @@ class PerformanceCraftIsNotSongQualityTests(TestCase):
     def test_every_instrument_states_the_distinction(self):
         from apps.economy.instruments import INSTRUMENTS, DEFAULT
         for key, profile in {**INSTRUMENTS, "_default": DEFAULT}.items():
+            if profile.get("visual"):   # a dance is never given a song score, so it has nothing to tell apart
+                self.assertNotIn("Song 🎶", profile["caveat"], key)
+                continue
             self.assertIn("Song 🎶 scores the SONG", profile["caveat"], key)
 
     def test_it_names_both_things_can_be_true_at_once(self):
@@ -1819,6 +1826,26 @@ class KeepThisTakeTests(SingZCoachTests):
         r = self._send()
         self.assertFalse(r.data["kept"])
         self.assertEqual(Upload.objects.filter(user=self.user).count(), 0)
+
+    @patch("apps.economy.vocalcoach._key", return_value="test-key")
+    @patch("apps.economy.gemini.requests.post", return_value=fake_gemini())
+    def test_auto_range_asks_the_coach_to_hear_it_and_is_never_their_usual(self, post, _k):
+        from apps.economy.instruments import AUTO_RANGE_SAID
+        from apps.economy.models import TakeScore
+        r = self._send(range="auto")
+        self.assertEqual(r.status_code, 200, r.content)
+        said = str(post.call_args_list[0])
+        self.assertIn(AUTO_RANGE_SAID, said)
+        self.assertIn("the range you hear them in", said)
+        self.assertNotIn("the register they picked", said)
+        row = TakeScore.objects.get(user=self.user)
+        self.assertEqual((row.target, r.data["range_heard"]), ("", row.range_class))
+        self.assertNotIn("target", self.client.get(URL).data["usual"])
+        self.assertNotIn("range_heard", self._send().data)
+
+    def test_only_a_coach_with_ranges_offers_auto(self):
+        self.assertEqual(self.client.get(URL).data["range_auto"], "auto")
+        self.assertEqual(self.client.get("/api/drumz/coach/").data["range_auto"], "")
 
     @patch("apps.economy.vocalcoach._key", return_value="test-key")
     @patch("apps.economy.gemini.requests.post", return_value=fake_gemini())
