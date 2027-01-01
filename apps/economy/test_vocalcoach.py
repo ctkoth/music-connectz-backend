@@ -1843,6 +1843,37 @@ class KeepThisTakeTests(SingZCoachTests):
         self.assertNotIn("target", self.client.get(URL).data["usual"])
         self.assertNotIn("range_heard", self._send().data)
 
+    def _past(self, *rows):
+        from apps.economy.models import TakeScore
+        TakeScore.objects.filter(user=self.user).delete()
+        for level, score in rows:
+            TakeScore.objects.create(user=self.user, app_key="singz", difficulty=level, overall=score)
+        return self.client.get(URL).data["level_auto"]["level"]
+
+    def test_auto_level_moves_with_past_scores(self):
+        self.assertEqual(self._past(), "builder")
+        self.assertEqual(self._past(("builder", 9), ("builder", 8)), "builder")                      # two isn't three
+        self.assertEqual(self._past(("builder", 9), ("builder", 8), ("builder", 8)), "performer")
+        self.assertEqual(self._past(("builder", 9), ("builder", 9), ("builder", 9), ("performer", 6)), "performer")
+        self.assertEqual(self._past(("builder", 2), ("builder", 3), ("builder", 5)), "starter")
+        self.assertEqual(self._past(("starter", 2), ("starter", 2), ("starter", 2)), "starter")
+        self.assertEqual(self._past(("performer", 8), ("performer", 8), ("performer", 8)), "stageboss")
+
+    def test_auto_level_never_goes_hard_on_a_strained_voice(self):
+        with patch("apps.economy.takescorez.strain", return_value={"level": "strain", "why": "Breath x3"}):
+            self.assertEqual(self._past(("builder", 9), ("builder", 9), ("builder", 9)), "builder")
+
+    @patch("apps.economy.vocalcoach._key", return_value="test-key")
+    @patch("apps.economy.gemini.requests.post", return_value=fake_gemini())
+    def test_an_auto_level_take_is_scored_and_stored_at_the_real_level(self, post, _k):
+        from apps.economy.models import TakeScore
+        self._past(("builder", 9), ("builder", 9), ("builder", 9))
+        r = self._send(difficulty="auto")
+        self.assertEqual((r.status_code, r.data["difficulty"]), (200, "performer"))
+        self.assertIn("performer", str(post.call_args_list[0]))
+        self.assertEqual(TakeScore.objects.filter(user=self.user).first().difficulty, "performer")
+        self.assertIn("level", r.data["level_auto"])
+
     def test_only_a_coach_with_ranges_offers_auto(self):
         self.assertEqual(self.client.get(URL).data["range_auto"], "auto")
         self.assertEqual(self.client.get("/api/drumz/coach/").data["range_auto"], "")
