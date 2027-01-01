@@ -73,6 +73,8 @@ KINDS = {
     "message": ("Messages and group chats", True),
     "board_reply": ("Replies to you on BoardZ, and threads you follow", True),
     "pay": ("Money in or out", True),
+    "lesson": ("Lessons: asked for, answered, and about to start", True),
+    "opportunity": ("OpportunitieZ: somebody answered, shortlisted or chose you", True),
     "partnerz": ("PartnerZ and collabs", True),
     "habit_reminder": ("Your habit reminders", True),
     "task_reminder": ("Your Lilith task reminders", True),
@@ -88,7 +90,7 @@ KINDS = {
 }
 TITLES = {
     "rate": "New rating", "comment": "New comment", "message": "New message", "board_reply": "BoardZ",
-    "pay": "Payment", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
+    "pay": "Payment", "lesson": "LessonZ", "opportunity": "OpportunitieZ", "partnerz": "PartnerZ", "habit_reminder": "Habit reminder",
     "task_reminder": "Task reminder", "event_reminder": "Event reminder", "lilith_done": "Lilith ticked a task", "welcome": "Getting started", "newpost": "New post", "whatsnew": "New on Music ConnectZ",
     "join": "Restricted post", "like": "New like", "follow": "New follower",
     "system": "Music ConnectZ",

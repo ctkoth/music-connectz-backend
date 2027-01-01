@@ -259,6 +259,34 @@ FEATURES = [
                  "Free. 🐒",
         "polly": "🎧 Your playlists can play by themselves now, one song and then the next. Maybe make one for a friend and send the link? "
                  "It's free. ❄️"}},
+    {"key": "lessonz_real", "tab": "lessonz", "live": _at(2027, 1, 12), "lines": {
+        "standard": "🎓 New in LessonZ: pick a time and book a live lesson, and your money is held until it has happened. Or watch recorded "
+                    "lessons, part by part.",
+        "corey": "🎓 Book a lesson at a time that works and your money sits safe until it really happened. Or watch one part by part at your "
+                 "own pace. Learn something, or teach it. 🔥",
+        "lilith": "Asking somebody to teach you takes a little trust. In LessonZ you pick a time, and your money is held until the lesson has "
+                  "happened. There are recorded lessons too, for going slowly. 🌙",
+        "leemy": "🎓 LessonZ, updated. Live: pick a time, money held until it's done. Recorded: video, part by part. Teachers set their hours. 🐒",
+        "polly": "🎓 You can pick a time for a lesson now, and your money waits until it has happened. Maybe a recorded one first, a little "
+                 "piece at a time? ❄️"}},
+    {"key": "opportunitiez_real", "tab": "opportunitiez", "live": _at(2027, 1, 13), "lines": {
+        "standard": "💼 New in OpportunitieZ: post what you need with the pay said up front, or answer with your best work. Free both ways.",
+        "corey": "💼 Say what you need and what it pays, and the right people come to you. Or show somebody your best work and get picked. "
+                 "Free both ways. 🔥",
+        "lilith": "Saying what you need out loud is brave. In OpportunitieZ the pay is written down before anybody answers, and answering is a "
+                  "few words and something you made. Free both ways. 🌙",
+        "leemy": "💼 OpportunitieZ, updated. Post: skill, pay, closing date. Answer: a short note and one piece of work. Free both ways. 🐒",
+        "polly": "💼 You can ask for help with your song now, and say what you can give for it. Or maybe you're the one who can help? Free "
+                 "both ways. ❄️"}},
+    {"key": "messagez_instant", "tab": "messagez", "live": _at(2027, 1, 14), "lines": {
+        "standard": "💬 MessageZ is instant now. Double tap a message to love it, and add anything you've made from any app. Free.",
+        "corey": "💬 Messages land right away now, you see when they're typing, and you can drop in anything you made from any app. Double tap "
+                 "to show love. Free. 🔥",
+        "lilith": "Waiting for an answer is the hard part. Messages arrive at once now, you can see somebody writing back, and a double tap says "
+                  "you felt it. Free. 🌙",
+        "leemy": "💬 MessageZ, updated. Arrives at once. Typing shows. Double tap to react. Attach what you made in any app. Free. 🐒",
+        "polly": "💬 Your messages get there right away now. If somebody says something kind, tap it two quick times and they get a heart. "
+                 "Free. ❄️"}},
     {"key": "bookz_corey", "tab": "bookz", "live": _at(2026, 12, 26), "when": _read_by_corey, "lines": {
         "standard": "🎧 New in BookZ: summaries in the Corey voice can now be read to you in Corey's own voice, made by AI from a "
                     "recording Corey gave. Free.",

@@ -282,10 +282,12 @@ class CallRateView(APIView):
         if not may_call(request.user, other):
             return Response({"detail": NO_CROSS_AGE_CALL, "age_group": True},
                             status=status.HTTP_403_FORBIDDEN)
-        rate = rate_per_min_cents(other)
+        from apps.lessonz.models import lesson_now
+        lesson = lesson_now(request.user, other)            # paid for in LessonZ already
+        rate = 0 if lesson else rate_per_min_cents(other)
         w = wallet_for(request.user)
         tier = membership_for(request.user).tier
-        skills = hourly_skills(other)
+        skills = [] if lesson else hourly_skills(other)
         affordable_minutes = (w.money_cents // rate) if rate else None
         return Response({
             "username": other.username,
@@ -294,6 +296,7 @@ class CallRateView(APIView):
             # (rate_cents_per_min above); naming one in the ring request calls about that skill.
             "skills": skills,
             "free": rate == 0,
+            "lesson": lesson,
             "your_money_cents": w.money_cents,
             # None means "as long as you like" — they have not priced a skill.
             "affordable_minutes": affordable_minutes,
@@ -376,7 +379,8 @@ class CallsView(APIView):
             return Response({"detail": f"{other.username} is on another call."},
                             status=status.HTTP_409_CONFLICT)
         chosen = str(d.get("skill") or "").strip()
-        rate = rate_per_min_cents(other, chosen or None)
+        from apps.lessonz.models import lesson_now
+        rate = 0 if lesson_now(request.user, other) else rate_per_min_cents(other, chosen or None)
         if rate is None:
             return Response({"detail": f"{other.username} doesn't price {chosen} by the hour, so there is no "
                                        "call rate for it. Pick one of their hourly skills.",

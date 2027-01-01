@@ -42,6 +42,7 @@ SOURCES = [
     {"key": "bodiez", "emoji": "💪", "label": "Training days"},
     {"key": "parcel", "emoji": "📨", "label": "Scheduled sends"},
     {"key": "birthday", "emoji": "🎂", "label": "Birthdays"},
+    {"key": "lesson", "emoji": "🎓", "label": "Lessons"},
     {"key": "mine", "emoji": "📌", "label": "My events"},
 ]
 SRC = {s["key"]: s for s in SOURCES}
@@ -149,6 +150,13 @@ class CalendarView(APIView):
             for c in ParcelCampaign.objects.filter(sender=me, status="scheduled", send_at__gte=_dt(start), send_at__lte=_dt(end, True)):
                 out.append(_ev("parcel", c.id, c.subject, timezone.localtime(c.send_at), all_day=False,
                                open_in={"tab": "parcel", "target": "parcel-compose"}))
+        if "lesson" in want:
+            from apps.lessonz.models import STATUS_ACCEPTED, STATUS_COMPLETED, LessonBooking
+            for b in LessonBooking.objects.filter(Q(student=me) | Q(offer__teacher=me), status__in=(STATUS_ACCEPTED, STATUS_COMPLETED),
+                                                  starts_at__gte=_dt(start), starts_at__lte=_dt(end, True)).select_related("offer__teacher", "student"):
+                other = b.student if b.offer.teacher_id == me.id else b.offer.teacher
+                out.append(_ev("lesson", b.id, b.offer.title, timezone.localtime(b.starts_at), [other.username], timezone.localtime(b.ends_at),
+                               all_day=False, open_in={"tab": "lessonz", "target": "lessonz-bookings"}))
         if "birthday" in want:
             out.extend(self._birthdays(me, start, end))
         if "mine" in want:

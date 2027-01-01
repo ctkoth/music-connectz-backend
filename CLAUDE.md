@@ -5492,7 +5492,7 @@ first guess (boto3's checksums on big files) was wrong; that change stays becaus
 - A private playlist tells nobody whose track is in it, and isn't in "My work in other sets", until it is opened up.
 - **A cover is an upload id; `cover_url` from a request is ignored.** It stored any address, which a public page would now draw.
 - A pasted `/p/<id>` link goes in as the post, so the author's "not in other people's playlists" switch covers it too.
-- A link asks its provider for its name (oEmbed at three fixed addresses, about a URL rebuilt here). **Never run against them** (blocked here).
+- A link asks its provider for its name (oEmbed at three fixed addresses, about a URL rebuilt here). Run against all three on Dec 31, 2026: YouTube and SoundCloud give the title and artist, Spotify the title alone.
 - Keeping one is free, private and only a number to its owner. A copy is private and leaves out what the member may not take.
 - A list and a page of lists cost a fixed number of queries; they were several a track.
 
@@ -5503,6 +5503,44 @@ through with an empty wallet) and was one more thing for a newcomer to work out.
 (`charge_skill_energy`), boosting, extra posts for the day, coaching a post. `Post.skill_cost_cents` still records the price of
 the skills. The keys that carried a post's price (`energy_charged`, `publish_cost`, `share_cost`) stay, always 0, for older
 screens. Nothing already charged was refunded. This replaces every older sentence here that says posting costs Energy.
+
+## LessonZ: lessons that happen, money that is held, recorded lessons that open (Dec 31, 2026)
+
+`apps/lessonz/`: `money.py` (who gets it and when), `times.py`, `skills.py`, `files.py`, `posts.py` (recorded), `views.py` (live), `reviews.py`, `sweep.py` + `run_lessonz` in the hourly cron. Migrations lessonz 0005 and economy 0358. Each docstring has its rules.
+
+- **What it was:** unlocking a recorded lesson took no money and showed an ID; a live one said "held in escrow" and held nothing, had no date, and was priced by what the request said; a teacher's exact position went to everybody who browsed. **A screen that says money moved is checked against the ledger.**
+- **The price is taken when a lesson is asked for.** Back in full on no, no answer in 3 days, a teacher cancelling, or a student cancelling a day ahead; to the teacher when the student says it went well, 48 hours after it ended, or on a later cancel. A problem stops the clock for the owner to decide. The hours are ours, and Corey's to move.
+- **`can()` is both the buttons and the check** on a booking. A new action goes there.
+- **A teaching rating is the AI coach's or other members'**, never XP. It was the SkillZ level, earned by turning up.
+- **`skills.key_of` is the one name of a skill** ("guitar", "acoustic guitar" and "guitarz" are one).
+- Places are kept to two decimals, about a kilometre.
+- **A part of a recorded lesson is never an `Upload`**: its link is signed. What was paid for stays with whoever paid, taken down or not.
+- Anybody but a known minor may look at live lessons; booking and teaching take the ID check. Recorded ones are open to every age.
+- `someone_left`: an account deleted with money held gives it to the one who stays.
+- A lesson booked over CallZ makes the call itself free while it is on.
+- Not built: packs of lessons, repeating lessons, a first lesson at its own price, more than one student at once.
+
+## Messages arrive at once, without sockets (Jan 1, 2027)
+
+`chatpulse.py` (its docstring has the rules), `ChatPulse`, migration 0360, `test_chatpulse.py`.
+
+- Two workers of four threads can't hold a connection open per reader, so a screen asks whether its one number moved. **Anything new that changes what somebody
+  sees in a chat calls `bump`**; a queryset `.update()` sends no signal, so it has to say so itself.
+- Typing is shown only for somebody whose read receipts are on.
+- `messages/attach/` is what a member made or uploaded; `itemcards.made_by` is the list, now with lessons, notes and postings.
+
+## OpportunitieZ: postings with the pay said up front (Jan 1, 2027)
+
+It was a list of profile notes whose Message button did nothing. `opportunitiez.py` (its docstring has the rules), `Opportunity` + `OpportunityAnswer`,
+migration 0359, `test_opportunities.py`.
+
+- **Skill and pay can't change once somebody has answered**; they answered for that.
+- **No money moves here.** Choosing somebody hands over to CollabZ, where it is held.
+- `shown_to` is the one wall (blocks, age groups) and every door asks it, the old profile notes included: those had none.
+- Beside a name is evidence or nothing: coach score or members' ratings in that skill. Never a match percentage.
+- The poster may message who answered for free; the other way only once shortlisted or chosen (`answer_link`).
+- `opportunities` is 6 / 12 / 24 postings up at once. A recommendation, Corey's to move.
+- The skill list is LessonZ's (`apps/lessonz/skills.py`) plus four. **A new coach goes in that list**, or its scores count toward neither.
 
 ## Every scored part opens a real drill, and a weak one says how (Jan 2027)
 
